@@ -1,0 +1,7 @@
+*.log
+*.private.json
+.env
+.venv/
+__pycache__/
+dist/
+local-data/

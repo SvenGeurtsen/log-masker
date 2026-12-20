@@ -1,0 +1,26 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Log Masker</title>
+<style>
+  body { max-width: 760px; padding: 5vh 5vw; margin: auto; font: 16px system-ui; color: #172f39; background: #f2f6f7 }
+  textarea { display: block; width: 100%; padding: 1rem; box-sizing: border-box; margin: .6rem 0 1.3rem; border: 1px solid #abc2c4; border-radius: .6rem; font: 15px/1.6 monospace }
+  button { background: #096459; color: white; font: inherit; padding: .7rem 1.4rem; border: 0; border-radius: .6rem; margin-bottom: 1rem; cursor: pointer }
+</style>
+<main>
+  <h1>Log Masker</h1>
+  <p>Replace IPv4 addresses and email addresses locally in your browser.</p>
+  <label>Original log<textarea id="source" rows="7" spellcheck="false" placeholder="from=192.0.2.7 to=ops@example.org"></textarea></label>
+  <button id="run">Mask log</button>
+  <label>Result<textarea id="result" rows="7" readonly></textarea></label>
+  <small>Check the result for missed details before sharing.</small>
+</main>
+<script src="mask.js"></script>
+<script>
+  const input = document.querySelector('#source');
+  const output = document.querySelector('#result');
+  document.querySelector('#run').onclick = () => { output.value = LogMasker.mask(input.value).text; };
+  input.oninput = () => { output.value = ''; };
+</script>
+</html>
