@@ -28,3 +28,12 @@ test('handles more than 1000 unique values', () => {
   assert.equal(result.mapping.size, 2048);
   assert.equal(restore(result.text, result.mapping), source);
 });
+test('handles JSON strings, auth schemes and field delimiters', () => {
+  const source = '{"password":"a \\"b\\" x@example.com"}\nAuthorization: Bearer abc.xyz\napi_key=q2; action=deny';
+  const result = mask(source);
+  assert.equal(result.text, '{"password":"[SECRET_001]"}\nAuthorization: [SECRET_002]\napi_key=[SECRET_003]; action=deny');
+  assert.equal(restore(result.text, result.mapping), source);
+});
+test('does not continue on a different line', () => {
+  assert.equal(mask('token=\nstatus=ok').text, 'token=\nstatus=ok');
+});
