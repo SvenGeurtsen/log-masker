@@ -12,3 +12,6 @@ test('uses a distinct label series for email', () => {
 test('leaves unrelated text unchanged', () => {
   for (const s of ['', '✓ DENY 10:34:27', 'x\t<message>']) assert.equal(mask(s).text, s);
 });
+test('checks IPv4 octets and boundaries', () => {
+  assert.equal(mask('256.0.0.1 1.2.3.4.5 255.255.255.255.').text, '256.0.0.1 1.2.3.4.5 [IP_001].');
+});
