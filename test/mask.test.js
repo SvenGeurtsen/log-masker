@@ -37,3 +37,13 @@ test('handles JSON strings, auth schemes and field delimiters', () => {
 test('does not continue on a different line', () => {
   assert.equal(mask('token=\nstatus=ok').text, 'token=\nstatus=ok');
 });
+test('distinguishes IPv6 and hardware addresses from times', () => {
+  const s = '16:40:31 [2001:db8::7]:443 00:11:22:33:44:55 ::1';
+  assert.equal(mask(s).text, '16:40:31 [[IPV6_001]]:443 [MAC_001] [IPV6_002]');
+});
+test('masks selected fields and treats user input as literal text', () => {
+  const s = 'user="Sam Lee" host=workspace.local group=C++ team C++';
+  const result = mask(s, ['C++', '']);
+  assert.equal(result.text, 'user="[USER_001]" host=[HOST_001] group=[CUSTOM_001] team [CUSTOM_001]');
+  assert.equal(restore(result.text, result.mapping), s);
+});
