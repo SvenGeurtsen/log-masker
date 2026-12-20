@@ -1,36 +1,59 @@
 <!doctype html>
 <html lang="en">
-<meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Log Masker</title>
-<style>
-  body { max-width: 760px; padding: 5vh 5vw; margin: auto; font: 16px system-ui; color: #172f39; background: #f2f6f7 }
-  textarea { display: block; width: 100%; padding: 1rem; box-sizing: border-box; margin: .6rem 0 1.3rem; border: 1px solid #abc2c4; border-radius: .6rem; font: 15px/1.6 monospace }
-  button { background: #096459; color: white; font: inherit; padding: .7rem 1.4rem; border: 0; border-radius: .6rem; margin-bottom: 1rem; cursor: pointer }
-</style>
-<main>
-  <h1>Log Masker</h1>
-  <p>Replace IPv4 addresses , emails and common credentials locally in your browser.</p>
-  <label>Original log<textarea id="source" rows="7" spellcheck="false" placeholder="from=192.0.2.7 to=ops@example.org"></textarea></label>
-  <button id="run">Mask log</button> <button id="restore" disabled>Restore</button>
-  <label>Result<textarea id="result" rows="7" readonly></textarea></label>
-  <small>Check the result for missed details before sharing.</small>
-</main>
-<script src="mask.js"></script>
-<script>
-  const input = document.querySelector('#source');
-  const output = document.querySelector('#result');
-  const undo = document.querySelector('#restore');
-  let session;
-  document.querySelector('#run').onclick = () => {
-    session = LogMasker.mask(input.value);
-    output.value = session.text;
-    undo.disabled = false;
-  };
-  undo.onclick = () => {
-    output.value = LogMasker.restore(output.value, session.mapping);
-    undo.disabled = true;
-  };
-  input.oninput = () => { session = null; undo.disabled = true; output.value = ''; };
-</script>
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'; connect-src 'none'">
+  <title>Log Masker · Workspace</title>
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+  <header><div class="wrap bar">
+    <strong class="brand"><svg width="35" height="35" viewBox="0 0 36 36" aria-hidden="true"><rect width="36" height="36" rx="10" fill="#132f37"/><path d="M7 11h21M7 18h13M7 25h18" stroke="#72e4b7" stroke-width="3"/><path d="M23 18h6" stroke="white" stroke-width="3"/></svg> Log Masker</strong>
+    <span class="local">● &nbsp; Offline workspace</span>
+  </div></header>
+  <main class="wrap">
+    <div class="bar intro">
+      <div><h1>Mask sensitive data</h1>
+        <p>Keep events connected while replacing identifiers with consistent labels.</p>
+      </div>
+      <div class="actions">
+        <button id="sample">Load example</button>
+        <button id="clear">Clear all</button>
+      </div>
+    </div>
+    <div class="grid">
+      <section>
+        <div class="bar panelHead"><h2><span>01</span> Original log</h2><small id="lines"></small></div>
+        <textarea id="source" aria-label="Original log" autocomplete="off" spellcheck="false" placeholder="Paste log entries here or load the example…"></textarea>
+        <div class="bar foot">
+          <button id="select" title="Select text in the original log first">+ Mask selection</button>
+          <button id="run" class="primary">Mask log &nbsp; →</button>
+        </div>
+      </section>
+      <section>
+        <div class="bar panelHead"><h2><span>02</span> <b id="heading">Masked log</b></h2><small id="total"></small></div>
+        <pre id="result" tabindex="0" aria-label="Result"></pre>
+        <div class="bar foot">
+          <button id="restore" disabled>Restore</button>
+          <div class="actions">
+            <button id="copy" disabled>Copy</button>
+            <button id="save" disabled>Download ↓</button>
+          </div>
+        </div>
+      </section>
+    </div>
+    <div class="bar info">
+      <div id="counts"></div>
+      <div id="message" role="status"></div>
+    </div>
+    <details id="manual"><summary>Custom terms <span id="termsCount"></span></summary>
+      <p>Enter one exact, case-sensitive value per line. Select Mask log to apply changes.</p>
+      <textarea id="terms" aria-label="Custom terms" spellcheck="false"></textarea>
+    </details>
+    <footer>Review the output before sharing. Rules can miss sensitive details. Reloading clears the current session.</footer>
+  </main>
+  <script src="mask.js"></script>
+  <script src="app.js"></script>
+</body>
 </html>

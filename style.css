@@ -1,0 +1,47 @@
+* { box-sizing: border-box }
+body { background:#f4f7f7; color:#132e35; font:15px/1.5 system-ui,sans-serif; margin:0 }
+header { background:white; border-bottom:1px solid #dfe7e7 }
+.wrap { width:min(1200px,93%); margin:auto }
+.bar,.brand,.actions,h2,#counts { display:flex; align-items:center; gap:10px; flex-wrap:wrap }
+.bar { justify-content:space-between }
+header .bar { min-height:74px }
+.brand { font-size:21px; letter-spacing:-.7px }
+.local,mark { background:#d8f6e8; color:#095a46 }
+.local { padding:5px 12px; font-size:13px; font-weight:600; border-radius:20px }
+.intro { margin:36px 0 24px }
+h1,h2,p { margin:0 }
+h1 { font-size:clamp(27px,3vw,36px); letter-spacing:-1.3px }
+p,small,footer,#message { color:#526771 }
+h2 { font-size:17px }
+h2 span { color:#117262; background:#e1f4ef; font: bold 13px monospace; padding:4px 6px; border-radius:5px }
+small { font:13px monospace }
+button,summary { font:600 14px system-ui; cursor:pointer }
+button { padding:10px 15px; background:white; color:#1e424a; border:1px solid #cbd9dc; border-radius:8px }
+button:disabled { opacity:.5; cursor:default }
+button:enabled:hover { background:#e6f4f0 }
+button.primary { background:#096956; color:white; border-color:#096956; padding-inline:21px }
+button.primary:hover { background:#074a3f }
+:focus-visible { outline:3px solid #26b898; outline-offset:1px }
+.grid { display:grid; grid-template-columns:1fr 1fr; gap:20px }
+section,details { min-width:0; border-radius:14px; background:white; border:1px solid #d9e3e3; box-shadow:0 3px 8px #18384006 }
+.panelHead,.foot { padding:16px 18px }
+#source,pre,#terms { display:block; font:14px/1.8 Consolas,'Liberation Mono',monospace; white-space:pre-wrap; overflow-wrap:anywhere; margin:0; padding:20px; border:0; width:100%; overflow:auto; height:clamp(280px,37vh,540px); background:#142a32; color:#eef6fa; resize:none; tab-size:4 }
+#source::placeholder,pre:empty::before { color:#aec2cb }
+pre:empty::before { content:"Masked events will appear here." }
+mark { background:#184c47; color:#92f1c8; border-radius:4px }
+.info { padding:18px 0; min-height:68px; font-size:14px }
+#counts span { color:#23535a; font:bold 13px monospace; padding:5px 10px; border:1px solid #cdd; background:white; border-radius:6px }
+details { padding:16px 20px; margin-bottom:10px }
+details p { margin:12px 0 }
+#terms { height:110px; resize:vertical; border-radius:6px }
+footer { margin:24px 0 40px; font-size:13px }
+@media(max-width:850px) {
+  .grid { grid-template-columns:1fr }
+  .intro { margin:18px 0 }
+  .intro p { margin:6px 0 }
+  .foot,.panelHead { padding:12px }
+  button,button.primary { padding:10px }
+  #source,pre { height:230px; padding:14px }
+  .brand { font-size:18px }
+  .local { font-size:11px }
+}

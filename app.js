@@ -1,0 +1,94 @@
+'use strict';
+
+const el = id => document.getElementById(id);
+const input = el('source');
+const output = el('result');
+const terms = el('terms');
+const say = text => { el('message').textContent = text; };
+let session;
+
+function reset() {
+  session = null;
+  output.replaceChildren();
+  el('heading').textContent = 'Masked log';
+  el('counts').replaceChildren();
+  el('total').textContent = '';
+  el('lines').textContent = input.value ? input.value.split('\n').length + ' lines' : '';
+  el('termsCount').textContent = terms.value ? '(' + terms.value.split('\n').filter(Boolean).length + ')' : '';
+  for (const id of ['copy', 'save', 'restore']) el(id).disabled = true;
+  say('Ready to mask');
+}
+input.oninput = terms.oninput = reset;
+el('clear').onclick = () => {
+  input.value = terms.value = '';
+  reset();
+  input.focus();
+};
+el('sample').onclick = () => {
+  terms.value = '';
+  input.value = [
+    '08:41:06  VPN    event=login_failed',
+    'src=192.0.2.18 user=alex host=lab-west',
+    '',
+    '08:41:23  VPN    event=login_success',
+    'src=192.0.2.18 user=alex',
+    'contact=alex@example.org',
+    '',
+    '08:42:11  PROXY  action=deny',
+    'dst=203.0.113.8 token=demo-value'
+  ].join('\n');
+  reset();
+};
+el('select').onclick = () => {
+  const value = input.value.slice(input.selectionStart, input.selectionEnd);
+  if (!value.trim() || value.includes('\n')) return say('Select text within one line of the original log.');
+  if (!terms.value.split('\n').includes(value)) terms.value += (terms.value ? '\n' : '') + value;
+  el('manual').open = true;
+  reset();
+  say('Selection added. Run Mask log again.');
+};
+el('run').onclick = () => {
+  reset();
+  if (!input.value.trim()) return say('Paste a log or load the example.');
+  session = LogMasker.mask(input.value, terms.value.split('\n'));
+  const fragments = document.createDocumentFragment();
+  for (const piece of session.text.split(/(\[[A-Z0-9]+_\d{3,}\])/g)) {
+    if (session.mapping.has(piece)) {
+      const mark = document.createElement('mark');
+      mark.textContent = piece;
+      fragments.append(mark);
+    } else fragments.append(piece);
+  }
+  output.append(fragments);
+  let total = 0;
+  for (const [type, count] of Object.entries(session.counts)) {
+    const badge = document.createElement('span');
+    badge.textContent = type + ' × ' + count;
+    el('counts').append(badge);
+    total += count;
+  }
+  el('total').textContent = total + ' matches';
+  for (const id of ['copy', 'save', 'restore']) el(id).disabled = false;
+  say(total ? 'Check for missed details.' : 'No matches. Review the full log.');
+};
+el('restore').onclick = () => {
+  output.textContent = LogMasker.restore(session.text, session.mapping);
+  el('heading').textContent = 'Restored log';
+  for (const id of ['copy', 'save', 'restore']) el(id).disabled = true;
+  say('Original values visible. Run Mask log again to hide them.');
+};
+el('copy').onclick = async () => {
+  try {
+    await navigator.clipboard.writeText(session.text);
+    say('Masked log copied.');
+  } catch { say('Clipboard unavailable. Select the result and copy manually.'); }
+};
+function download(text, filename) {
+  const link = document.createElement('a');
+  link.href = URL.createObjectURL(new Blob([text], {type:'text/plain;charset=utf-8'}));
+  link.download = filename;
+  link.click();
+  setTimeout(() => URL.revokeObjectURL(link.href), 5000);
+}
+el('save').onclick = () => download(session.text, 'masked.txt');
+reset();
