@@ -59,3 +59,19 @@ test('rejects invalid mapping data', () => {
     assert.throws(() => unpack('x', JSON.stringify({format:'log-masker/1',text:'x',pairs})));
   }
 });
+test('a selection overlapping a credential cannot leak the remaining value', () => {
+  const s = 'x password=blue-lagoon end';
+  const result = mask(s, ['password=blue']);
+  assert.equal(result.text, 'x [SECRET_001] end');
+  assert.equal(restore(result.text, result.mapping), s);
+});
+test('spans covering the same characters are counted once', () => {
+  const result = mask('user=sam@example.org', ['sam@example.org']);
+  assert.equal(result.mapping.size, 1);
+  assert.equal(Object.values(result.counts).reduce((a,b) => a+b), 1);
+});
+test('stops oversized work before returning a partial result', () => {
+  assert.throws(() => mask('a'.repeat(1048577)), RangeError);
+  assert.throws(() => mask('x', Array(101).fill('x')), RangeError);
+  assert.throws(() => mask('x'.repeat(40001), ['x']), RangeError);
+});

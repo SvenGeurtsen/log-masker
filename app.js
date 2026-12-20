@@ -50,7 +50,11 @@ el('select').onclick = () => {
 el('run').onclick = () => {
   reset();
   if (!input.value.trim()) return say('Paste a log or load the example.');
-  session = LogMasker.mask(input.value, terms.value.split('\n'));
+  try {
+    session = LogMasker.mask(input.value, terms.value.split('\n').filter(Boolean));
+  } catch (error) {
+    return say(error instanceof RangeError ? error.message : 'Masking failed. Check the input.');
+  }
   const fragments = document.createDocumentFragment();
   for (const piece of session.text.split(/(\[[A-Z0-9]+_\d{3,}\])/g)) {
     if (session.mapping.has(piece)) {
@@ -98,7 +102,10 @@ el('files').onchange = async event => {
   const files = Array.from(event.target.files);
   event.target.value = '';
   if (!files.length) return;
-  if (files.reduce((sum, f) => sum + f.size, 0) > 1024 * 1024) return say('Select up to 1 MiB in total.');
+  const limit = files.length === 1 ? 4 : 1;
+  if (files.reduce((sum, f) => sum + f.size, 0) > limit * 1024 * 1024) {
+    return say('Choose up to 1 MiB total, or a single masked file up to 4 MiB for restore.');
+  }
   const before = input.value;
   try {
     const parts = await Promise.all(files.map(async file => {

@@ -16,6 +16,10 @@ const LogMasker = (() => {
 
   function scan(source, extra) {
     const matches = [];
+    function record(match) {
+      if (matches.length >= 40000) throw RangeError('Too many matches. Split the input.');
+      matches.push(match);
+    }
     for (const [type, pattern] of rules) {
       for (const hit of source.matchAll(pattern)) {
         const value = hit[1] ?? hit[0];
@@ -28,21 +32,34 @@ const LogMasker = (() => {
         }
         if (type === 'IP' && value.split('.').some(part => Number(part) > 255)) continue;
         const start = hit.index + hit[0].length - value.length + trim;
-        matches.push({ type, start, end: start + value.length - 2 * trim });
+        record({ type, start, end: start + value.length - 2 * trim });
       }
     }
     for (const value of new Set(extra)) {
       if (!value.trim()) continue;
       let at = 0;
       while ((at = source.indexOf(value, at)) !== -1) {
-        matches.push({ type: 'CUSTOM', start: at, end: at + value.length });
+        record({ type: 'CUSTOM', start: at, end: at + value.length });
         at += value.length;
       }
     }
-    return matches.sort((a, b) => a.start - b.start || b.end - a.end);
+    // A partial custom selection must never expose the tail of a detected secret.
+    matches.sort((a, b) => a.start - b.start || b.end - a.end);
+    const spans = [];
+    for (const match of matches) {
+      const previous = spans.at(-1);
+      if (previous && match.start < previous.end) {
+        previous.end = Math.max(previous.end, match.end);
+        if (match.type === 'SECRET') previous.type = 'SECRET';
+      } else spans.push(match);
+    }
+    return spans;
   }
 
   function mask(source, extra = []) {
+    if (source.length > 1048576 || extra.length > 100 || extra.join('').length > 16384) {
+      throw RangeError('Use up to 1 MiB of text and 100 terms (16 KiB total).');
+    }
     const reserved = new Set(source.match(token));
     const counters = new Map();
     const labels = new Map();
@@ -51,7 +68,6 @@ const LogMasker = (() => {
     let offset = 0;
     const chunks = [];
     for (const { type, start, end } of scan(source, extra)) {
-      if (start < offset) continue;
       const value = source.slice(start, end);
       const key = type + '/' + value;
       if (!labels.has(key)) {
