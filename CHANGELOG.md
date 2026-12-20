@@ -1,0 +1,17 @@
+# Release history
+
+| Version | Change |
+| --- | --- |
+| v0.1.0 | Build a browser-based IPv4 and email masker with repeatable labels |
+| v0.1.1 | Validate IPv4 octets and avoid partial dotted identifiers |
+| v0.2.0 | Restore masked events from an in-memory mapping and avoid label collisions |
+| v0.3.0 | Cover quoted secrets, authorization headers and token fields |
+| v0.4.0 | Detect device and account fields, IPv6, MACs and literal review terms |
+| v0.5.0 | Add a two-pane review workspace, custom selection and masked text export |
+| v0.5.1 | Combine local UTF-8 log files without including their filenames |
+| v0.5.2 | Export a separate private mapping and validate it on import |
+| v0.6.0 | Package the workspace as a single offline HTML file |
+| v0.7.0 | Suggest custom terms with an optional local spaCy command |
+| v0.7.1 | Merge overlapping matches and bound large inputs without partial exports |
+| v0.7.2 | Run tests and package the offline page in GitHub Actions |
+| v1.0.0 | Document the review workflow, recovery steps and operational limits |
