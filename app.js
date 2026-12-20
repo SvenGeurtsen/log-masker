@@ -92,3 +92,23 @@ function download(text, filename) {
 }
 el('save').onclick = () => download(session.text, 'masked.txt');
 reset();
+
+el('open').onclick = () => el('files').click();
+el('files').onchange = async event => {
+  const files = Array.from(event.target.files);
+  event.target.value = '';
+  if (!files.length) return;
+  if (files.reduce((sum, f) => sum + f.size, 0) > 1024 * 1024) return say('Select up to 1 MiB in total.');
+  const before = input.value;
+  try {
+    const parts = await Promise.all(files.map(async file => {
+      const text = new TextDecoder('utf-8', { fatal: true }).decode(await file.arrayBuffer());
+      if (text.includes('\0')) throw Error('binary');
+      return text;
+    }));
+    if (input.value !== before) return say('Text changed during import. Open files again.');
+    input.value = parts.join('\n');
+    reset();
+    say(files.length === 1 ? 'File loaded.' : 'Files combined in a single session.');
+  } catch { say('Choose UTF-8 text files only.'); }
+};
