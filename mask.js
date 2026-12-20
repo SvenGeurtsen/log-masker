@@ -76,6 +76,31 @@ const LogMasker = (() => {
     return text.replace(token, label => mapping.get(label) ?? label);
   }
 
-  return { mask, restore };
+  function pack({ text, mapping }) {
+    return JSON.stringify({ format: 'log-masker/1', text, pairs: [...mapping] });
+  }
+
+  function unpack(text, json) {
+    const data = JSON.parse(json);
+    if (data.format !== 'log-masker/1' || data.text !== text || !Array.isArray(data.pairs)) {
+      throw Error('Mapping mismatch');
+    }
+    const mapping = new Map();
+    for (const pair of data.pairs) {
+      if (!Array.isArray(pair) || pair.length !== 2) throw Error('Invalid entry');
+      const [key, value] = pair;
+      if (typeof key !== 'string' || !/^\[[A-Z0-9]+_\d{3,}\]$/.test(key) ||
+          typeof value !== 'string' || mapping.has(key)) throw Error('Invalid pair');
+      mapping.set(key, value);
+    }
+    let size = text.length;
+    for (const [label] of text.matchAll(token)) {
+      size += mapping.get(label)?.length || 0;
+      if (size > 16 * 1024 * 1024) throw Error('Restored document too large');
+    }
+    return restore(text, mapping);
+  }
+
+  return { mask, restore, pack, unpack };
 })();
 if (typeof module !== 'undefined') module.exports = LogMasker;

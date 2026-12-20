@@ -15,7 +15,7 @@ function reset() {
   el('total').textContent = '';
   el('lines').textContent = input.value ? input.value.split('\n').length + ' lines' : '';
   el('termsCount').textContent = terms.value ? '(' + terms.value.split('\n').filter(Boolean).length + ')' : '';
-  for (const id of ['copy', 'save', 'restore']) el(id).disabled = true;
+  for (const id of ['copy', 'save', 'restore', 'export']) el(id).disabled = true;
   say('Ready to mask');
 }
 input.oninput = terms.oninput = reset;
@@ -68,13 +68,13 @@ el('run').onclick = () => {
     total += count;
   }
   el('total').textContent = total + ' matches';
-  for (const id of ['copy', 'save', 'restore']) el(id).disabled = false;
+  for (const id of ['copy', 'save', 'restore', 'export']) el(id).disabled = false;
   say(total ? 'Check for missed details.' : 'No matches. Review the full log.');
 };
 el('restore').onclick = () => {
   output.textContent = LogMasker.restore(session.text, session.mapping);
   el('heading').textContent = 'Restored log';
-  for (const id of ['copy', 'save', 'restore']) el(id).disabled = true;
+  for (const id of ['copy', 'save', 'restore', 'export']) el(id).disabled = true;
   say('Original values visible. Run Mask log again to hide them.');
 };
 el('copy').onclick = async () => {
@@ -111,4 +111,23 @@ el('files').onchange = async event => {
     reset();
     say(files.length === 1 ? 'File loaded.' : 'Files combined in a single session.');
   } catch { say('Choose UTF-8 text files only.'); }
+};
+
+el('export').onclick = () => download(LogMasker.pack(session), 'mapping.private.json');
+el('import').onclick = () => el('mapping').click();
+el('mapping').onchange = async event => {
+  const file = event.target.files[0];
+  event.target.value = '';
+  if (!file) return;
+  if (file.size > 16 * 1024 * 1024) return say('Mapping file too large.');
+  const before = input.value;
+  try {
+    const serialized = await file.text();
+    if (input.value !== before) return say('Input changed. Load mapping again.');
+    const restored = LogMasker.unpack(input.value, serialized);
+    reset();
+    output.textContent = restored;
+    el('heading').textContent = 'Restored log';
+    say('Original values visible. Clear all when finished.');
+  } catch { say('Open the unedited masked log and its matching mapping.'); }
 };

@@ -47,3 +47,15 @@ test('masks selected fields and treats user input as literal text', () => {
   assert.equal(result.text, 'user="[USER_001]" host=[HOST_001] group=[CUSTOM_001] team [CUSTOM_001]');
   assert.equal(restore(result.text, result.mapping), s);
 });
+const { pack, unpack } = require('../mask.js');
+test('serializes mappings without interpreting replacement strings', () => {
+  const s = 'password=$& token=abc';
+  const result = mask(s);
+  assert.equal(unpack(result.text, pack(result)), s);
+  assert.throws(() => unpack(result.text + '!', pack(result)));
+});
+test('rejects invalid mapping data', () => {
+  for (const pairs of [[['a', 'b']], [['[IP_001]', 3]], [null], '{}']) {
+    assert.throws(() => unpack('x', JSON.stringify({format:'log-masker/1',text:'x',pairs})));
+  }
+});

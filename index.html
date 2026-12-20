@@ -53,6 +53,11 @@
       <p>Enter one exact, case-sensitive value per line. Select Mask log to apply changes.</p>
       <textarea id="terms" aria-label="Custom terms" spellcheck="false"></textarea>
     </details>
+    <details id="private"><summary>Private mapping</summary>
+      <p>The JSON file contains original values in plain text. Keep it separate from shared logs. To restore later, open the masked text first, then import its matching JSON file.</p>
+      <input type="file" id="mapping" hidden accept=".json">
+      <div class="actions"><button id="export" disabled>Save private mapping</button><button id="import">Load mapping and restore</button></div>
+    </details>
     <footer>Review the output before sharing. Rules can miss sensitive details. Reloading clears the current session.</footer>
   </main>
   <script src="mask.js"></script>
