@@ -15,3 +15,16 @@ test('leaves unrelated text unchanged', () => {
 test('checks IPv4 octets and boundaries', () => {
   assert.equal(mask('256.0.0.1 1.2.3.4.5 255.255.255.255.').text, '256.0.0.1 1.2.3.4.5 [IP_001].');
 });
+const { restore } = require('../mask.js');
+test('skips labels already present and restores in one pass', () => {
+  const source = '[IP_001] 192.0.2.3 [EMAIL_789] a@b.nl';
+  const result = mask(source);
+  assert.match(result.text, /\[IP_002\]/);
+  assert.equal(restore(result.text, result.mapping), source);
+});
+test('handles more than 1000 unique values', () => {
+  const source = Array.from({length: 2048}, (_, i) => 'actor' + i + '@example.net').join('\n');
+  const result = mask(source);
+  assert.equal(result.mapping.size, 2048);
+  assert.equal(restore(result.text, result.mapping), source);
+});

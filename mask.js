@@ -6,21 +6,55 @@ const LogMasker = (() => {
     ['IP', /(?<![\w.])(?:\d{1,3}\.){3}\d{1,3}(?!\w|\.\d)/g]
   ];
 
-  function mask(source) {
-    let text = source;
+  const token = /\[[A-Z]+_\d{3,}\]/g;
+
+  function scan(source) {
+    const matches = [];
     for (const [type, pattern] of rules) {
-      const labels = new Map();
-      text = text.replace(pattern, value => {
-        if (type === 'IP' && value.split('.').some(part => Number(part) > 255)) return value;
-        if (!labels.has(value)) {
-          labels.set(value, '[' + type + '_' + String(labels.size + 1).padStart(3, '0') + ']');
-        }
-        return labels.get(value);
-      });
+      for (const hit of source.matchAll(pattern)) {
+        const value = hit[0];
+        if (type === 'IP' && value.split('.').some(part => Number(part) > 255)) continue;
+        const start = hit.index;
+        matches.push({ type, start, end: start + value.length });
+      }
     }
-    return { text };
+    return matches.sort((a, b) => a.start - b.start || b.end - a.end);
   }
 
-  return { mask };
+  function mask(source) {
+    const reserved = new Set(source.match(token));
+    const counters = new Map();
+    const labels = new Map();
+    const mapping = new Map();
+    const counts = {};
+    let offset = 0;
+    const chunks = [];
+    for (const { type, start, end } of scan(source)) {
+      if (start < offset) continue;
+      const value = source.slice(start, end);
+      const key = type + '/' + value;
+      if (!labels.has(key)) {
+        let n = counters.get(type) || 0;
+        let label;
+        do {
+          label = '[' + type + '_' + String(++n).padStart(3, '0') + ']';
+        } while (reserved.has(label));
+        counters.set(type, n);
+        labels.set(key, label);
+        mapping.set(label, value);
+      }
+      counts[type] = (counts[type] || 0) + 1;
+      chunks.push(source.slice(offset, start), labels.get(key));
+      offset = end;
+    }
+    chunks.push(source.slice(offset));
+    return { text: chunks.join(''), mapping, counts };
+  }
+
+  function restore(text, mapping) {
+    return text.replace(token, label => mapping.get(label) ?? label);
+  }
+
+  return { mask, restore };
 })();
 if (typeof module !== 'undefined') module.exports = LogMasker;
