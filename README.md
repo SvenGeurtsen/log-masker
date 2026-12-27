@@ -1,5 +1,9 @@
 # Log Masker
 
+**[Log Masker v11](v11/README.md)** includes a standalone browser app and optional local spaCy and GLiNER models. [Download the repository](https://github.com/SvenGeurtsen/log-masker/archive/refs/heads/main.zip), extract it, then open the v11 folder. See the [English setup guide](v11/README.txt) for Windows and Apple Silicon.
+
+## Original browser edition
+
 Prepare a copy of security events for a ticket or handover. Repeated values keep a consistent label within a masking run, so a reviewer can still follow a connection across events.
 
 Open **index.html** in a modern browser. No server, npm install or account is required.
