@@ -1,0 +1,395 @@
+[
+  {
+    "log": "user=jdoe host=ws-soc-01 src=10.20.30.41 dst=203.0.113.50 action=allow",
+    "expected": [
+      "jdoe",
+      "ws-soc-01",
+      "10.20.30.41",
+      "203.0.113.50"
+    ]
+  },
+  {
+    "log": "firewall_name=\"AMS-PA-442\" vsys=vsys1 rule=Allow-DNS proto=udp port=53",
+    "expected": [
+      "AMS-PA-442"
+    ]
+  },
+  {
+    "log": "device_name=EDGE-PAN-09 serial=012345678901 action=deny",
+    "expected": [
+      "EDGE-PAN-09",
+      "012345678901"
+    ]
+  },
+  {
+    "log": "\"Device Name\",\"Source address\",\"Destination address\",\"Action\"\n\"UAT-FW-31\",\"192.0.2.9\",\"198.51.100.7\",\"deny\"",
+    "expected": [
+      "UAT-FW-31",
+      "192.0.2.9",
+      "198.51.100.7"
+    ]
+  },
+  {
+    "log": "user_name : MISTRAL\\k40291 effective_user_sid : S-1-5-21-1846-3219-4502-1101 remote_session_ip : 172.16.8.9",
+    "expected": [
+      "MISTRAL",
+      "k40291",
+      "S-1-5-21-1846-3219-4502-1101",
+      "172.16.8.9"
+    ]
+  },
+  {
+    "log": "event_id : AAABonY862IcxJCvAB6oJw== instance_id : Ad2MCYDoDX0AAD7UAAAAAA== pid : 16084 tid : 7064",
+    "expected": [
+      "AAABonY862IcxJCvAB6oJw==",
+      "Ad2MCYDoDX0AAD7UAAAAAA=="
+    ]
+  },
+  {
+    "log": "C:\\Program Files\\QXZ\\run\\Powershell.cmd .\\Test-QxzDelivery.ps1",
+    "expected": [
+      "QXZ",
+      "Qxz"
+    ]
+  },
+  {
+    "log": "{\"tenantName\":\"Velora North\",\"userPrincipalName\":\"sarah@example.org\",\"result\":\"success\"}",
+    "expected": [
+      "Velora North",
+      "sarah@example.org"
+    ]
+  },
+  {
+    "log": "customer_name=\"Blue Finch Services\" severity=medium",
+    "expected": [
+      "Blue Finch Services"
+    ]
+  },
+  {
+    "log": "klantnaam=Veldra status=connected",
+    "expected": [
+      "Veldra"
+    ]
+  },
+  {
+    "log": "org_name=\"Nova Ridge\" fqdn=vpn.nova.example",
+    "expected": [
+      "Nova Ridge",
+      "vpn.nova.example"
+    ]
+  },
+  {
+    "log": "contact Maria Santos from Cedar Peak Holdings in Lisbon for support.",
+    "expected": [
+      "Maria Santos",
+      "Cedar Peak Holdings",
+      "Lisbon"
+    ]
+  },
+  {
+    "log": "Ethan Brooks logged in from Chicago at 18:52:30.",
+    "expected": [
+      "Ethan Brooks",
+      "Chicago"
+    ]
+  },
+  {
+    "log": "Incident reported by Ava Miller at Summit Grove Labs.",
+    "expected": [
+      "Ava Miller",
+      "Summit Grove Labs"
+    ]
+  },
+  {
+    "log": "email=jon@example.net mac=00:00:5e:00:53:af src=2001:db8::44",
+    "expected": [
+      "jon@example.net",
+      "00:00:5e:00:53:af",
+      "2001:db8::44"
+    ]
+  },
+  {
+    "log": "2026-12-20 21:27:29 Source MAC Source VLAN VLAN 80 RSSI -77 dBm",
+    "expected": []
+  },
+  {
+    "log": "C:\\Program Files\\PowerShell\\7\\pwsh.exe Get-FileHash .\\Test-Delivery.ps1",
+    "expected": []
+  },
+  {
+    "log": "image_path_md5 : 62943bd0a9795606ea30c319dff2ab86 signer_name : Microsoft Corporation",
+    "expected": []
+  },
+  {
+    "log": "Process Start Medium Mandatory Level Local RPC PowerShell 7",
+    "expected": []
+  },
+  {
+    "log": "2026/12/14 02:50:01 firewall_name=gw-west-07 serial=073124711026 src=172.20.1.4 dst=203.0.113.91 protocol=tcp action=deny",
+    "expected": [
+      "gw-west-07",
+      "073124711026",
+      "172.20.1.4",
+      "203.0.113.91"
+    ]
+  },
+  {
+    "log": "\"Receive Time\",\"Device Name\",\"Source address\",\"Destination address\",\"Action\"\n\"2026/11/19 13:15:13\",\"az-north-fw02\",\"10.9.4.22\",\"198.51.100.55\",\"allow\"",
+    "expected": [
+      "az-north-fw02",
+      "10.9.4.22",
+      "198.51.100.55"
+    ]
+  },
+  {
+    "log": "user=slee host=VDI-FRONT-30 event=logon_failure",
+    "expected": [
+      "slee",
+      "VDI-FRONT-30"
+    ]
+  },
+  {
+    "log": "{\"customerName\":\"Orchid River Group\",\"email\":\"kay@example.com\",\"ip\":\"10.1.2.34\"}",
+    "expected": [
+      "Orchid River Group",
+      "kay@example.com",
+      "10.1.2.34"
+    ]
+  },
+  {
+    "log": "tenant_display_name=\"Amber Orchard\" userPrincipalName=eli@orchard.example",
+    "expected": [
+      "Amber Orchard",
+      "eli@orchard.example"
+    ]
+  },
+  {
+    "log": "user_name : ELMWOOD\\p50351 process_image_name : pwsh.exe remote_session_ip : 192.168.11.40",
+    "expected": [
+      "ELMWOOD",
+      "p50351",
+      "192.168.11.40"
+    ]
+  },
+  {
+    "log": "event_id : AAABonZBGSwcxJCvAB79Mg== parent_instance_id : Ad2MCYo9hmEAAGBUAAAAAA== effective_user_sid : S-1-5-21-94444444-983311111-983653777-1881",
+    "expected": [
+      "AAABonZBGSwcxJCvAB79Mg==",
+      "Ad2MCYo9hmEAAGBUAAAAAA==",
+      "S-1-5-21-94444444-983311111-983653777-1881"
+    ]
+  },
+  {
+    "log": "C:\\ProgramData\\VBR\\bin\\update.exe cmd /c Deploy-VbrAgent.cmd",
+    "expected": [
+      "VBR",
+      "Vbr"
+    ]
+  },
+  {
+    "log": "C:\\Users\\mstone\\Downloads\\report.pdf",
+    "expected": [
+      "mstone"
+    ]
+  },
+  {
+    "log": "Access was granted to Grace Chen of Raven Hill Logistics in Boston.",
+    "expected": [
+      "Grace Chen",
+      "Raven Hill Logistics",
+      "Boston"
+    ]
+  },
+  {
+    "log": "The analyst Daniel Fischer called from Berlin about Sunrise Trading.",
+    "expected": [
+      "Daniel Fischer",
+      "Berlin",
+      "Sunrise Trading"
+    ]
+  },
+  {
+    "log": "Priya Shah is the administrator for North Bay Dental.",
+    "expected": [
+      "Priya Shah",
+      "North Bay Dental"
+    ]
+  },
+  {
+    "log": "Klant Duinzicht Zorg heeft contact met Lotte de Boer in Rotterdam.",
+    "expected": [
+      "Duinzicht Zorg",
+      "Lotte de Boer",
+      "Rotterdam"
+    ]
+  },
+  {
+    "log": "contact=tom@sample.net mac=02:ab:44:de:fe:73 ipv6=2001:db8:0:1::9",
+    "expected": [
+      "tom@sample.net",
+      "02:ab:44:de:fe:73",
+      "2001:db8:0:1::9"
+    ]
+  },
+  {
+    "log": "dns query name=intra.ops.example.com type=A result=NOERROR",
+    "expected": [
+      "intra.ops.example.com"
+    ]
+  },
+  {
+    "log": "{\"organization\":\"Juniper Street Partners\",\"status\":\"OK\"}",
+    "expected": [
+      "Juniper Street Partners"
+    ]
+  },
+  {
+    "log": "Account hana_22 authenticated on LAPTOP-92LK4 via RDP.",
+    "expected": [
+      "hana_22",
+      "LAPTOP-92LK4"
+    ]
+  },
+  {
+    "log": "issuer=\"Aspen Works Ltd\" subject=\"CN=vpn.aspen.example\"",
+    "expected": [
+      "Aspen Works Ltd",
+      "vpn.aspen.example"
+    ]
+  },
+  {
+    "log": "2026-03-05T13:06:28Z allow tcp 443 1080 ms VLAN 45 Source MAC RSSI -61 dBm",
+    "expected": []
+  },
+  {
+    "log": "C:\\Windows\\System32\\rdpinit.exe C:\\Program Files\\PowerShell\\7\\pwsh.exe",
+    "expected": []
+  },
+  {
+    "log": "file_info_company_name : Microsoft Corporation image_path_md5 : 3e80c73663854ba7abdf52dc0394bbcc",
+    "expected": []
+  },
+  {
+    "log": "Action Type,Behaviour Description,Initiator Path,Initiator SHA256,Integrity Level",
+    "expected": []
+  },
+  {
+    "log": "AMSI event script_engine : PowerShell content : Get-FileHash .\\setup.ps1",
+    "expected": []
+  },
+  {
+    "log": "Medium Mandatory Level Local RPC svchost.exe",
+    "expected": []
+  },
+  {
+    "log": "Dec 23 02:15:21 nl-fw-005 1,2026/12/23 02:15:21,021101004587,TRAFFIC,deny,2026/12/23 02:15:20,10.4.5.8,192.0.2.3",
+    "expected": [
+      "nl-fw-005",
+      "021101004587",
+      "10.4.5.8",
+      "192.0.2.3"
+    ]
+  },
+  {
+    "log": "\"Source User\",\"Device Name\",\"Destination address\",\"Serial Number\",\"Action\"\n\"UATDOMAIN\\z77512\",\"pa-ha-23\",\"203.0.113.8\",\"090932148777\",\"drop\"",
+    "expected": [
+      "UATDOMAIN",
+      "z77512",
+      "pa-ha-23",
+      "203.0.113.8",
+      "090932148777"
+    ]
+  },
+  {
+    "log": "{\"properties\":{\"tenantDisplayName\":\"West Dock Cooperative\",\"deviceName\":\"KIOSK-TX-02\",\"account\":\"qporter\"}}",
+    "expected": [
+      "West Dock Cooperative",
+      "KIOSK-TX-02",
+      "qporter"
+    ]
+  },
+  {
+    "log": "Customer Polar Ridge requested a callback from Isabel Rossi in Rome.",
+    "expected": [
+      "Polar Ridge",
+      "Isabel Rossi",
+      "Rome"
+    ]
+  },
+  {
+    "log": "Aanmelder Anouk Vos van Stichting Zilvermeer werkt in Den Haag.",
+    "expected": [
+      "Anouk Vos",
+      "Stichting Zilvermeer",
+      "Den Haag"
+    ]
+  },
+  {
+    "log": "From: Ivy Adams <ivy.adams@example.com>",
+    "expected": [
+      "Ivy Adams",
+      "ivy.adams@example.com"
+    ]
+  },
+  {
+    "log": "Connected via \\\\files-east-8\\Finance\\downloads with account beth03",
+    "expected": [
+      "files-east-8",
+      "beth03"
+    ]
+  },
+  {
+    "log": "2026-09-10 14:25:39 vpn user=alex.r src=10.77.0.13 authentication=success",
+    "expected": [
+      "alex.r",
+      "10.77.0.13"
+    ]
+  },
+  {
+    "log": "firewall_hostname=dal-edge-71 device_serial_number=PA600A102947 service=ssl",
+    "expected": [
+      "dal-edge-71",
+      "PA600A102947"
+    ]
+  },
+  {
+    "log": "issuer=CN=internal-ca.lan,O=Silver Lake BV,C=NL",
+    "expected": [
+      "internal-ca.lan",
+      "Silver Lake BV"
+    ]
+  },
+  {
+    "log": "user_name : NOVUM\\svc_bak event_id : AZnRfLLAhULP553GAAAAAA== command_line : C:\\Program Files\\TRX\\Agent\\sync.exe",
+    "expected": [
+      "NOVUM",
+      "svc_bak",
+      "AZnRfLLAhULP553GAAAAAA==",
+      "TRX"
+    ]
+  },
+  {
+    "log": "client_name='Stone Meadow' email=ops@stone.example mac=00:1a:2b:3c:4d:5e",
+    "expected": [
+      "Stone Meadow",
+      "ops@stone.example",
+      "00:1a:2b:3c:4d:5e"
+    ]
+  },
+  {
+    "log": "Windows Security Event ID 4624 Logon Type 3 Authentication Package NTLM",
+    "expected": []
+  },
+  {
+    "log": "DNS query type=AAAA result=NXDOMAIN elapsed=10ms",
+    "expected": []
+  },
+  {
+    "log": "PAN-OS 11.1.4 action=drop rule=interzone-default session_end_reason=policy-deny",
+    "expected": []
+  },
+  {
+    "log": "file_info_original_name : powershell.exe signer_name : Microsoft Corporation",
+    "expected": []
+  }
+]
