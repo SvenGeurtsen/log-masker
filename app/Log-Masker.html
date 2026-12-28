@@ -3,7 +3,7 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-IFZoYO0ktSZI7h3VnLqUkPTU6epn10QcgVpF35kSf6M=' 'sha256-1s0hefoRdSg+TjMafre8KZ5i3iROIk91nVWPH864VW8=' 'sha256-T0BTZBTWCfy8mIYLG/JnADdRCsUSi5RULxe+spF5+j0=' 'sha256-mDbimYzOEXjBvVryPTOznOcE36nkb19DIP/YW+sdFNQ=' 'sha256-yRpxrovcikfPYuX8tmsqYwiKn3U/8WH2JDk9Lcc8wsI=' 'sha256-HvGin83AjotSeWsV+2dNKpX+jF+LzMh4dhsYkqjn/hQ=' 'sha256-NeibtXFyzjUi7PWQ4ApIX+FDjNnwpNyEil1dI5gQIYw=' 'sha256-5pcszkQTGi35euV0stez6uBNC+UMQOJ4MdWEQKCWNJ8=' 'sha256-ltMNtoVRB0MDDlHsvfp2Je0aV5nnDdjaIyxDhpe+ZGU=' 'sha256-sKju1OcNjg8wZ/hmSTRcQ+y9DuxcEbXT/6Wcd5e8w8g='; style-src 'sha256-Y+gmjO2QBJa27zQ+sp1okNmhDZHKWytd40dYIa6NEBw='; connect-src 'self'; worker-src blob:; form-action 'none'; base-uri 'none'; object-src 'none'">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-IFZoYO0ktSZI7h3VnLqUkPTU6epn10QcgVpF35kSf6M=' 'sha256-1s0hefoRdSg+TjMafre8KZ5i3iROIk91nVWPH864VW8=' 'sha256-T0BTZBTWCfy8mIYLG/JnADdRCsUSi5RULxe+spF5+j0=' 'sha256-8wskCCn3E6k3a8cyLclQ6mN8Y/T51yQ9xw0qbVlXYOs=' 'sha256-yRpxrovcikfPYuX8tmsqYwiKn3U/8WH2JDk9Lcc8wsI=' 'sha256-HvGin83AjotSeWsV+2dNKpX+jF+LzMh4dhsYkqjn/hQ=' 'sha256-NeibtXFyzjUi7PWQ4ApIX+FDjNnwpNyEil1dI5gQIYw=' 'sha256-UneY30abdDXB2M2rlJIJOZFTPG3Il0jgt6csYXv6cKk=' 'sha256-sLnmKPQ1vVI0sbhhK/jRMq4d4s44+ZdVQdtx9LaYloo=' 'sha256-gj6Vi6ZMChwaUB7Yi7PGH/pt1RPxACtkLTBO3JGGrwI='; style-src 'sha256-Y+gmjO2QBJa27zQ+sp1okNmhDZHKWytd40dYIa6NEBw='; connect-src 'self'; worker-src blob:; form-action 'none'; base-uri 'none'; object-src 'none'">
   <title>Log Masker · v14.1.0</title>
   <style>
 * { box-sizing: border-box }
@@ -829,7 +829,7 @@ const IdentityRules = (() => {
   ];
   // Values that identify nobody: JSON literals and built-in Windows principals.
   const builtinSid=/^S-1-(?:0-0|1-0|2-[01]|3-[0-4]|5-(?:[1-9]|1\d|20|32-\d{3})|16-\d+)$/i;
-  const benign=v=>/^(?:null|true|false|undefined|[-.*]+|0\.0\.0\.0|10\.0\.0\.0|10\.255\.255\.255|172\.16\.0\.0|172\.31\.255\.255|192\.168\.0\.0|192\.168\.255\.255|::|255\.255\.255\.255)$/i.test(v)||builtinSid.test(v);
+  const benign=v=>/^(?:null|true|false|undefined|[-.*]+|0\.0\.0\.0|::|255\.255\.255\.255)$/i.test(v)||builtinSid.test(v);
   // Built-in account names exist on every system and explain an event.
   const genericUser=v=>/^(?:root|system|administrator|guest|nobody|daemon|www-data|local service|network service|anonymous(?: logon)?)$/i.test(v);
   function scan(text, known, emit) {
@@ -843,7 +843,10 @@ const IdentityRules = (() => {
       if(end>start && !benign(text.slice(start,end))) emit({type,start,end});
     }
   }
-  return {scan,collect,benign,genericUser};
+  // PAN-OS writes the private ranges as "10.0.0.0-10.255.255.255" in a location column.
+  const range=/(?:10\.0\.0\.0-10\.255\.255\.255|172\.16\.0\.0-172\.31\.255\.255|192\.168\.0\.0-192\.168\.255\.255)/;
+  const inRange=(text,start,end)=>range.test(text.slice(Math.max(0,start-13),end+16))&&(/^-\d/.test(text.slice(end,end+2))||/\d-$/.test(text.slice(Math.max(0,start-2),start)));
+  return {scan,collect,benign,genericUser,inRange};
 })();
 if (typeof module!=='undefined') module.exports=IdentityRules;
 
@@ -6215,7 +6218,7 @@ const SourceLayouts=(()=>{
  const at=(m,i)=>m.index+m[0].length-m[i].length;
  // Title, action and product fields explain an incident and name nobody.
  const factKey='(?:title|alert_?(?:name|title)|activity(?:_?display_?name)?|operation_?(?:name|type)?|action_?(?:type)?|event_?(?:name|type|source|category|action|simplename)?|aws_?region|region|product(?:_?name)?|vendor(?:_?name)?|provider(?:_?name)?|workload|cat_?desc|category|user_?agent|client_?app(?:_?used)?|conditional_?access_?status|trust_?type|logon_?type|status(?:_?(?:code|reason))?|sub_?status|result(?:_?type)?|reason|severity|access_?rights|signature|rule_?name|policy_?name|app(?:lication)?_?display_?name|protocol|service|subtype|type|kind)';
- const name="\\p{Lu}[\\p{L}'’.-]*(?:[ ](?:(?:van|de|der|den|het|'t|ter|ten|te|el|al|von|la|le|di|da)[ ]){0,3}\\p{Lu}[\\p{L}'’.-]*){1,3}";
+ const word="(?:St\\.|\\p{Lu}\\.|\\p{Lu}[\\p{L}'’-]*)",name=word+"(?:[ ](?:(?:van|de|der|den|het|'t|ter|ten|te|el|al|von|la|le|di|da)[ ]){0,3}"+word+"){1,3}";
  const shape=t=>DeviceNames.kind(t);
  const label=text=>/^\[[A-Z0-9]+_/.test(text);
 
@@ -6234,7 +6237,7 @@ const SourceLayouts=(()=>{
   const known=[],fact=(a,b)=>{known.push([a,b]);technical(a,b)};
   facts(text,fact);known.sort((a,b)=>a[0]-b[0]);
   const isFact=at=>{let l=0,h=known.length;while(l<h){const m=(l+h)>>1;if(known[m][0]<=at)l=m+1;else h=m}for(let i=l-1;i>=0&&i>l-6;i--)if(known[i][1]>at)return true;return false};
-  const run=(type,re,field,test)=>{for(const m of text.matchAll(re)){const v=m[1];if(v&&!label(v)&&!isFact(at(m,1))&&(!test||test(v,m)))value(type,at(m,1),v,field)}};
+  const run=(type,re,field,test)=>{for(const m of text.matchAll(re)){const v=['PERSON','ORG'].includes(type)?m[1]?.replace(/(?<=\p{L}{3})\.+$/u,''):m[1];if(v&&!label(v)&&!isFact(m.index+m[0].lastIndexOf(m[1]))&&(!test||test(v,m)))value(type,m.index+m[0].lastIndexOf(m[1]),v,field)}};
   const unusual=v=>!Lexicon.known(v)&&!v.split(/[-_.]/).every(p=>!p||/^\d+$/.test(p)||Lexicon.known(p));
 
   // DOMAIN\user in running text. File paths and registry keys have more or other parts.
@@ -6326,7 +6329,7 @@ const SourceLayouts=(()=>{
   run('PERSON',new RegExp('^('+name+')(?=[ \\t]+(?:\\d{1,2}[-/]\\d{1,2}(?:[-/]\\d{2,4})?[ \\t]+)?\\d{1,2}:\\d\\d(?: [AP]M)?[ \\t]*$)','gmu'),'Chat sender');
 
   // Ticket fields on their own line.
-  const field=(type,words)=>{for(const m of text.matchAll(new RegExp('^[ \\t]*(?:'+words+')[ \\t]*:[ \\t]+([^\\r\\n]{2,80}?)[ \\t]*$','gim')))if(!/[<>{}=]/.test(m[1]))value(type,at(m,1)-(m[0].length-m[0].trimEnd().length),m[1],'Ticket field')};
+  const field=(type,words)=>{for(const m of text.matchAll(new RegExp('(?:^[ \\t]*|[,;][ \\t]+)(?:'+words+')[ \\t]*:[ \\t]+([^\\r\\n:;]{2,80}?)(?=[ \\t]*(?:$|;|,[ \\t]*[\\p{L} ]{2,24}:))','gimu')))if(!/[<>{}=]/.test(m[1]))value(type,at(m,1),m[1],'Ticket field')};
   field('PERSON','Caller|Opened by|Requested (?:by|for)|Assigned to|Reported by|Contact(?: person)?|Customer contact|Aanvrager|Aangemaakt door|Melder|Gemeld door|Contactpersoon|Toegewezen aan|Behandelaar|Naam');
   field('ORG','Company|Customer|Organi[sz]ation|Client|Bedrijf|Klant|Organisatie|Instelling');
   field('LOCATION','Location|City|Site|Locatie|Vestiging|Plaats|Woonplaats');
@@ -6345,7 +6348,7 @@ const SourceLayouts=(()=>{
   // Accounts and devices named in a sentence.
   run('USER',/\b(?:[Aa]ccount|[Gg]ebruiker(?:saccount)?|[Uu]ser(?: ?[Nn]ame)?|[Ll]ogin|[Cc]reds?|[Oo]wner)[ \t]*:?[ \t]+['"]?([A-Za-z][\w.-]*[\w$])(?![\w\\=]|\s*[=(]|:\S)/g,'Account in text',v=>unusual(v)&&!/^[A-Z]\p{Ll}+$/u.test(v));
   run('USER',/\b(?:login|inlog\w*|credentials?|toegang\w*|access|account|portal|beheer\w*|ssh|rdp|vpn)\b[^\r\n:]{0,40}:[ \t]*([A-Za-z][^\s/|]{1,63})(?=[ \t]+[/|][ \t]+\S{6,})/gi,'Login pair');
-  run('HOST',/\b(?:[Hh]ost|[Ss]erver|[Ll]aptop|[Ww]erkstation|[Ww]orkstation|[Cc]omputer|[Mm]achine|[Tt]oestel|[Pp][Cc]|VM|richting|towards|[Ii]solated|[Gg]eïsoleerd:?)[ \t]*[:(]?[ \t]*['"]?([A-Za-z][\w-]*[\w])(?![\w\\=.]|\s*=)/g,'Device in text',v=>unusual(v)&&(/[\d-]/.test(v)||/[A-Z]{2}/.test(v)));
+  run('HOST',/\b(?:[Hh]ost|[Ss]erver|[Ll]aptop|[Ww]erkstation|[Ww]orkstation|[Cc]omputer|[Mm]achine|[Tt]oestel|[Pp][Cc]|VM|richting|towards|[Ii]solated|[Gg]eïsoleerd)(?:[ \t]*[:(][ \t]*|[ \t]+)['"]?([A-Za-z][\w-]*[\w])(?![\w\\=.]|\s*=)/g,'Device in text',v=>unusual(v)&&(/[\d-]/.test(v)||/[A-Z]{2}/.test(v)));
   // Names people give to devices: letters that are no word, joined to a number or a role.
   for(const m of text.matchAll(/(?<![\w.@\\/$%&=?:-])[A-Za-z][\w-]{3,39}(?![\w@\\]|\.\w|-\w|\s*[=:]|["']\s*:)/g)){if(isFact(m.index))continue;const k=shape(m[0]);if(k==='host')value('HOST',m.index,m[0],'Device name');else if(k==='account')value('USER',m.index,m[0],'Account name')}
 
@@ -6661,6 +6664,7 @@ const LogMasker = (() => {
         const v=source.slice(match.start,match.end);
         if (extended.benign(v)) return;
         if (match.type==='DOMAIN' && DomainNames.shared(v)) return;
+        if (match.hex && extended.inRange(source,match.start,match.end)) return;
         if (match.type!=='SECRET' && policy.keep?.(v)) return;
         if ((match.type==='USER'||match.type==='PERSON') && extended.genericUser(v)) return;
         // An unquoted object or array after a JSON key is structure, not a value.
@@ -6759,7 +6763,7 @@ const LogMasker = (() => {
       }
     }
     const info=IC.inspect(source);
-    fieldBarriers.push(...eventFields);
+    for(const f of eventFields)fieldBarriers.push(f);
     eventFields.sort((a,b)=>a[0]-b[0]);
     const inEventField=(a,b)=>{let l=0,h=eventFields.length;while(l<h){const m=(l+h)>>1;if(eventFields[m][1]<=a)l=m+1;else h=m}return l<eventFields.length&&eventFields[l][0]<b};
     // Standalone FQDNs can start with technical words like vpn or dns.
@@ -6772,7 +6776,9 @@ const LogMasker = (() => {
     let ei=0;
     for(const h of info.hits.sort((a,b)=>a.start-b.start)){
       while(ei<existing.length&&existing[ei].end<=h.start)ei++;
-      if(existing[ei]?.start<h.end)continue;
+      // A partial match inside a longer name must not leave the rest readable.
+      const near=existing[ei];
+      if(near?.start<h.end&&(near.type==='SECRET'||near.hex||near.start<=h.start&&near.end>=h.end||h.type!=='DOMAIN'))continue;
       const v=source.slice(h.start,h.end);
       if(!ip.parse(v))record({...h,field:h.key});
     }
@@ -6917,6 +6923,9 @@ const LogMasker = (() => {
         if(['ORG','PERSON','LOCATION'].includes(candidate.type)){
           const prefix=source.slice(candidate.start,candidate.end).match(/^(?:klant|customer|organisatie|company)\s+(?=[A-Z])/uim);
           if(prefix&&prefix.index===0)candidate.start+=prefix[0].length;
+          // "Report by Jane Doe": the lead-in explains the event and is not part of the name.
+          const lead=/^(?:Melding|Ticket|Verzoek|Vraag|Bericht|Mail|E-mail|Telefoontje|Aanvraag|Report|Message|Call|Request|Email|Notitie|Reactie|Klacht|Terugbellen|Gesproken|Dossier)[ ]+(?:van|door|met|namens|from|by|with|for)[ ]+(?=\p{Lu})/u.exec(source.slice(candidate.start,candidate.end));
+          if(lead)candidate.start+=lead[0].length;
           if(/^van (?:Stichting|Vereniging|Gemeente|Bedrijf)\b/u.test(source.slice(candidate.start,candidate.end)))candidate.start+=4;
         }
         while (cursor<fixed.length && fixed[cursor].end<=candidate.start) cursor++;
@@ -7071,8 +7080,13 @@ const Entities=(()=>{
   // 1. A named field decides the type of the same value in free text.
   const strong=new Map(),votes=new Map();
   // Identities seen elsewhere in a large file that is processed in parts.
-  const evidence=(policy.evidence||[]).map(k=>[k.slice(0,k.indexOf('/')),k.slice(k.indexOf('/')+1)]).filter(([t])=>['USER','HOST','EMAIL','FIREWALL','SERIAL','DOMAIN'].includes(t));
-  for(const [type,v] of evidence)if(!strong.has(v)||type!=='DOMAIN')strong.set(v,{type,sure:true});
+  // Each entry is [type, value, kind, count]. Kinds: sure field, rule, model.
+  const evidence=policy.evidence||[];
+  for(const [type,value,kind,n] of evidence){
+   const v=low(value);
+   if(kind==='model'){const m=votes.get(v)||new Map();m.set(type,(m.get(type)||0)+n);votes.set(v,m)}
+   else{const old=strong.get(v);if(!old||kind==='sure'&&!old.sure)strong.set(v,{type,sure:kind==='sure'})}
+  }
   all.forEach((spans,i)=>spans.forEach(s=>{
    if(s.hex||['SECRET','CUSTOM','CLIENT'].includes(s.type))return;
    const v=low(text(i,s));
@@ -7099,7 +7113,7 @@ const Entities=(()=>{
    if(type==='USER')users.add(v);
    if(type==='EMAIL'){const k=v.split('@')[0];(mail.get(k)||mail.set(k,new Set()).get(k)).add(v)}
   };
-  evidence.forEach(([t,v])=>note(t,v));
+  evidence.forEach(([t,v])=>note(t,low(v)));
   const canon=(i,s)=>s.canon||low(text(i,s));
   all.forEach((spans,i)=>spans.forEach(s=>{
    if(!s.hex)note(s.type,canon(i,s));
@@ -7120,7 +7134,7 @@ const Entities=(()=>{
   return all;
  }
  function spread(docs,all,policy,evidence=[]){
-  const single=new Map(),phrases=new Map();
+  const single=new Map(),phrases=new Map(),phrase=/^\p{Lu}[\p{L}.'-]*(?: [\p{L}.'-]+)+$/u;
   const learn=(type,v)=>{
    const k=low(v);
    if(!['USER','HOST','FIREWALL','SERIAL'].includes(type)||!/^[\w.$-]+$/.test(v)||policy[type]===false)return false;
@@ -7128,12 +7142,12 @@ const Entities=(()=>{
    if(/[\d_.-]/.test(k)&&/[a-z\d]{3}/.test(k)?k.length>=4:k.length>=5&&!IC.isWord(k))single.set(k,type);
    return true;
   };
-  evidence.forEach(([t,v])=>learn(t,v));
+  evidence.forEach(([t,v])=>{if(!learn(t,v)&&['PERSON','ORG'].includes(t)&&policy[t]!==false&&phrase.test(v)&&v.length>=6)phrases.set(v,t)});
   all.forEach((spans,i)=>spans.forEach(s=>{
    if(s.hex||policy[s.type]===false)return;
    const v=docs[i].slice(s.start,s.end);
    if(learn(s.type,v))return;
-   if(['PERSON','ORG'].includes(s.type)&&/^\p{Lu}[\p{L}.'-]*(?: [\p{L}.'-]+)+$/u.test(v)&&v.length>=6&&(s.detector!=='ner'||s.score>=.8))phrases.set(v,s.type);
+   if(['PERSON','ORG'].includes(s.type)&&phrase.test(v)&&v.length>=6&&(s.detector!=='ner'||s.score>=.8))phrases.set(v,s.type);
   }));
   docs.forEach((text,i)=>{
    const spans=all[i],found=[];let at=0;
@@ -7271,6 +7285,12 @@ const OutputVerifier=(()=>{
 const RunStatus=(()=>{
  const tally=()=>({read:0,skipped:0,failed:0});
  const coverage=()=>({lines:0,templates:new Set(),embedded:tally(),model:tally()});
+  // Add the counts of one part of a large input to the total.
+ const merge=(total,part)=>{
+  total.lines+=part.lines;for(const t of part.templates)total.templates.add(t);
+  for(const k of ['embedded','model'])for(const n in total[k])total[k][n]+=part[k][n];
+  return total;
+ };
  const percent=(part,all)=>all?Math.floor(1000*part/all)/10:100;
  // run: {embedded, model:{requested, available, stopped}, documents, durationMs, cancelled}
  // stopped: null | 'time-limit' | 'user' | 'failed'
@@ -7302,7 +7322,16 @@ const RunStatus=(()=>{
   const complete=!['cancelled','model-unavailable','rules-only','partial'].includes(state)&&!has('model-partial')&&!has('embedded-partial')&&!has('model-unavailable')&&!has('rules-only');
   return {state,level:state==='blocked'||state==='cancelled'?'red':state==='ready'?'ready':'amber',reasons,complete,exportable:state!=='blocked'&&state!=='cancelled',approval:'required',warnings};
  }
- return {coverage,summary,of,percent};
+ // 0 is only possible when the caller asked for unattended use and nothing is open.
+ const exitCodes={done:0,error:1,review:2,blocked:3,model:4,incomplete:5};
+ function exitCode(status,{unattended=false,modelRequired=false}={}){
+  if(status.state==='cancelled')return exitCodes.incomplete;
+  if(status.state==='blocked')return exitCodes.blocked;
+  if(status.reasons.includes('model-unavailable'))return modelRequired?exitCodes.model:exitCodes.review;
+  if(!status.complete)return exitCodes.incomplete;
+  return unattended&&!status.warnings.high&&!status.warnings.medium&&!status.reasons.includes('nothing-masked')?exitCodes.done:exitCodes.review;
+ }
+ return {coverage,merge,summary,of,percent,exitCode,exitCodes};
 })();
 
 // Turns one analysis into text. An analysis is a snapshot: labelled spans per document.
@@ -7364,6 +7393,7 @@ const OutputCheck=(()=>{
    while(start<end&&/["'(<{\s]/.test(text[start]))start++;
    while(end>start&&/["')>},;\s]/.test(text[end-1]))end--;
    const raw=text.slice(start,end);
+   if(/^[\d.]+$/.test(raw)&&IdentityRules.inRange(text,start,end))return;
    if(!raw||/^\[?(?:[A-Z0-9]+_(?:IP)?\d{3,}|REDACTED)\]?(?::\d+)?$/.test(raw)||IdentityRules.benign(raw))return;
    // Nothing but labels and punctuation is left.
    if(raw.includes('[')&&!/[\p{L}\d]/u.test(raw.replace(/\[(?:[A-Z0-9]+_(?:IP)?\d{3,}|REDACTED)\]?|\b(?:Bearer|Basic)\b/gi,'')))return;
@@ -7466,6 +7496,18 @@ const ModelRun=(()=>{
  return {run};
 })();
 
+// Text files of Windows tools are often UTF-16. A byte order mark decides, everything
+// else must be valid UTF-8. Nothing is guessed, because a wrong guess hides values.
+const TextInput=(()=>{
+ const encoding=bytes=>bytes[0]===0xff&&bytes[1]===0xfe?'utf-16le':bytes[0]===0xfe&&bytes[1]===0xff?'utf-16be':'utf-8';
+ function decode(bytes){
+  const text=new TextDecoder(encoding(bytes),{fatal:true,ignoreBOM:encoding(bytes)==='utf-8'}).decode(bytes);
+  if(text.includes('\0'))throw RangeError('This is not a text file.');
+  return text;
+ }
+ return {encoding,decode};
+})();
+
 'use strict';
 // Runs a project of one or more documents. Analysis, masking and the final check are
 // separate steps: analyze() once, finish() as often as the reviewer changes a choice.
@@ -7524,7 +7566,7 @@ const CaseTools = (() => {
       const cover=RunStatus.coverage(),run=detect(docs,terms,{...options,secretValues,mlCache,coverage:cover},progress,saved);
       if(run.repeat){secretValues=run.repeat;continue}
       const stats=RunStatus.summary(cover,{embedded:!!options.hybrid,model:options.model,documents:docs.length,durationMs:Date.now()-started+(options.model?.durationMs||0),cancelled:options.cancelled});
-      return {...run,coverage:stats};
+      return {...run,coverage:stats,cover};
     }
     throw RangeError('Could not separate credentials from other values. Remove the credentials first.');
   }
@@ -7556,7 +7598,7 @@ const CaseTools = (() => {
     for(const key of [...workspace.labels.keys()])if(lower.has(key.slice(key.indexOf('/')+1).toLowerCase()))workspace.labels.delete(key);
     const notes=docs.map(text=>/\b(?:amsi_event|script_engine\s*:|script_block\s*:)/i.test(text)?['Review embedded script literals for sensitive values before sharing']:[]);
     if(options.secretValues.size&&!options.reserved)notes[0].push('A credential was reused elsewhere in this project. Every match is redacted');
-    const plain=s=>({type:s.type,start:s.start,end:s.end,label:s.label,quoted:!!s.quoted,field:s.field,agreement:s.agreement,scope:s.scope,origin:s.origin,ml:s.detector==='ner',engine:s.engine||'Context',score:s.score});
+    const plain=s=>({type:s.type,start:s.start,end:s.end,label:s.label,quoted:!!s.quoted,field:s.field,agreement:s.agreement,scope:s.scope,origin:s.origin,ml:s.detector==='ner',engine:s.engine||'Context',score:s.score,sure:!!s.sure,hex:s.hex});
     return {spans:spans.map(list=>list.map(plain)),notes,secrets:[...all],seed:{labels:[...workspace.labels],networks:[...workspace.networks],counters:[...workspace.counters]}};
   }
   // Is a credential still readable or reversible outside its own spans?
@@ -7927,12 +7969,10 @@ el('files').onchange=async e=>{
   try {
     const parts=[];
     for(const f of files){
-      const s=new TextDecoder('utf-8',{fatal:true}).decode(await f.arrayBuffer());
-      if(s.includes('\0'))throw Error('Binary input');
-      parts.push(s);
+      parts.push(TextInput.decode(new Uint8Array(await f.arrayBuffer())));
     }
     if(id===revision)add(parts,files.map(f=>f.name));
-  }catch{fail('Choose UTF-8 text files only.');}
+  }catch{fail('Choose UTF-8 or UTF-16 text files only. Save other files as UTF-8 first.');}
 };
 function manual(s) {
   if(!s.trim()||/[\r\n]/.test(s))return say('Select a value on one line.');
