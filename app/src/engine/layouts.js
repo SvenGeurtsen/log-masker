@@ -131,7 +131,7 @@ const SourceLayouts=(()=>{
   // Letters: greeting and signature.
   run('PERSON',new RegExp('^(?:Beste|Hoi|Hallo|Dag|Hi|Hello|Dear)[ \\t]+(\\p{Lu}[\\p{L}\'’-]+(?:[ ](?:(?:van|de|der|den|ter|ten|el|al)[ ]){0,2}\\p{Lu}[\\p{L}\'’-]+){0,2})(?=[ \\t]*[,!.\\r\\n]|$)','gmu'),'Greeting',v=>!/^(?:Team|Collega|Allen|Iedereen|All|Everyone|Colleague|Customer|Klant|Helpdesk|Support|Sir|Madam)/.test(v));
   run('PERSON',/\b(?:heer|mevrouw|mevr\.|dhr\.|mw\.|Mr\.?|Mrs\.?|Ms\.?|Dr\.?)[ \t]+((?:(?:van|de|der|den|het|'t|ter|ten|te|el|al|von)[ ]){0,3}(?:St\.[ ])?\p{Lu}[\p{L}'’-]+(?:[ ]\p{Lu}[\p{L}'’-]+)?)/gu,'Form of address',v=>!Lexicon.known(v)||Lexicon.name(v));
-  run('PERSON',/(?:groeten?|regards|gegroet|sincerely|wishes|dank),?[ \t]*\r?\n+[ \t]*((?:\p{Lu}\.[ ]?){1,3}(?:(?:van|de|der|den|het|'t|ter|ten|el|al)[ ]){0,3}\p{Lu}[\p{L}'’-]+|\p{Lu}[\p{L}'’-]+(?:[ ](?:(?:van|de|der|den|ter|ten|el|al)[ ]){0,2}\p{Lu}[\p{L}'’-]+){0,2})[ \t]*(?=\r?\n|$)/giu,'Signature',v=>/^\p{Lu}/u.test(v));
+  run('PERSON',/(?:groet(?:en|jes)?|regards|gegroet|sincerely|wishes|dank),?[ \t]*\r?\n+[ \t]*((?:\p{Lu}\.[ ]?){1,3}(?:(?:van|de|der|den|het|'t|ter|ten|el|al)[ ]){0,3}\p{Lu}[\p{L}'’-]+|\p{Lu}[\p{L}'’-]+(?:[ ](?:(?:van|de|der|den|ter|ten|el|al)[ ]){0,2}\p{Lu}[\p{L}'’-]+){0,2})[ \t]*(?=\r?\n|$)/giu,'Signature',v=>/^\p{Lu}/u.test(v));
 
   // Accounts and devices named in a sentence.
   run('USER',/\b(?:[Aa]ccount|[Gg]ebruiker(?:saccount)?|[Uu]ser(?: ?[Nn]ame)?|[Ll]ogin|[Cc]reds?|[Oo]wner)[ \t]*:?[ \t]+['"]?([A-Za-z][\w.-]*[\w$])(?![\w\\=]|\s*[=(]|:\S)/g,'Account in text',v=>unusual(v)&&!/^[A-Z]\p{Ll}+$/u.test(v));
