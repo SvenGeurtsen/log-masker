@@ -105,3 +105,14 @@ test('the final check also reads JSON inside JSON',()=>{
   assert.deepEqual(check(JSON.stringify({log:JSON.stringify({msg:'x\nPassword: Zomer2026!'})})),plain)
   assert.deepEqual(check(JSON.stringify({log:JSON.stringify({password:'Zomer2026!'})})),plain)
 })
+test('a message reads the same in every container that log systems use',()=>{
+  const event='Aanmelden mislukt\r\nAccount Name:\t\tjdboer\r\nWorkstation Name:\tLT-VELD-5\r\nSource Network Address:\t10.44.2.19\r\nPassword: Zomer2026!\r\nuser="rsmit"',j=JSON.stringify,cell=x=>'time,raw\n2026-12-12,"'+x.replaceAll('"','""')+'"',literal=event.replace(/\r/g,'\\r').replace(/\n/g,'\\n').replace(/\t/g,'\\t')
+  const shapes={json:j({m:event}),pretty:j({a:{m:event},b:[1,event]},null,2),syslog:'Dec 12 08:14:14 h1x app[1]: '+j({m:event}),'csv with json':cell(j({m:event})),csv:cell(event),xml:'<Event><Message>'+event.replaceAll('"','&quot;')+'</Message></Event>',literal:'msg='+literal,url:'data='+encodeURIComponent(event)}
+  for(const [name,text] of Object.entries(shapes)){
+    const masked=out(text);for(const v of ['jdboer','LT-VELD-5','10.44.2.19','Zomer2026!','rsmit'])assert.ok(!masked.includes(v)&&!masked.includes(encodeURIComponent(v)),name+': '+v+' in '+masked)
+    if(name==='json'||name==='pretty')JSON.parse(masked)
+  }
+})
+test('paths and addresses are no escapes',()=>{
+  for(const l of ['C:\\Windows\\new\\net.exe started','D:\\tools\\run\\temp','GET /a%20b/c?x=1&amp;y=2 200','ratio 40%, 3% of 22%'])assert.equal(out(l),l)
+})

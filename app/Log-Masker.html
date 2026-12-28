@@ -3,7 +3,7 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-IFZoYO0ktSZI7h3VnLqUkPTU6epn10QcgVpF35kSf6M=' 'sha256-1s0hefoRdSg+TjMafre8KZ5i3iROIk91nVWPH864VW8=' 'sha256-IXERVCAIBm9ANBTJsMica2ykaUfogOGRPh4Jh1to2gI=' 'sha256-dUlQxabHQXk829/6E2JjdneJxPtKUqhzYeoPdMK6HF0=' 'sha256-yRpxrovcikfPYuX8tmsqYwiKn3U/8WH2JDk9Lcc8wsI=' 'sha256-HvGin83AjotSeWsV+2dNKpX+jF+LzMh4dhsYkqjn/hQ=' 'sha256-NeibtXFyzjUi7PWQ4ApIX+FDjNnwpNyEil1dI5gQIYw=' 'sha256-cNjI4D56XReIHFKqygyQwKbuKM4YtZUHszm+qyOUfbQ=' 'sha256-4J6UH3R211G+f94iEBiaN9r/xBsoABMTJsiZN+PbzEc=' 'sha256-gj6Vi6ZMChwaUB7Yi7PGH/pt1RPxACtkLTBO3JGGrwI='; style-src 'sha256-Y+gmjO2QBJa27zQ+sp1okNmhDZHKWytd40dYIa6NEBw='; connect-src 'self'; worker-src blob:; form-action 'none'; base-uri 'none'; object-src 'none'">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-IFZoYO0ktSZI7h3VnLqUkPTU6epn10QcgVpF35kSf6M=' 'sha256-1s0hefoRdSg+TjMafre8KZ5i3iROIk91nVWPH864VW8=' 'sha256-WL4k3X29xlP83urS+qFcWEPiRJla9Ur4cfVzH09VY8c=' 'sha256-dUlQxabHQXk829/6E2JjdneJxPtKUqhzYeoPdMK6HF0=' 'sha256-yRpxrovcikfPYuX8tmsqYwiKn3U/8WH2JDk9Lcc8wsI=' 'sha256-HvGin83AjotSeWsV+2dNKpX+jF+LzMh4dhsYkqjn/hQ=' 'sha256-NeibtXFyzjUi7PWQ4ApIX+FDjNnwpNyEil1dI5gQIYw=' 'sha256-/PZHfPwLWFI5zm5DQvxywdeCj1ab/UctIDibdTJ988s=' 'sha256-t9vlc4NX3FjgeD40MZIGlkP7lqMRA6N9BEK7Tx/jeKI=' 'sha256-gj6Vi6ZMChwaUB7Yi7PGH/pt1RPxACtkLTBO3JGGrwI='; style-src 'sha256-Y+gmjO2QBJa27zQ+sp1okNmhDZHKWytd40dYIa6NEBw='; connect-src 'self'; worker-src blob:; form-action 'none'; base-uri 'none'; object-src 'none'">
   <title>Log Masker · v14.1.0</title>
   <style>
 * { box-sizing: border-box }
@@ -805,47 +805,81 @@ const LogFormats = (() => {
     return last?parts.join('')+source.slice(last):source;
   }
 
-  // The JSON strings that hold line breaks, tabs, quotes or other escapes, decoded and
-  // placed below each other. A message inside JSON then reads like the original log, also
-  // when it is a JSON document itself. at[i] is the place of character i in the source and
-  // at[i+1] the end of it. Returns null when there is nothing to decode.
+  // Signs that a line holds text in another notation: \n, \", &quot; or %40.
+  const written=/\\"|\\r\\n|(?<!\\)\\[nrt](?=[A-Z\d\\\s"'{\[<-]|\w+\s?[:=])|&(?:quot|apos|#(?:[xX]0*(?:9|[aA]|[dD]|22|27)|0*(?:9|10|13|34|39)));|%(?:0[ADad]|22|3[ADad]|40|5[Cc]|7[Bb])/;
+  const notation=/\\u[\da-f]{4}|\\["\\/bfnrt]|&(?:quot|apos|amp|lt|gt|#x[\da-f]{1,5}|#\d{1,6});|(?:%[\da-f]{2})+/gi;
+  const plain={n:'\n',r:'\r',t:'\t',b:' ',f:' '},entity={quot:'"',apos:"'",amp:'&',lt:'<',gt:'>'};
+
+  // Text that a log carries in another notation, decoded and placed below each other:
+  // JSON strings, quoted CSV cells, and lines with escapes, XML entities or URL encoding.
+  // Such a message then reads like the original log, also when it is JSON itself.
+  // place(a,b) gives the range in the source, or null. Returns null without such text.
   function unpack(source) {
-    if (!/\\[nrt"u]/.test(source)) return null;
-    const ranges=[];let total=0;
-    const read=(from,to)=>{
+    if (!/\\[nrt"u]|""|&(?:quot|apos|#)|%[\da-f]{2}/i.test(source)) return null;
+    const pieces=[];
+    // Strings of a JSON text. kind 0: JSON string, 1: CSV cell, 2: line.
+    const strings=(from,to)=>{
       let start=-1,escaped=false;
       for (let i=from;i<to;i++) {
         const c=source.charCodeAt(i);
         if (c===92&&start>=0) { if ('nrt"u'.includes(source[i+1]||' ')) escaped=true;i++; }
         else if (c===34) {
           if (start<0) { start=i+1;escaped=false; }
-          else { if (escaped) { ranges.push([start,i]);total+=i-start+1; } start=-1; }
+          else { if (escaped||written.test(source.slice(start,i))) pieces.push([start,i,0]);start=-1; }
         }
       }
     };
-    if (json(source)) read(0,source.length);
-    else for (let from=0;from<source.length;) {
-      let to=source.indexOf('\n',from);if (to<0) to=source.length;
-      const line=source.slice(from,to);
-      if (line.includes('\\')&&jsonLine(line)) read(from,to);
-      from=to+1;
-    }
-    if (!ranges.length) return null;
-    const at=new Int32Array(total+1),parts=[],plain={n:'\n',r:'\r',t:'\t',b:' ',f:' '};let k=0;
-    for (const [from,to] of ranges) {
-      for (let i=from;i<to;) {
-        let next=source.indexOf('\\',i);if (next<0||next>to) next=to;
-        if (next>i) { parts.push(source.slice(i,next));while(i<next)at[k++]=i++; }
-        if (i>=to) break;
-        const c=source[i+1];at[k++]=i;
-        if (c==='u') { parts.push(String.fromCharCode(parseInt(source.slice(i+2,i+6),16)||32));i+=6; }
-        else { parts.push(plain[c]||c);i+=2; }
+    if (json(source)) strings(0,source.length);
+    else {
+      // Quoted cells may span lines. The other lines are read one by one.
+      const cells=[];
+      if (source.includes('""')) for (const m of source.matchAll(/(?<=^|[,;\t])"((?:[^"]|"")*)"(?=[,;\t\r\n]|$)/gm))
+        if (m[1].includes('""')) cells.push([m.index+1,m.index+m[0].length-1,1]);
+      pieces.push(...cells);let k=0;
+      for (let from=0;from<source.length;) {
+        let to=source.indexOf('\n',from);if (to<0) to=source.length;
+        while (k<cells.length&&cells[k][1]<from) k++;
+        const line=source.slice(from,to);
+        if (!(k<cells.length&&cells[k][0]<to)) {
+          if (line.includes('\\')&&jsonLine(line)) strings(from,to);
+          else if (written.test(line)) pieces.push([from,to,2]);
+        }
+        from=to+1;
       }
-      // The line end between two strings stands for the closing quote.
-      at[k++]=to;parts.push('\n');
     }
-    at[k]=source.length;
-    return {text:parts.join(''),at};
+    if (!pieces.length) return null;
+    const at=new Int32Array(pieces.reduce((n,p)=>n+p[1]-p[0]+1,1)),parts=[],ends=[];let k=0;
+    const add=(text,from,size)=>{parts.push(text);for (let i=0;i<text.length;i++) at[k++]=from+Math.floor(i*size/text.length)};
+    for (const [from,to,kind] of pieces) {
+      const text=source.slice(from,to);let last=0;
+      const copy=n=>{if (n>last) { parts.push(text.slice(last,n));for (let i=last;i<n;i++) at[k++]=from+i; }last=n};
+      for (const m of text.matchAll(kind===1?/""/g:notation)) {
+        const t=m[0];let value='';
+        if (kind===0&&t[0]!=='\\') continue;
+        copy(m.index);last=m.index+t.length;
+        if (t==='""') value='"';
+        else if (t[1]==='u'&&t[0]==='\\') value=String.fromCharCode(parseInt(t.slice(2),16)||32);
+        else if (t[0]==='\\') value=plain[t[1]]||t[1];
+        else if (t[1]==='#') value=String.fromCodePoint(Math.min(0x10ffff,parseInt(t[2]==='x'||t[2]==='X'?t.slice(3):t.slice(2),t[2]==='x'||t[2]==='X'?16:10)||32));
+        else if (t[0]==='&') value=entity[t.slice(1,-1).toLowerCase()];
+        else {
+          // Every character of a URL sequence keeps its own place.
+          let whole;try { whole=decodeURIComponent(t); } catch { whole=null; }
+          if (whole===null) { add(t,from+m.index,t.length);continue; }
+          let n=from+m.index;for (const c of whole) { const size=new TextEncoder().encode(c).length*3;add(c,n,size);n+=size; }
+          continue;
+        }
+        add(value,from+m.index,t.length);
+      }
+      copy(text.length);
+      // The line end between two pieces stands for the end of the piece.
+      ends.push(k);at[k++]=to;parts.push('\n');
+    }
+    return {text:parts.join(''),place(a,b) {
+      let l=0,h=ends.length;while (l<h) { const m=(l+h)>>1;if (ends[m]<a) l=m+1;else h=m; }
+      const end=Math.min(b,ends[l]??a);
+      return a<end?[at[a],at[end]]:null;
+    }};
   }
 
   // Escapes in JSON strings, such as \" and \u00e9. A mask may not start or end inside one.
@@ -6896,10 +6930,11 @@ const LogMasker = (() => {
       if(m[0].length>253||/\.(?:exe|dll|log|xml|json|txt|csv|bat|cmd|conf|yaml|js|py|ps1|zip|gz|html|sys|bin|ini|sh|pdf)$/i.test(m[0])||!DomainNames.real(m[0])||inEventField(m.index,m.index+m[0].length))continue;
       info.hits.push({type:'DOMAIN',start:m.index,end:m.index+m[0].length,key:'FQDN'});
     }
-    // Messages inside JSON, read as the original text. Rules only, the models read the line.
+    // Messages in another notation, read as the original text. Rules only, the models read the line.
     const inner=policy.depth>2||policy.plan?null:LogFormats.unpack(original);
-    if(inner)for(const s of scan(inner.text,[],{...policy,hybrid:false,coverage:null,depth:(policy.depth||0)+1}))
-      record({...s,start:inner.at[s.start],end:inner.at[s.end]});
+    if(inner)for(const s of scan(inner.text,[],{...policy,hybrid:false,coverage:null,depth:(policy.depth||0)+1})){
+      const p=inner.place(s.start,s.end);if(p)record({...s,start:p[0],end:p[1]});
+    }
     // Keep existing secrets, IP addresses, aliases and parsed fields authoritative.
     const existing=matches.slice().sort((a,b)=>a.start-b.start);
     let ei=0;
@@ -7550,12 +7585,12 @@ const OutputCheck=(()=>{
   for(const s of secrets)if(s.length>=6)for(let a=text.indexOf(s);a>=0;a=text.indexOf(s,a+s.length))
    if(!/[\p{L}\d]/u.test(text[a-1]||'')&&!/[\p{L}\d]/u.test(text[a+s.length]||''))flag('critical','Known credential',a,a+s.length);
   const seen=[],verify=(part,place,depth)=>{
-   for(const f of OutputVerifier.scan(LogFormats.flat(part)))seen.push({...f,start:place(f.start),end:place(f.end)});
-   // Messages inside JSON, read as the original text.
+   for(const f of OutputVerifier.scan(LogFormats.flat(part))){const p=place(f.start,f.end);if(p)seen.push({...f,start:p[0],end:p[1]})}
+   // Messages in another notation, read as the original text.
    const inner=depth<3&&LogFormats.unpack(part);
-   if(inner)verify(inner.text,i=>place(inner.at[i]),depth+1);
+   if(inner)verify(inner.text,(a,b)=>{const p=inner.place(a,b);return p&&place(p[0],p[1])},depth+1);
   };
-  verify(finished,i=>i,0);
+  verify(finished,(a,b)=>[a,b],0);
   // One place gets one warning, so the most severe view of it goes first.
   seen.sort((a,b)=>severityOrder.indexOf(a.level)-severityOrder.indexOf(b.level)||a.start-b.start);
   for(const f of seen)flag(f.level,f.type,f.start,f.end,f.type);

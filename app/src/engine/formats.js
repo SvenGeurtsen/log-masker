@@ -111,47 +111,81 @@ const LogFormats = (() => {
     return last?parts.join('')+source.slice(last):source;
   }
 
-  // The JSON strings that hold line breaks, tabs, quotes or other escapes, decoded and
-  // placed below each other. A message inside JSON then reads like the original log, also
-  // when it is a JSON document itself. at[i] is the place of character i in the source and
-  // at[i+1] the end of it. Returns null when there is nothing to decode.
+  // Signs that a line holds text in another notation: \n, \", &quot; or %40.
+  const written=/\\"|\\r\\n|(?<!\\)\\[nrt](?=[A-Z\d\\\s"'{\[<-]|\w+\s?[:=])|&(?:quot|apos|#(?:[xX]0*(?:9|[aA]|[dD]|22|27)|0*(?:9|10|13|34|39)));|%(?:0[ADad]|22|3[ADad]|40|5[Cc]|7[Bb])/;
+  const notation=/\\u[\da-f]{4}|\\["\\/bfnrt]|&(?:quot|apos|amp|lt|gt|#x[\da-f]{1,5}|#\d{1,6});|(?:%[\da-f]{2})+/gi;
+  const plain={n:'\n',r:'\r',t:'\t',b:' ',f:' '},entity={quot:'"',apos:"'",amp:'&',lt:'<',gt:'>'};
+
+  // Text that a log carries in another notation, decoded and placed below each other:
+  // JSON strings, quoted CSV cells, and lines with escapes, XML entities or URL encoding.
+  // Such a message then reads like the original log, also when it is JSON itself.
+  // place(a,b) gives the range in the source, or null. Returns null without such text.
   function unpack(source) {
-    if (!/\\[nrt"u]/.test(source)) return null;
-    const ranges=[];let total=0;
-    const read=(from,to)=>{
+    if (!/\\[nrt"u]|""|&(?:quot|apos|#)|%[\da-f]{2}/i.test(source)) return null;
+    const pieces=[];
+    // Strings of a JSON text. kind 0: JSON string, 1: CSV cell, 2: line.
+    const strings=(from,to)=>{
       let start=-1,escaped=false;
       for (let i=from;i<to;i++) {
         const c=source.charCodeAt(i);
         if (c===92&&start>=0) { if ('nrt"u'.includes(source[i+1]||' ')) escaped=true;i++; }
         else if (c===34) {
           if (start<0) { start=i+1;escaped=false; }
-          else { if (escaped) { ranges.push([start,i]);total+=i-start+1; } start=-1; }
+          else { if (escaped||written.test(source.slice(start,i))) pieces.push([start,i,0]);start=-1; }
         }
       }
     };
-    if (json(source)) read(0,source.length);
-    else for (let from=0;from<source.length;) {
-      let to=source.indexOf('\n',from);if (to<0) to=source.length;
-      const line=source.slice(from,to);
-      if (line.includes('\\')&&jsonLine(line)) read(from,to);
-      from=to+1;
-    }
-    if (!ranges.length) return null;
-    const at=new Int32Array(total+1),parts=[],plain={n:'\n',r:'\r',t:'\t',b:' ',f:' '};let k=0;
-    for (const [from,to] of ranges) {
-      for (let i=from;i<to;) {
-        let next=source.indexOf('\\',i);if (next<0||next>to) next=to;
-        if (next>i) { parts.push(source.slice(i,next));while(i<next)at[k++]=i++; }
-        if (i>=to) break;
-        const c=source[i+1];at[k++]=i;
-        if (c==='u') { parts.push(String.fromCharCode(parseInt(source.slice(i+2,i+6),16)||32));i+=6; }
-        else { parts.push(plain[c]||c);i+=2; }
+    if (json(source)) strings(0,source.length);
+    else {
+      // Quoted cells may span lines. The other lines are read one by one.
+      const cells=[];
+      if (source.includes('""')) for (const m of source.matchAll(/(?<=^|[,;\t])"((?:[^"]|"")*)"(?=[,;\t\r\n]|$)/gm))
+        if (m[1].includes('""')) cells.push([m.index+1,m.index+m[0].length-1,1]);
+      pieces.push(...cells);let k=0;
+      for (let from=0;from<source.length;) {
+        let to=source.indexOf('\n',from);if (to<0) to=source.length;
+        while (k<cells.length&&cells[k][1]<from) k++;
+        const line=source.slice(from,to);
+        if (!(k<cells.length&&cells[k][0]<to)) {
+          if (line.includes('\\')&&jsonLine(line)) strings(from,to);
+          else if (written.test(line)) pieces.push([from,to,2]);
+        }
+        from=to+1;
       }
-      // The line end between two strings stands for the closing quote.
-      at[k++]=to;parts.push('\n');
     }
-    at[k]=source.length;
-    return {text:parts.join(''),at};
+    if (!pieces.length) return null;
+    const at=new Int32Array(pieces.reduce((n,p)=>n+p[1]-p[0]+1,1)),parts=[],ends=[];let k=0;
+    const add=(text,from,size)=>{parts.push(text);for (let i=0;i<text.length;i++) at[k++]=from+Math.floor(i*size/text.length)};
+    for (const [from,to,kind] of pieces) {
+      const text=source.slice(from,to);let last=0;
+      const copy=n=>{if (n>last) { parts.push(text.slice(last,n));for (let i=last;i<n;i++) at[k++]=from+i; }last=n};
+      for (const m of text.matchAll(kind===1?/""/g:notation)) {
+        const t=m[0];let value='';
+        if (kind===0&&t[0]!=='\\') continue;
+        copy(m.index);last=m.index+t.length;
+        if (t==='""') value='"';
+        else if (t[1]==='u'&&t[0]==='\\') value=String.fromCharCode(parseInt(t.slice(2),16)||32);
+        else if (t[0]==='\\') value=plain[t[1]]||t[1];
+        else if (t[1]==='#') value=String.fromCodePoint(Math.min(0x10ffff,parseInt(t[2]==='x'||t[2]==='X'?t.slice(3):t.slice(2),t[2]==='x'||t[2]==='X'?16:10)||32));
+        else if (t[0]==='&') value=entity[t.slice(1,-1).toLowerCase()];
+        else {
+          // Every character of a URL sequence keeps its own place.
+          let whole;try { whole=decodeURIComponent(t); } catch { whole=null; }
+          if (whole===null) { add(t,from+m.index,t.length);continue; }
+          let n=from+m.index;for (const c of whole) { const size=new TextEncoder().encode(c).length*3;add(c,n,size);n+=size; }
+          continue;
+        }
+        add(value,from+m.index,t.length);
+      }
+      copy(text.length);
+      // The line end between two pieces stands for the end of the piece.
+      ends.push(k);at[k++]=to;parts.push('\n');
+    }
+    return {text:parts.join(''),place(a,b) {
+      let l=0,h=ends.length;while (l<h) { const m=(l+h)>>1;if (ends[m]<a) l=m+1;else h=m; }
+      const end=Math.min(b,ends[l]??a);
+      return a<end?[at[a],at[end]]:null;
+    }};
   }
 
   // Escapes in JSON strings, such as \" and \u00e9. A mask may not start or end inside one.
