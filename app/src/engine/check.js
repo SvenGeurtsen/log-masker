@@ -10,7 +10,8 @@ const OutputCheck=(()=>{
  const kinds={USER:'Readable account',HOST:'Readable device',DOMAIN:'Readable domain',PERSON:'Readable name',ORG:'Readable organization',EMAIL:'Email address',IP:'IP address',IPV6:'IP address',MAC:'MAC address',SID:'Windows SID',GUID:'GUID',SECRET:'Readable credential',FIREWALL:'Readable device',SERIAL:'Serial number'};
  // context: {visible, keep, dictionary, secrets, catalog, off}. dictionary maps masked
  // values in lower case to their type.
- function run(text,context={}){
+ function run(finished,context={}){
+  const text=LogFormats.flat(finished);
   const {visible=[],keep=null,dictionary=new Map(),secrets=new Set(),catalog=null,off=()=>false}=context;
   const lines=[0];for(let i=text.indexOf('\n');i>=0;i=text.indexOf('\n',i+1))lines.push(i+1);
   const groups=new Map(),taken=[];
@@ -45,7 +46,15 @@ const OutputCheck=(()=>{
   // Known credentials that survived anywhere.
   for(const s of secrets)if(s.length>=6)for(let a=text.indexOf(s);a>=0;a=text.indexOf(s,a+s.length))
    if(!/[\p{L}\d]/u.test(text[a-1]||'')&&!/[\p{L}\d]/u.test(text[a+s.length]||''))flag('critical','Known credential',a,a+s.length);
-  for(const f of OutputVerifier.scan(text))flag(f.level,f.type,f.start,f.end,f.type);
+  const seen=[],verify=(part,from,depth)=>{
+   for(const f of OutputVerifier.scan(LogFormats.flat(part)))seen.push({...f,start:from+f.start,end:from+f.end});
+   // JSON stored as text inside JSON.
+   if(depth<3)for(const n of LogFormats.nested(part))verify(n.text,from+n.from,depth+1);
+  };
+  verify(finished,0,0);
+  // One place gets one warning, so the most severe view of it goes first.
+  seen.sort((a,b)=>severityOrder.indexOf(a.level)-severityOrder.indexOf(b.level)||a.start-b.start);
+  for(const f of seen)flag(f.level,f.type,f.start,f.end,f.type);
   // Masked elsewhere, readable here. Ordinary words that a model once masked are no evidence.
   if(dictionary.size)for(const m of text.matchAll(/[\p{L}\d_$-]+(?:\.[\p{L}\d_$-]+)*/gu)){
    const v=m[0].toLowerCase(),known=dictionary.get(v),t=known?.type;

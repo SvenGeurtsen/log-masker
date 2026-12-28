@@ -28,9 +28,15 @@ const SourceLayouts=(()=>{
   const run=(type,re,field,test)=>{for(const m of text.matchAll(re)){const v=['PERSON','ORG'].includes(type)?m[1]?.replace(/(?<=\p{L}{3})\.+$/u,''):m[1];if(v&&!label(v)&&!isFact(m.index+m[0].lastIndexOf(m[1]))&&(!test||test(v,m)))value(type,m.index+m[0].lastIndexOf(m[1]),v,field)}};
   const unusual=v=>!Lexicon.known(v)&&!v.split(/[-_.]/).every(p=>!p||/^\d+$/.test(p)||Lexicon.known(p));
 
+  const escapes=LogFormats.escapes(text);
   // DOMAIN\user in running text. File paths and registry keys have more or other parts.
-  for(const m of text.matchAll(/(?<![\w\\/:.%$-])([A-Za-z][\w-]{1,20}(?:\.[\w-]+)*)(\\{1,2})([A-Za-z][\w.$-]{1,63})(?![\w$-]|\.\w|\s?\\)/g)){
+  for(const m of text.matchAll(/(?<![\w\\/:.%$-])([A-Za-z][\w-]{1,20}(?:\.[\w-]+)*)(\\{1,2})([A-Za-z][\w.$-]{1,63})(?![\w$-]|\.\w)/g)){
    if(/^(?:HK[A-Z_]+|NT|AUTHORITY|SERVICE|BUILTIN|System32|SysWOW64|Windows|Microsoft|Software|Program|Files|Users|x86|NULL)$/i.test(m[1])||/\.(?:exe|dll|ps1|cmd|bat|sys|log|txt|docx?|xlsx?|pdf|zip|js|vbs|lnk|ini|xml|json)$/i.test(m[3])||(m[2].length===1&&/^[nrt]/.test(m[3])&&!/^[A-Z]/.test(m[1])&&Lexicon.known(m[1])))continue;
+   // In JSON one backslash starts an escape such as \n or \u00e9. A real one is doubled.
+   if(m[2].length===1&&escapes?.around(m.index+m[1].length+1))continue;
+   // More parts make it a path, unless the next backslash only starts a line break.
+   const next=m.index+m[0].length,more=/^\s?\\/.exec(text.slice(next,next+2));
+   if(more&&(text[next+more[0].length]==='\\'||!escapes?.around(next+more[0].length)))continue;
    const user=m[3].replace(/\.$/,'');
    if(!/^(?:\d|admin)/i.test(user)&&Lexicon.known(m[1])&&Lexicon.known(user)&&!Lexicon.name(user))continue;
    value('DOMAIN',m.index,m[1],'Windows account');value('USER',m.index+m[1].length+m[2].length,user,'Windows account');
@@ -53,7 +59,7 @@ const SourceLayouts=(()=>{
   if(text.includes('#fields')){
    const kind={user:'USER',username:'USER',client_name:'USER',cname:'USER',hostname:'HOST',host_name:'HOST',server_nb_computer_name:'HOST',client:null,domainname:'DOMAIN',domain:'DOMAIN',host:'DOMAIN',query:'DOMAIN',server_name:'DOMAIN',mailfrom:'EMAIL',from:'EMAIL'};
    let columns=null;
-   for(const m of text.matchAll(/[^\r\n]+/g)){
+   for(const m of text.matchAll(/[^\r\n\u2028]+/g)){
     if(m[0].startsWith('#fields')){columns=m[0].split('\t').slice(1).map(k=>kind[k.trim().toLowerCase()]||null);protect(m.index,m.index+m[0].length);continue}
     if(m[0].startsWith('#')||!columns)continue;
     const cells=m[0].split('\t');if(cells.length!==columns.length)continue;
@@ -61,7 +67,7 @@ const SourceLayouts=(()=>{
    }
   }
   // Zeek connection lines without their header: time, uid, address, port, address, port.
-  for(const m of text.matchAll(/^\d{10}\.\d+\t[A-Za-z0-9]{12,20}\t[^\t\r\n]+\t\d+\t[^\t\r\n]+\t\d+((?:\t[^\t\r\n]*)+)/gm)){
+  for(const m of text.matchAll(/^\d{10}\.\d+\t[A-Za-z0-9]{12,20}\t[^\t\r\n\u2028]+\t\d+\t[^\t\r\n\u2028]+\t\d+((?:\t[^\t\r\n\u2028]*)+)/gm)){
    let p=at(m,1);
    for(const c of m[1].split('\t').slice(1)){p++;
     if(/^[A-Za-z][\w.$-]{2,62}$/.test(c)&&unusual(c)&&!/^(?:tcp|udp|icmp|SF|S\d|REJ|RST\w*|SH\w*|OTH|[ShAaDdFfRrCcGgTtWwIiQq^]{1,12}|NTLM|KRB\w*|SSH-.*|C[A-Za-z0-9]{12,})$/.test(c))
@@ -95,7 +101,7 @@ const SourceLayouts=(()=>{
   run('USER',/\buser=(?:[A-Z][\w.]*\\)([\w.$-]+)/g,'Session');
 
   // Audit logs of MariaDB and MySQL: time, server, user, client, connection, query, action.
-  for(const m of text.matchAll(/^\d{8} \d\d:\d\d:\d\d,([^,\r\n]+),([^,\r\n]*),([^,\r\n]+),\d+,\d+,[A-Z_]+,/gm)){
+  for(const m of text.matchAll(/^\d{8} \d\d:\d\d:\d\d,([^,\r\n\u2028]+),([^,\r\n\u2028]*),([^,\r\n\u2028]+),\d+,\d+,[A-Z_]+,/gm)){
    let p=m.index+18;value('HOST',p,m[1],'Database audit');p+=m[1].length+1;value('USER',p,m[2],'Database audit');p+=m[2].length+1;value('HOST',p,m[3],'Database audit');
   }
   // Quoted values of an INSERT follow the order of its column list.
@@ -106,7 +112,7 @@ const SourceLayouts=(()=>{
   }
 
   // Mail headers and traces.
-  for(const m of text.matchAll(/^((?:From|To|Cc|Bcc|Reply-To|Sender|Van|Aan)[ \t]*:[ \t]*)([^\r\n]+)/gim)){
+  for(const m of text.matchAll(/^((?:From|To|Cc|Bcc|Reply-To|Sender|Van|Aan)[ \t]*:[ \t]*)([^\r\n\u2028]+)/gim)){
    const base=m.index+m[1].length;
    for(const part of m[2].matchAll(/(?:^|[;>]\s*,?\s*)["']?([^"'<>;[\]]{2,80}?)["']?\s*(?=<)/g)){const v=part[1].replace(/^[\s,]+/,'');if(/\p{Lu}/u.test(v)&&!/@/.test(v))value(/\b(?:B\.?V|N\.?V|Ltd|Inc|GmbH|Team|Afdeling|Helpdesk|Support)\b/i.test(v)?'ORG':'PERSON',base+part.index+part[0].indexOf(v),v,'Mail header')}
   }
@@ -117,7 +123,7 @@ const SourceLayouts=(()=>{
   run('PERSON',new RegExp('^('+name+')(?=[ \\t]+(?:\\d{1,2}[-/]\\d{1,2}(?:[-/]\\d{2,4})?[ \\t]+)?\\d{1,2}:\\d\\d(?: [AP]M)?[ \\t]*$)','gmu'),'Chat sender');
 
   // Ticket fields on their own line.
-  const field=(type,words)=>{for(const m of text.matchAll(new RegExp('(?:^[ \\t]*|[,;][ \\t]+)(?:'+words+')[ \\t]*:[ \\t]+([^\\r\\n:;]{2,80}?)(?=[ \\t]*(?:$|;|,[ \\t]*[\\p{L} ]{2,24}:))','gimu')))if(!/[<>{}=]/.test(m[1]))value(type,at(m,1),m[1],'Ticket field')};
+  const field=(type,words)=>{for(const m of text.matchAll(new RegExp('(?:^[ \\t]*|[,;][ \\t]+)(?:'+words+')[ \\t]*:[ \\t]+([^\\r\\n\\u2028:;]{2,80}?)(?=[ \\t]*(?:$|;|,[ \\t]*[\\p{L} ]{2,24}:))','gimu')))if(!/[<>{}=]/.test(m[1]))value(type,at(m,1),m[1],'Ticket field')};
   field('PERSON','Caller|Opened by|Requested (?:by|for)|Assigned to|Reported by|Contact(?: person)?|Customer contact|Aanvrager|Aangemaakt door|Melder|Gemeld door|Contactpersoon|Toegewezen aan|Behandelaar|Naam');
   field('ORG','Company|Customer|Organi[sz]ation|Client|Bedrijf|Klant|Organisatie|Instelling');
   field('LOCATION','Location|City|Site|Locatie|Vestiging|Plaats|Woonplaats');
@@ -129,13 +135,13 @@ const SourceLayouts=(()=>{
   run('PERSON',new RegExp('\\b(?:Contract|CV|Curriculum|Resume|Salarisstrook|Loonstrook|Payslip|Dossier|Personeelsdossier|Paspoort|Passport|Beoordeling|Sollicitatie)[ _-]+('+name+')(?=[ _-]|\\.\\w{2,5}\\b)','gu'),'Personal document');
 
   // Letters: greeting and signature.
-  run('PERSON',new RegExp('^(?:Beste|Hoi|Hallo|Dag|Hi|Hello|Dear)[ \\t]+(\\p{Lu}[\\p{L}\'’-]+(?:[ ](?:(?:van|de|der|den|ter|ten|el|al)[ ]){0,2}\\p{Lu}[\\p{L}\'’-]+){0,2})(?=[ \\t]*[,!.\\r\\n]|$)','gmu'),'Greeting',v=>!/^(?:Team|Collega|Allen|Iedereen|All|Everyone|Colleague|Customer|Klant|Helpdesk|Support|Sir|Madam)/.test(v));
+  run('PERSON',new RegExp('^(?:Beste|Hoi|Hallo|Dag|Hi|Hello|Dear)[ \\t]+(\\p{Lu}[\\p{L}\'’-]+(?:[ ](?:(?:van|de|der|den|ter|ten|el|al)[ ]){0,2}\\p{Lu}[\\p{L}\'’-]+){0,2})(?=[ \\t]*[,!.\\r\\n\\u2028]|$)','gmu'),'Greeting',v=>!/^(?:Team|Collega|Allen|Iedereen|All|Everyone|Colleague|Customer|Klant|Helpdesk|Support|Sir|Madam)/.test(v));
   run('PERSON',/\b(?:heer|mevrouw|mevr\.|dhr\.|mw\.|Mr\.?|Mrs\.?|Ms\.?|Dr\.?)[ \t]+((?:(?:van|de|der|den|het|'t|ter|ten|te|el|al|von)[ ]){0,3}(?:St\.[ ])?\p{Lu}[\p{L}'’-]+(?:[ ]\p{Lu}[\p{L}'’-]+)?)/gu,'Form of address',v=>!Lexicon.known(v)||Lexicon.name(v));
   run('PERSON',/(?:groet(?:en|jes)?|regards|gegroet|sincerely|wishes|dank),?[ \t]*\r?\n+[ \t]*((?:\p{Lu}\.[ ]?){1,3}(?:(?:van|de|der|den|het|'t|ter|ten|el|al)[ ]){0,3}\p{Lu}[\p{L}'’-]+|\p{Lu}[\p{L}'’-]+(?:[ ](?:(?:van|de|der|den|ter|ten|el|al)[ ]){0,2}\p{Lu}[\p{L}'’-]+){0,2})[ \t]*(?=\r?\n|$)/giu,'Signature',v=>/^\p{Lu}/u.test(v));
 
   // Accounts and devices named in a sentence.
   run('USER',/\b(?:[Aa]ccount|[Gg]ebruiker(?:saccount)?|[Uu]ser(?: ?[Nn]ame)?|[Ll]ogin|[Cc]reds?|[Oo]wner)[ \t]*:?[ \t]+['"]?([A-Za-z][\w.-]*[\w$])(?![\w\\=]|\s*[=(]|:\S)/g,'Account in text',v=>unusual(v)&&!/^[A-Z]\p{Ll}+$/u.test(v));
-  run('USER',/\b(?:login|inlog\w*|credentials?|toegang\w*|access|account|portal|beheer\w*|ssh|rdp|vpn)\b[^\r\n:]{0,40}:[ \t]*([A-Za-z][^\s/|]{1,63})(?=[ \t]+[/|][ \t]+\S{6,})/gi,'Login pair');
+  run('USER',/\b(?:login|inlog\w*|credentials?|toegang\w*|access|account|portal|beheer\w*|ssh|rdp|vpn)\b[^\r\n\u2028:]{0,40}:[ \t]*([A-Za-z][^\s/|]{1,63})(?=[ \t]+[/|][ \t]+\S{6,})/gi,'Login pair');
   run('HOST',/\b(?:[Hh]ost|[Ss]erver|[Ll]aptop|[Ww]erkstation|[Ww]orkstation|[Cc]omputer|[Mm]achine|[Tt]oestel|[Pp][Cc]|VM|richting|towards|[Ii]solated|[Gg]eïsoleerd)(?:[ \t]*[:(][ \t]*|[ \t]+)['"]?([A-Za-z][\w-]*[\w])(?![\w\\=.]|\s*=)/g,'Device in text',v=>unusual(v)&&(/[\d-]/.test(v)||/[A-Z]{2}/.test(v)));
   // Names people give to devices: letters that are no word, joined to a number or a role.
   for(const m of text.matchAll(/(?<![\w.@\\/$%&=?:-])[A-Za-z][\w-]{3,39}(?![\w@\\]|\.\w|-\w|\s*[=:]|["']\s*:)/g)){if(isFact(m.index))continue;const k=shape(m[0]);if(k==='host')value('HOST',m.index,m[0],'Device name');else if(k==='account')value('USER',m.index,m[0],'Account name')}

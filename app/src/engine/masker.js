@@ -22,11 +22,16 @@ const LogMasker = (() => {
 
   const token = /\[[A-Z0-9]+_(?:IP)?\d{3,}\]/g;
 
-  function scan(source, extra, policy) {
+  function scan(original, extra, policy) {
+    const source=LogFormats.flat(original),escapes=LogFormats.escapes(original);
     const matches = [];
     function record(match) {
       if (matches.length >= (policy.workspace ? 2000000 : 40000)) throw RangeError('Too many matches. Split the input.');
       if (match.type!=='CUSTOM' && match.type!=='CLIENT') {
+        // A value never runs past the JSON string that holds it.
+        const quote=escapes.quote(match.start,match.end);
+        if(quote>=0){match.end=quote;while(match.end>match.start&&/\s/.test(source[match.end-1]))match.end--}
+        if(match.start>=match.end)return;
         const v=source.slice(match.start,match.end);
         if (extended.benign(v)) return;
         if (match.type==='DOMAIN' && DomainNames.shared(v)) return;
@@ -136,6 +141,14 @@ const LogMasker = (() => {
     for(const m of source.matchAll(/(?<![\w.@-])(?:[a-z\d](?:[a-z\d-]{0,61}[a-z\d])?\.){2,}[a-z]{2,63}(?![\w.-]|\.\w)/gi)){
       if(m[0].length>253||/\.(?:exe|dll|log|xml|json|txt|csv|bat|cmd|conf|yaml|js|py|ps1|zip|gz|html|sys|bin|ini|sh|pdf)$/i.test(m[0])||!DomainNames.real(m[0])||inEventField(m.index,m.index+m[0].length))continue;
       info.hits.push({type:'DOMAIN',start:m.index,end:m.index+m[0].length,key:'FQDN'});
+    }
+    // Rules only. The models read the line as a whole.
+    if(!(policy.depth>2))for(const part of LogFormats.nested(original)){
+      for(const s of scan(part.text,[],{...policy,hybrid:false,plan:null,coverage:null,depth:(policy.depth||0)+1})){
+        while(s.start<s.end&&/\s/.test(part.text[s.start]))s.start++;
+        while(s.end>s.start&&/\s/.test(part.text[s.end-1]))s.end--;
+        if(s.start<s.end)record({...s,start:part.from+s.start,end:part.from+s.end});
+      }
     }
     // Keep existing secrets, IP addresses, aliases and parsed fields authoritative.
     const existing=matches.slice().sort((a,b)=>a.start-b.start);
@@ -323,11 +336,14 @@ const LogMasker = (() => {
         else if(previous.type!=='SECRET'&&!previous.sure&&['FIREWALL','SERIAL'].includes(match.type)&&previous.start===match.start&&previous.end===match.end&&!previous.hex){previous.type=match.type;previous.field=match.field}
       } else spans.push(match);
     }
-    return spans;
+    let end=0;
+    return spans.filter(s=>{
+      if(source!==original){while(s.start<s.end&&/\s/.test(source[s.start]))s.start++;while(s.end>s.start&&/\s/.test(source[s.end-1]))s.end--}
+      const ok=escapes.fit(s);s.start=Math.max(s.start,end);if(!ok||s.start>=s.end)return false;end=s.end;return true});
   }
 
   // True for an unquoted scalar after a JSON key. Its label needs quotes to stay valid.
-  const jsonNumber=(source,start)=>/^-?\d/.test(source.slice(start,start+2)) && /"\s*:\s*$/.test(source.slice(Math.max(0,start-48),start));
+  const jsonNumber=(source,start)=>/^-?\d/.test(source.slice(start,start+2)) && /(?<!\\)"\s*:\s*$/.test(source.slice(Math.max(0,start-48),start));
 
   // Detection only. The caller can combine spans across files before masking.
   function find(source, extra = [], policy = {}) {

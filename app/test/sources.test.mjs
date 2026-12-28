@@ -82,3 +82,26 @@ test('layouts of proxy, database, backup, cloud and monitoring logs',()=>{
   assert.equal(out('Processing srvmail02 Error: refused. Creds: ACMEX\\\\jdboer'),'Processing [HOST_001] Error: refused. Creds: [DOMAIN_001]\\\\[USER_001]')
   assert.equal(out('server veldhuis.nl down, see schemas.microsoft.com and setup.exe'),'server [DOMAIN_001] down, see schemas.microsoft.com and setup.exe')
 })
+const inner={user:'jdboer',host:'LT-VELD-5',src_ip:'10.44.2.19',password:'Zomer2026!',email:'j.boer@veld.example',login:'VELDHUIS\\tvisser',id:4711,msg:'Mislukt\nUser: rsmit\nHost: LT-VELD-9'}
+const hidden=['jdboer','LT-VELD-5','10.44.2.19','Zomer2026!','j.boer@','tvisser','rsmit','LT-VELD-9']
+for(const [name,line] of [['a JSON string',JSON.stringify(inner)],['JSON inside JSON',JSON.stringify({log:JSON.stringify(inner)+'\n',stream:'stdout'})],['JSON inside JSON inside JSON',JSON.stringify({event:JSON.stringify({message:JSON.stringify(inner)})})]])
+  test('fields after a line break are found in '+name,()=>{
+    const r=run(line).results[0]
+    for(const v of hidden)assert.ok(!r.text.includes(v),v+' in '+r.text)
+    JSON.parse(r.text);assert.ok(r.text.includes('4711'))
+  })
+test('a Windows event inside JSON is masked like the plain event',()=>{
+  const event='An account failed to log on.\r\n\r\nSubject:\r\n\tSecurity ID:\t\tS-1-5-21-1004336348-1177238915-682003330-1104\r\n\tAccount Name:\t\tjdboer\r\n\tAccount Domain:\t\tVELDHUIS\r\n\r\nNetwork Information:\r\n\tWorkstation Name:\tLT-VELD-5\r\n\tSource Network Address:\t10.44.2.19'
+  assert.equal(JSON.parse(out(JSON.stringify({Message:event}))).Message,out(event))
+})
+test('escapes in JSON never break the file and never become an account',()=>{
+  for(const l of [String.raw`{"name":"Jos\u00e9 Garcia"}`,String.raw`{"m":"kolom\twaarde\nregel"}`,String.raw`{"a":"pa://","b":["@"]}`,String.raw`{"to\u004a":"wa\te"}`])assert.equal(out(l),l)
+  assert.equal(out(String.raw`{"m":"door VELD\\jdboer\nklaar"}`),String.raw`{"m":"door [DOMAIN_001]\\[USER_001]\nklaar"}`)
+  assert.equal(out(String.raw`{"p":"D:\\Data\\new\\map"}`),String.raw`{"p":"D:\\Data\\new\\map"}`)
+})
+test('the final check also reads JSON inside JSON',()=>{
+  const check=text=>engine.OutputCheck.run(text,{}).map(f=>f.severity+' '+f.type),plain=check('x\nPassword: Zomer2026!')
+  assert.deepEqual(plain,['high Possible password'])
+  assert.deepEqual(check(JSON.stringify({log:JSON.stringify({msg:'x\nPassword: Zomer2026!'})})),plain)
+  assert.deepEqual(check(JSON.stringify({log:JSON.stringify({password:'Zomer2026!'})})),plain)
+})

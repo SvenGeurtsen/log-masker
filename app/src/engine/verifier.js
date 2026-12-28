@@ -57,8 +57,8 @@ const OutputVerifier=(()=>{
   each('medium','Address in a name',/\bip[-_]((?:\d{1,3}[-_]){3}\d{1,3})(?![\d-])/gi);
   each('high','Email address',/(?<![\w.+%-])([\w.+-]{1,64}(?:@|%40|\[@\]|\(at\)|\[at\])(?!\[)[a-z0-9-]+(?:(?:\.|\[\.\])[a-z0-9-]+)+)/gi);
   each('medium','MAC address',/(?<![\w:-])((?:[\da-f]{2}[:-]){5}[\da-f]{2}|(?:[\da-f]{4}\.){2}[\da-f]{4})(?![\w:-])/gi);
-  each('high','Personal number',/\b(?:bsn|burgerservice\w*|iban|rekening\w*|creditcard|tel(?:efoon)?|mobiel|phone)\b[^\d\r\n\[]{0,20}((?:[A-Z]{2}\d{2} ?)?\d[\d .-]{6,}\d)/gi);
-  each('medium','Partly masked user folder',/[\\/]Users[\\/]+\[[A-Z]+_\d+\]([ .][^\\/\r\n]+)(?=[\\/])/gi);
+  each('high','Personal number',/\b(?:bsn|burgerservice\w*|iban|rekening\w*|creditcard|tel(?:efoon)?|mobiel|phone)\b[^\d\r\n\u2028\[]{0,20}((?:[A-Z]{2}\d{2} ?)?\d[\d .-]{6,}\d)/gi);
+  each('medium','Partly masked user folder',/[\\/]Users[\\/]+\[[A-Z]+_\d+\]([ .][^\\/\r\n\u2028]+)(?=[\\/])/gi);
 
   // Domain\user, but not a file path or registry key.
   each('high','Windows account',/(?<![\w\\/:.%-])((?!(?:HK[A-Z_]+|BUILTIN|SYSTEM32|WINDOWS|SOFTWARE|MICROSOFT)\\)[A-Za-z][\w.-]{1,30}\\{1,2}[A-Za-z][\w.$-]{1,40})(?![\w\\.-]|\s?\\)/g,v=>!/\.(?:exe|dll|ps1|cmd|bat|sys|log|txt|docx?|xlsx?|pdf|zip)$/i.test(v)&&!/^(?:NT|AUTHORITY|SERVICE|LOCAL)\\/i.test(v));
@@ -79,9 +79,9 @@ const OutputVerifier=(()=>{
   each('high','Readable identity field',/["']?\b(?!(?:file|process|event|rule|policy|service|app|application|product|module|method|function|operation|task|schema|field|param|class|image|alert|signature|template|log|feature|resource_?group|display|activity|region|zone|workload|provider|os|agent_?type|user_?agent|user_?type|client_?app|device_?type|host_?type)\w*["']?[ \t]*[:=])(?:\w*(?:user|account|owner|caller|hostname|host|computer|machine|devicename|customer|klant|tenant|company|bedrijf|person|bucket|dnsdomain|upnsuffix|ntdomain|city|stad)(?:_?name)?|vm|creds?|contact|melder|aanvrager)["']?[ \t]*[:=][ \t]*["']?([A-Za-z\u00c0-\u024f][^"',;|\r\n\t{}\[\]=]{1,60})(?=["',;|\r\n\t}]|$|\s+\w+=)/gi,v=>!/^(?:true|false|null|none|unknown|n\/a|success\w*|failed|failure|local\w*|remote\w*)$/i.test(v.trim())&&v.trim().split(/\s+/).some(unknown));
 
   // Names in sentences: after a greeting, in message headers, or unknown capitalised words.
-  each('medium','Possible person name',/^(?:beste|hoi|hallo|dag|hi|hello|dear|geachte(?: heer| mevrouw|\/mevrouw| heer\/mevrouw)*)[ \t]+(\p{Lu}[\p{L}'-]+|(?:van|de|der|den|ter|ten|el|al)\b[^,\r\n]{2,40})/gimu,v=>!/^(?:heer|mevrouw)/i.test(v)&&(!Lexicon.known(v)||Lexicon.name(v)));
+  each('medium','Possible person name',/^(?:beste|hoi|hallo|dag|hi|hello|dear|geachte(?: heer| mevrouw|\/mevrouw| heer\/mevrouw)*)[ \t]+(\p{Lu}[\p{L}'-]+|(?:van|de|der|den|ter|ten|el|al)\b[^,\r\n\u2028]{2,40})/gimu,v=>!/^(?:heer|mevrouw)/i.test(v)&&(!Lexicon.known(v)||Lexicon.name(v)));
   each('medium','Possible person name',/^(?:from|to|cc|van|aan|caller|opened by|assigned to|requested for|toegewezen aan|aanvrager|melder|contactpersoon)[ \t]*:[ \t]*["']?(\p{Lu}[^<"'\[\r\n]{2,60}?)(?=["']?\s*(?:<|\[|$))/gimu,v=>v.split(/[ ,]+/).some(w=>/^\p{Lu}/u.test(w)&&!Lexicon.known(w)));
-  for(const row of text.matchAll(/[^\r\n]+/g)){
+  for(const row of text.matchAll(/[^\r\n\u2028]+/g)){
    if(row[0].length>4000)continue;
    const words=row[0].match(/(?<![\w[=:"./\\-])[a-zà-ÿ]{2,}(?![\w\]=:"/\\-])/g)||[];
    if(words.length<3||(row[0].match(/[={}"|]/g)||[]).length>words.length/2)continue;

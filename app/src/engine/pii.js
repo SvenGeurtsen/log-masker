@@ -24,7 +24,7 @@ const PersonalRules=(()=>{
  const date='(?:\\d{1,2}[-/.]\\d{1,2}[-/.]\\d{4}|\\d{4}[-/.]\\d{1,2}[-/.]\\d{1,2}|\\d{1,2} (?:jan|feb|maart|mar|apr|mei|may|jun|jul|aug|sep|okt|oct|nov|dec)[a-z]* \\d{4})';
  function each(text,emit){
   const send=(type,start,value)=>emit({type,start,end:start+value.length});
-  for(const m of text.matchAll(/\b(?:bsn|burgerservicenummer|sofi-?nummer)\b[^\d\r\n]{0,24}(\d{4}\.?\d{2}\.?\d{3}|\d{3}[ .]\d{3}[ .]\d{3})(?!\d)/gi))
+  for(const m of text.matchAll(/\b(?:bsn|burgerservicenummer|sofi-?nummer)\b[^\d\r\n\u2028]{0,24}(\d{4}\.?\d{2}\.?\d{3}|\d{3}[ .]\d{3}[ .]\d{3})(?!\d)/gi))
    if(bsn(m[1]))send('BSN',m.index+m[0].length-m[1].length,m[1]);
   // Try the longest grouping first because words after an IBAN can look like groups.
   for(const m of text.matchAll(/(?<![A-Za-z0-9])[A-Z]{2}\d{2}(?:[ -]?[A-Z0-9]{4}){2,7}(?:[ -]?[A-Z0-9]{1,3})?(?![A-Za-z0-9])/gi)){

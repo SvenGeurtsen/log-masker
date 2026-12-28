@@ -29,17 +29,17 @@ const SecretRules=(()=>{
   // Compound names such as aws_secret_access_key. Policy and expiry fields stay readable.
   /(?<![\w.-])(?![\w.-]*(?:type|count|length|expir\w*|policy|status|enabled|required|changed|last\w*|age|date|time|elevation\w*|[_.-]?id|name|url|uri|endpoint)["']?[ \t]*[:=])(?:[\w.-]*[_.-])?(?:secret|password|passwd|passphrase|wachtwoord|token|credential|private_?key|secret_?(?:access_?)?key|access_?key|api_?key)(?:[_.-]\w+)?["']?[ \t]*[:=][ \t]*("[^"\r\n]+"|'[^'\r\n]+'|[^\s,;"'}&]+)/gi,
   // mysql -pVALUE is attached. A detached -p prompts and is followed by a database name.
-  make('\\b(?:mysql|mysqldump|mysqladmin|mariadb)(?:\\.exe)?\\b[^\\r\\n|;&]*?\\s-p'+value,'g'),
-  make('\\b(?:sshpass|psexec(?:64)?|plink|pscp|winexe|wmiexec|rclone)(?:\\.exe)?\\b[^\\r\\n|;&]*?\\s-(?:p|pw)\\s+'+value),
+  make('\\b(?:mysql|mysqldump|mysqladmin|mariadb)(?:\\.exe)?\\b[^\\r\\n\\u2028|;&]*?\\s-p'+value,'g'),
+  make('\\b(?:sshpass|psexec(?:64)?|plink|pscp|winexe|wmiexec|rclone)(?:\\.exe)?\\b[^\\r\\n\\u2028|;&]*?\\s-(?:p|pw)\\s+'+value),
   make('(?<!\\S)--?(?:password|passwd|passphrase|pass|token|secret|api-?key)(?:\\s+|=)(?!-)'+value),
   make('(?<!\\S)/(?:pass(?:word)?|rp):'+value),
-  make('\\bschtasks\\b[^\\r\\n]*?\\s/rp\\s+'+value),
-  make('\\b(?:curl|wget)(?:\\.exe)?\\b[^\\r\\n|;&]*?\\s(?:-u|--user)\\s+[^\\s:"\']+:'+value),
+  make('\\bschtasks\\b[^\\r\\n\\u2028]*?\\s/rp\\s+'+value),
+  make('\\b(?:curl|wget)(?:\\.exe)?\\b[^\\r\\n\\u2028|;&]*?\\s(?:-u|--user)\\s+[^\\s:"\']+:'+value),
   // Script variables and sentences in tickets. Prose needs a letter, a digit and six characters.
   /\$(?:p|pw|pwd|pass\w*|secret|token|cred\w*|wachtwoord)\s*=\s*("[^"\r\n$]+"|'[^'\r\n]+')/gi,
-  /\b(?:password|passphrase|wachtwoord|pincode)\b[^.:=\r\n]{0,40}?\b(?:is|was|to|naar)\s+((?=[^\s"']*\d)(?=[^\s"']*[a-z])[^\s"',;]{6,})(?<![.])/gi,
+  /\b(?:password|passphrase|wachtwoord|pincode)\b[^.:=\r\n\u2028]{0,40}?\b(?:is|was|to|naar)\s+((?=[^\s"']*\d)(?=[^\s"']*[a-z])[^\s"',;]{6,})(?<![.])/gi,
   // "Login for the portal: name / Secret123!"
-  /\b(?:login|inlog\w*|credentials?|toegang\w*|access|account|portal|beheer\w*|ssh|rdp|vpn)\b[^\r\n:]{0,40}:[ \t]*[^\s/]{2,64}[ \t]+[/|][ \t]+((?=\S*[A-Za-z])(?=\S*\d)[^\s"',;]{8,64})/gi,
+  /\b(?:login|inlog\w*|credentials?|toegang\w*|access|account|portal|beheer\w*|ssh|rdp|vpn)\b[^\r\n\u2028:]{0,40}:[ \t]*[^\s/]{2,64}[ \t]+[/|][ \t]+((?=\S*[A-Za-z])(?=\S*\d)[^\s"',;]{8,64})/gi,
   make('\\bConvertTo-SecureString\\s+(?:-String\\s+)?(?!-)'+value)
  ];
  const benign=/^(?:null|true|false|none|undefined|\*+|x{3,}|\[REDACTED\]|<[^>]*>|\$[\w({].*|%\w+%|-)$/i;
@@ -50,12 +50,12 @@ const SecretRules=(()=>{
    const tail=text.slice(from,from+32768).search(/-----END [A-Z0-9 ]*PRIVATE KEY/);
    if(tail>=0){
     // One span per line keeps line counts and line-based JSON intact.
-    for(const row of text.slice(from,from+tail).matchAll(/[^\r\n]+/g))emit(from+row.index,from+row.index+row[0].length);
+    for(const row of text.slice(from,from+tail).matchAll(/[^\r\n\u2028]+/g))emit(from+row.index,from+row.index+row[0].length);
     continue;
    }
    // Truncated block. Cover every following line that looks like key material.
    let at=from;
-   for(const row of text.slice(from,from+32768).matchAll(/[^\r\n]*(?:\r?\n|$)/g)){
+   for(const row of text.slice(from,from+32768).matchAll(/[^\r\n\u2028]*(?:\r?\n|$)/g)){
     const v=row[0].trim();
     if(at===from&&!v){at+=row[0].length;continue}
     if(!/^(?:\\[rn]|[A-Za-z0-9+/=])+$/.test(v)&&!/^[\w-]+: /.test(v))break;

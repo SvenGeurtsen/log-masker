@@ -3,7 +3,7 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-IFZoYO0ktSZI7h3VnLqUkPTU6epn10QcgVpF35kSf6M=' 'sha256-1s0hefoRdSg+TjMafre8KZ5i3iROIk91nVWPH864VW8=' 'sha256-T0BTZBTWCfy8mIYLG/JnADdRCsUSi5RULxe+spF5+j0=' 'sha256-8wskCCn3E6k3a8cyLclQ6mN8Y/T51yQ9xw0qbVlXYOs=' 'sha256-yRpxrovcikfPYuX8tmsqYwiKn3U/8WH2JDk9Lcc8wsI=' 'sha256-HvGin83AjotSeWsV+2dNKpX+jF+LzMh4dhsYkqjn/hQ=' 'sha256-NeibtXFyzjUi7PWQ4ApIX+FDjNnwpNyEil1dI5gQIYw=' 'sha256-skQtr4sEX0jwR3nu2Y6DCdKQKFYFFRTVQJwyXEGDClE=' 'sha256-sLnmKPQ1vVI0sbhhK/jRMq4d4s44+ZdVQdtx9LaYloo=' 'sha256-gj6Vi6ZMChwaUB7Yi7PGH/pt1RPxACtkLTBO3JGGrwI='; style-src 'sha256-Y+gmjO2QBJa27zQ+sp1okNmhDZHKWytd40dYIa6NEBw='; connect-src 'self'; worker-src blob:; form-action 'none'; base-uri 'none'; object-src 'none'">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-IFZoYO0ktSZI7h3VnLqUkPTU6epn10QcgVpF35kSf6M=' 'sha256-1s0hefoRdSg+TjMafre8KZ5i3iROIk91nVWPH864VW8=' 'sha256-Hp5i0MBvBJ7KPVGM7IqH1xh0kyRtpC0E3sGUlsGebBY=' 'sha256-dUlQxabHQXk829/6E2JjdneJxPtKUqhzYeoPdMK6HF0=' 'sha256-yRpxrovcikfPYuX8tmsqYwiKn3U/8WH2JDk9Lcc8wsI=' 'sha256-HvGin83AjotSeWsV+2dNKpX+jF+LzMh4dhsYkqjn/hQ=' 'sha256-NeibtXFyzjUi7PWQ4ApIX+FDjNnwpNyEil1dI5gQIYw=' 'sha256-DGBCHxdGw4sYPJxbQgL8T6xEv/O87sRgfBW7tXgUveE=' 'sha256-LxGVXl3CE6OUefIy0KSmXNnspFdQJEiyd5SllIuGKTM=' 'sha256-gj6Vi6ZMChwaUB7Yi7PGH/pt1RPxACtkLTBO3JGGrwI='; style-src 'sha256-Y+gmjO2QBJa27zQ+sp1okNmhDZHKWytd40dYIa6NEBw='; connect-src 'self'; worker-src blob:; form-action 'none'; base-uri 'none'; object-src 'none'">
   <title>Log Masker · v14.1.0</title>
   <style>
 * { box-sizing: border-box }
@@ -765,7 +765,102 @@ const LogFormats = (() => {
     throw RangeError('Masking would break the JSON syntax of this file. Check custom terms that match JSON syntax.');
   }
 
-  return {csv,validate};
+  // Does this line hold JSON whose escapes are all valid? Text that only resembles JSON,
+  // like a raw Windows path in quotes, is left alone.
+  const jsonLine=line=>/(?:^|[{\[,])\s*"[^"\\]{0,80}"\s*:/.test(line)&&!/\\/.test(line.replace(/\\(?:["\\/bfnrt]|u[\da-f]{4})/gi,''));
+
+  // Text of the same length in which line breaks and tabs inside JSON strings are blanks.
+  // Otherwise "\nPassword: x" reads as the word nPassword and the rules see no field.
+  // U+2028 ends a line for a pattern but does not add a line to the document.
+  function flat(source) {
+    if (!/\\[nrtbf]/.test(source)) return source;
+    const whole=json(source),parts=[];let last=0;
+    const blank=(at,size,line)=>{parts.push(source.slice(last,at),' '.repeat(size-1)+(line?'\u2028':' '));last=at+size};
+    const read=(from,to)=>{
+      let string=false,nested=false;
+      for (let i=from;i<to;) {
+        const c=source.charCodeAt(i);
+        if (c===34) {
+          string=!string;i++;
+          // A JSON document inside a string has escapes of its own.
+          nested=string&&/^\s*[{[]\s*(?:\\"|[{[])/.test(source.slice(i,i+16));
+        } else if (c!==92||!string) i++;
+        else if (nested&&source[i+1]==='\\') {
+          if (source[i+2]==='\\'&&source[i+3]==='\\') i+=4;
+          else if ('nrtbf'.includes(source[i+2]||' ')) { blank(i,3,source[i+2]==='n');i+=3; }
+          else i+=2;
+        } else {
+          if ('nrtbf'.includes(source[i+1]||' ')) blank(i,2,source[i+1]==='n');
+          i+=2;
+        }
+      }
+    };
+    if (whole) read(0,source.length);
+    else for (let from=0;from<source.length;) {
+      let to=source.indexOf('\n',from);if (to<0) to=source.length;
+      const line=source.slice(from,to);
+      if (line.includes('\\')&&jsonLine(line)) read(from,to);
+      from=to+1;
+    }
+    return last?parts.join('')+source.slice(last):source;
+  }
+
+  // JSON documents stored as text inside a JSON string, as log shippers write them. Each
+  // is returned with one level of escaping removed and blanks added, so that every
+  // character keeps its place: opening quotes get the blanks in front, closing ones behind.
+  function nested(source) {
+    if (!source.includes('\\"')) return [];
+    const found=[],inside=escapes(source);
+    for (const m of source.matchAll(/(?<!\\)"(?=\s*[{[]\s*(?:\\"|[{[]|\\[nrt]))/g)) {
+      const from=m.index+1;
+      if (found.length&&from<found.at(-1).to) continue;
+      const to=inside.quote(from,source.length);
+      if (to<0) continue;
+      const open=[];
+      const text=source.slice(from,to).replace(/(\\+)([^\\])/g,(all,run,c)=>{
+        const n=run.length,keep='\\'.repeat(n>>1);
+        if (n%2===0) return ' '.repeat(n-keep.length)+keep+c;
+        if (c!=='"') return 'nrtbf'.includes(c)?' '.repeat(n+1):all;
+        const pad=' '.repeat(n-keep.length);open[keep.length]=!open[keep.length];
+        return open[keep.length]?pad+keep+c:keep+c+pad;
+      });
+      if (text.length===to-from&&/"\s*:/.test(text)) found.push({from,to,text});
+    }
+    return found;
+  }
+
+  // Escapes in JSON strings, such as \" and \u00e9. A mask may not start or end inside one.
+  function escapes(source) {
+    let whole=null,from=0,to=-1,strict=false;
+    const inside=at=>{
+      if (whole??=json(source)) return true;
+      if (at<from||at>=to) {
+        from=source.lastIndexOf('\n',at-1)+1;to=source.indexOf('\n',at);if (to<0) to=source.length;
+        strict=jsonLine(source.slice(from,to));
+      }
+      return strict;
+    };
+    const odd=at=>{let n=0;while(source[at-n]==='\\')n++;return n%2===1};
+    // The escape around a position, or null when the position is a normal border.
+    const around=at=>{
+      if (source[at-1]==='\\'&&odd(at-1)&&inside(at-1)) return {start:at-1,end:at+(source[at]==='u'?5:1),letter:source[at]==='u'};
+      for (let k=2;k<=5;k++) if (source[at-k+1]==='u'&&source[at-k]==='\\') return odd(at-k)&&inside(at-k)?{start:at-k,end:at-k+6,letter:true}:null;
+      return null;
+    };
+    // The closing quote of the string around a value, or -1.
+    const quote=(from,to)=>{
+      for (let q=from;q<to;q++) if (source.charCodeAt(q)===34&&!odd(q-1)) return inside(q)?q:-1;
+      return -1;
+    };
+    return {around,quote,fit(span){
+      const a=around(span.start),b=around(span.end);
+      if (a) span.start=a.letter?a.start:a.end;
+      if (b) span.end=b.letter?b.end:b.start;
+      return span.start<span.end;
+    }};
+  }
+
+  return {csv,validate,escapes,flat,nested};
 })();
 if (typeof module !== 'undefined') module.exports = LogFormats;
 
@@ -825,7 +920,7 @@ const IdentityRules = (() => {
     ['USER',/\/(?:home|Users)\/([^\\/"'\s,;]+)/gi],
     ['HOST',/(?:^|[\s"'=])\\{2,4}([\w.-]+)(?=\\)/g],
     ['SECRET',/\b(?:refresh_token|client_secret|id_token|passwd|pwd|session_token|x-auth-token)["']?\s*[:=]\s*("(?:[^"\\\r\n]|\\.)*"|'[^'\r\n]*'|[^\s,;"}']+)/gi],
-    ['SECRET',/\b[a-z][a-z0-9+.-]{1,14}:\/\/([^\s/@]+@)/gi]
+    ['SECRET',/\b[a-z][a-z0-9+.-]{1,14}:\/\/((?:[^\s/@"]|"(?!\s*[,:}\]]))+@)/gi]
   ];
   // Values that identify nobody: JSON literals and built-in Windows principals.
   const builtinSid=/^S-1-(?:0-0|1-0|2-[01]|3-[0-4]|5-(?:[1-9]|1\d|20|32-\d{3})|16-\d+)$/i;
@@ -6094,17 +6189,17 @@ const SecretRules=(()=>{
   // Compound names such as aws_secret_access_key. Policy and expiry fields stay readable.
   /(?<![\w.-])(?![\w.-]*(?:type|count|length|expir\w*|policy|status|enabled|required|changed|last\w*|age|date|time|elevation\w*|[_.-]?id|name|url|uri|endpoint)["']?[ \t]*[:=])(?:[\w.-]*[_.-])?(?:secret|password|passwd|passphrase|wachtwoord|token|credential|private_?key|secret_?(?:access_?)?key|access_?key|api_?key)(?:[_.-]\w+)?["']?[ \t]*[:=][ \t]*("[^"\r\n]+"|'[^'\r\n]+'|[^\s,;"'}&]+)/gi,
   // mysql -pVALUE is attached. A detached -p prompts and is followed by a database name.
-  make('\\b(?:mysql|mysqldump|mysqladmin|mariadb)(?:\\.exe)?\\b[^\\r\\n|;&]*?\\s-p'+value,'g'),
-  make('\\b(?:sshpass|psexec(?:64)?|plink|pscp|winexe|wmiexec|rclone)(?:\\.exe)?\\b[^\\r\\n|;&]*?\\s-(?:p|pw)\\s+'+value),
+  make('\\b(?:mysql|mysqldump|mysqladmin|mariadb)(?:\\.exe)?\\b[^\\r\\n\\u2028|;&]*?\\s-p'+value,'g'),
+  make('\\b(?:sshpass|psexec(?:64)?|plink|pscp|winexe|wmiexec|rclone)(?:\\.exe)?\\b[^\\r\\n\\u2028|;&]*?\\s-(?:p|pw)\\s+'+value),
   make('(?<!\\S)--?(?:password|passwd|passphrase|pass|token|secret|api-?key)(?:\\s+|=)(?!-)'+value),
   make('(?<!\\S)/(?:pass(?:word)?|rp):'+value),
-  make('\\bschtasks\\b[^\\r\\n]*?\\s/rp\\s+'+value),
-  make('\\b(?:curl|wget)(?:\\.exe)?\\b[^\\r\\n|;&]*?\\s(?:-u|--user)\\s+[^\\s:"\']+:'+value),
+  make('\\bschtasks\\b[^\\r\\n\\u2028]*?\\s/rp\\s+'+value),
+  make('\\b(?:curl|wget)(?:\\.exe)?\\b[^\\r\\n\\u2028|;&]*?\\s(?:-u|--user)\\s+[^\\s:"\']+:'+value),
   // Script variables and sentences in tickets. Prose needs a letter, a digit and six characters.
   /\$(?:p|pw|pwd|pass\w*|secret|token|cred\w*|wachtwoord)\s*=\s*("[^"\r\n$]+"|'[^'\r\n]+')/gi,
-  /\b(?:password|passphrase|wachtwoord|pincode)\b[^.:=\r\n]{0,40}?\b(?:is|was|to|naar)\s+((?=[^\s"']*\d)(?=[^\s"']*[a-z])[^\s"',;]{6,})(?<![.])/gi,
+  /\b(?:password|passphrase|wachtwoord|pincode)\b[^.:=\r\n\u2028]{0,40}?\b(?:is|was|to|naar)\s+((?=[^\s"']*\d)(?=[^\s"']*[a-z])[^\s"',;]{6,})(?<![.])/gi,
   // "Login for the portal: name / Secret123!"
-  /\b(?:login|inlog\w*|credentials?|toegang\w*|access|account|portal|beheer\w*|ssh|rdp|vpn)\b[^\r\n:]{0,40}:[ \t]*[^\s/]{2,64}[ \t]+[/|][ \t]+((?=\S*[A-Za-z])(?=\S*\d)[^\s"',;]{8,64})/gi,
+  /\b(?:login|inlog\w*|credentials?|toegang\w*|access|account|portal|beheer\w*|ssh|rdp|vpn)\b[^\r\n\u2028:]{0,40}:[ \t]*[^\s/]{2,64}[ \t]+[/|][ \t]+((?=\S*[A-Za-z])(?=\S*\d)[^\s"',;]{8,64})/gi,
   make('\\bConvertTo-SecureString\\s+(?:-String\\s+)?(?!-)'+value)
  ];
  const benign=/^(?:null|true|false|none|undefined|\*+|x{3,}|\[REDACTED\]|<[^>]*>|\$[\w({].*|%\w+%|-)$/i;
@@ -6115,12 +6210,12 @@ const SecretRules=(()=>{
    const tail=text.slice(from,from+32768).search(/-----END [A-Z0-9 ]*PRIVATE KEY/);
    if(tail>=0){
     // One span per line keeps line counts and line-based JSON intact.
-    for(const row of text.slice(from,from+tail).matchAll(/[^\r\n]+/g))emit(from+row.index,from+row.index+row[0].length);
+    for(const row of text.slice(from,from+tail).matchAll(/[^\r\n\u2028]+/g))emit(from+row.index,from+row.index+row[0].length);
     continue;
    }
    // Truncated block. Cover every following line that looks like key material.
    let at=from;
-   for(const row of text.slice(from,from+32768).matchAll(/[^\r\n]*(?:\r?\n|$)/g)){
+   for(const row of text.slice(from,from+32768).matchAll(/[^\r\n\u2028]*(?:\r?\n|$)/g)){
     const v=row[0].trim();
     if(at===from&&!v){at+=row[0].length;continue}
     if(!/^(?:\\[rn]|[A-Za-z0-9+/=])+$/.test(v)&&!/^[\w-]+: /.test(v))break;
@@ -6178,7 +6273,7 @@ const PersonalRules=(()=>{
  const date='(?:\\d{1,2}[-/.]\\d{1,2}[-/.]\\d{4}|\\d{4}[-/.]\\d{1,2}[-/.]\\d{1,2}|\\d{1,2} (?:jan|feb|maart|mar|apr|mei|may|jun|jul|aug|sep|okt|oct|nov|dec)[a-z]* \\d{4})';
  function each(text,emit){
   const send=(type,start,value)=>emit({type,start,end:start+value.length});
-  for(const m of text.matchAll(/\b(?:bsn|burgerservicenummer|sofi-?nummer)\b[^\d\r\n]{0,24}(\d{4}\.?\d{2}\.?\d{3}|\d{3}[ .]\d{3}[ .]\d{3})(?!\d)/gi))
+  for(const m of text.matchAll(/\b(?:bsn|burgerservicenummer|sofi-?nummer)\b[^\d\r\n\u2028]{0,24}(\d{4}\.?\d{2}\.?\d{3}|\d{3}[ .]\d{3}[ .]\d{3})(?!\d)/gi))
    if(bsn(m[1]))send('BSN',m.index+m[0].length-m[1].length,m[1]);
   // Try the longest grouping first because words after an IBAN can look like groups.
   for(const m of text.matchAll(/(?<![A-Za-z0-9])[A-Z]{2}\d{2}(?:[ -]?[A-Z0-9]{4}){2,7}(?:[ -]?[A-Z0-9]{1,3})?(?![A-Za-z0-9])/gi)){
@@ -6240,9 +6335,15 @@ const SourceLayouts=(()=>{
   const run=(type,re,field,test)=>{for(const m of text.matchAll(re)){const v=['PERSON','ORG'].includes(type)?m[1]?.replace(/(?<=\p{L}{3})\.+$/u,''):m[1];if(v&&!label(v)&&!isFact(m.index+m[0].lastIndexOf(m[1]))&&(!test||test(v,m)))value(type,m.index+m[0].lastIndexOf(m[1]),v,field)}};
   const unusual=v=>!Lexicon.known(v)&&!v.split(/[-_.]/).every(p=>!p||/^\d+$/.test(p)||Lexicon.known(p));
 
+  const escapes=LogFormats.escapes(text);
   // DOMAIN\user in running text. File paths and registry keys have more or other parts.
-  for(const m of text.matchAll(/(?<![\w\\/:.%$-])([A-Za-z][\w-]{1,20}(?:\.[\w-]+)*)(\\{1,2})([A-Za-z][\w.$-]{1,63})(?![\w$-]|\.\w|\s?\\)/g)){
+  for(const m of text.matchAll(/(?<![\w\\/:.%$-])([A-Za-z][\w-]{1,20}(?:\.[\w-]+)*)(\\{1,2})([A-Za-z][\w.$-]{1,63})(?![\w$-]|\.\w)/g)){
    if(/^(?:HK[A-Z_]+|NT|AUTHORITY|SERVICE|BUILTIN|System32|SysWOW64|Windows|Microsoft|Software|Program|Files|Users|x86|NULL)$/i.test(m[1])||/\.(?:exe|dll|ps1|cmd|bat|sys|log|txt|docx?|xlsx?|pdf|zip|js|vbs|lnk|ini|xml|json)$/i.test(m[3])||(m[2].length===1&&/^[nrt]/.test(m[3])&&!/^[A-Z]/.test(m[1])&&Lexicon.known(m[1])))continue;
+   // In JSON one backslash starts an escape such as \n or \u00e9. A real one is doubled.
+   if(m[2].length===1&&escapes?.around(m.index+m[1].length+1))continue;
+   // More parts make it a path, unless the next backslash only starts a line break.
+   const next=m.index+m[0].length,more=/^\s?\\/.exec(text.slice(next,next+2));
+   if(more&&(text[next+more[0].length]==='\\'||!escapes?.around(next+more[0].length)))continue;
    const user=m[3].replace(/\.$/,'');
    if(!/^(?:\d|admin)/i.test(user)&&Lexicon.known(m[1])&&Lexicon.known(user)&&!Lexicon.name(user))continue;
    value('DOMAIN',m.index,m[1],'Windows account');value('USER',m.index+m[1].length+m[2].length,user,'Windows account');
@@ -6265,7 +6366,7 @@ const SourceLayouts=(()=>{
   if(text.includes('#fields')){
    const kind={user:'USER',username:'USER',client_name:'USER',cname:'USER',hostname:'HOST',host_name:'HOST',server_nb_computer_name:'HOST',client:null,domainname:'DOMAIN',domain:'DOMAIN',host:'DOMAIN',query:'DOMAIN',server_name:'DOMAIN',mailfrom:'EMAIL',from:'EMAIL'};
    let columns=null;
-   for(const m of text.matchAll(/[^\r\n]+/g)){
+   for(const m of text.matchAll(/[^\r\n\u2028]+/g)){
     if(m[0].startsWith('#fields')){columns=m[0].split('\t').slice(1).map(k=>kind[k.trim().toLowerCase()]||null);protect(m.index,m.index+m[0].length);continue}
     if(m[0].startsWith('#')||!columns)continue;
     const cells=m[0].split('\t');if(cells.length!==columns.length)continue;
@@ -6273,7 +6374,7 @@ const SourceLayouts=(()=>{
    }
   }
   // Zeek connection lines without their header: time, uid, address, port, address, port.
-  for(const m of text.matchAll(/^\d{10}\.\d+\t[A-Za-z0-9]{12,20}\t[^\t\r\n]+\t\d+\t[^\t\r\n]+\t\d+((?:\t[^\t\r\n]*)+)/gm)){
+  for(const m of text.matchAll(/^\d{10}\.\d+\t[A-Za-z0-9]{12,20}\t[^\t\r\n\u2028]+\t\d+\t[^\t\r\n\u2028]+\t\d+((?:\t[^\t\r\n\u2028]*)+)/gm)){
    let p=at(m,1);
    for(const c of m[1].split('\t').slice(1)){p++;
     if(/^[A-Za-z][\w.$-]{2,62}$/.test(c)&&unusual(c)&&!/^(?:tcp|udp|icmp|SF|S\d|REJ|RST\w*|SH\w*|OTH|[ShAaDdFfRrCcGgTtWwIiQq^]{1,12}|NTLM|KRB\w*|SSH-.*|C[A-Za-z0-9]{12,})$/.test(c))
@@ -6307,7 +6408,7 @@ const SourceLayouts=(()=>{
   run('USER',/\buser=(?:[A-Z][\w.]*\\)([\w.$-]+)/g,'Session');
 
   // Audit logs of MariaDB and MySQL: time, server, user, client, connection, query, action.
-  for(const m of text.matchAll(/^\d{8} \d\d:\d\d:\d\d,([^,\r\n]+),([^,\r\n]*),([^,\r\n]+),\d+,\d+,[A-Z_]+,/gm)){
+  for(const m of text.matchAll(/^\d{8} \d\d:\d\d:\d\d,([^,\r\n\u2028]+),([^,\r\n\u2028]*),([^,\r\n\u2028]+),\d+,\d+,[A-Z_]+,/gm)){
    let p=m.index+18;value('HOST',p,m[1],'Database audit');p+=m[1].length+1;value('USER',p,m[2],'Database audit');p+=m[2].length+1;value('HOST',p,m[3],'Database audit');
   }
   // Quoted values of an INSERT follow the order of its column list.
@@ -6318,7 +6419,7 @@ const SourceLayouts=(()=>{
   }
 
   // Mail headers and traces.
-  for(const m of text.matchAll(/^((?:From|To|Cc|Bcc|Reply-To|Sender|Van|Aan)[ \t]*:[ \t]*)([^\r\n]+)/gim)){
+  for(const m of text.matchAll(/^((?:From|To|Cc|Bcc|Reply-To|Sender|Van|Aan)[ \t]*:[ \t]*)([^\r\n\u2028]+)/gim)){
    const base=m.index+m[1].length;
    for(const part of m[2].matchAll(/(?:^|[;>]\s*,?\s*)["']?([^"'<>;[\]]{2,80}?)["']?\s*(?=<)/g)){const v=part[1].replace(/^[\s,]+/,'');if(/\p{Lu}/u.test(v)&&!/@/.test(v))value(/\b(?:B\.?V|N\.?V|Ltd|Inc|GmbH|Team|Afdeling|Helpdesk|Support)\b/i.test(v)?'ORG':'PERSON',base+part.index+part[0].indexOf(v),v,'Mail header')}
   }
@@ -6329,7 +6430,7 @@ const SourceLayouts=(()=>{
   run('PERSON',new RegExp('^('+name+')(?=[ \\t]+(?:\\d{1,2}[-/]\\d{1,2}(?:[-/]\\d{2,4})?[ \\t]+)?\\d{1,2}:\\d\\d(?: [AP]M)?[ \\t]*$)','gmu'),'Chat sender');
 
   // Ticket fields on their own line.
-  const field=(type,words)=>{for(const m of text.matchAll(new RegExp('(?:^[ \\t]*|[,;][ \\t]+)(?:'+words+')[ \\t]*:[ \\t]+([^\\r\\n:;]{2,80}?)(?=[ \\t]*(?:$|;|,[ \\t]*[\\p{L} ]{2,24}:))','gimu')))if(!/[<>{}=]/.test(m[1]))value(type,at(m,1),m[1],'Ticket field')};
+  const field=(type,words)=>{for(const m of text.matchAll(new RegExp('(?:^[ \\t]*|[,;][ \\t]+)(?:'+words+')[ \\t]*:[ \\t]+([^\\r\\n\\u2028:;]{2,80}?)(?=[ \\t]*(?:$|;|,[ \\t]*[\\p{L} ]{2,24}:))','gimu')))if(!/[<>{}=]/.test(m[1]))value(type,at(m,1),m[1],'Ticket field')};
   field('PERSON','Caller|Opened by|Requested (?:by|for)|Assigned to|Reported by|Contact(?: person)?|Customer contact|Aanvrager|Aangemaakt door|Melder|Gemeld door|Contactpersoon|Toegewezen aan|Behandelaar|Naam');
   field('ORG','Company|Customer|Organi[sz]ation|Client|Bedrijf|Klant|Organisatie|Instelling');
   field('LOCATION','Location|City|Site|Locatie|Vestiging|Plaats|Woonplaats');
@@ -6341,13 +6442,13 @@ const SourceLayouts=(()=>{
   run('PERSON',new RegExp('\\b(?:Contract|CV|Curriculum|Resume|Salarisstrook|Loonstrook|Payslip|Dossier|Personeelsdossier|Paspoort|Passport|Beoordeling|Sollicitatie)[ _-]+('+name+')(?=[ _-]|\\.\\w{2,5}\\b)','gu'),'Personal document');
 
   // Letters: greeting and signature.
-  run('PERSON',new RegExp('^(?:Beste|Hoi|Hallo|Dag|Hi|Hello|Dear)[ \\t]+(\\p{Lu}[\\p{L}\'’-]+(?:[ ](?:(?:van|de|der|den|ter|ten|el|al)[ ]){0,2}\\p{Lu}[\\p{L}\'’-]+){0,2})(?=[ \\t]*[,!.\\r\\n]|$)','gmu'),'Greeting',v=>!/^(?:Team|Collega|Allen|Iedereen|All|Everyone|Colleague|Customer|Klant|Helpdesk|Support|Sir|Madam)/.test(v));
+  run('PERSON',new RegExp('^(?:Beste|Hoi|Hallo|Dag|Hi|Hello|Dear)[ \\t]+(\\p{Lu}[\\p{L}\'’-]+(?:[ ](?:(?:van|de|der|den|ter|ten|el|al)[ ]){0,2}\\p{Lu}[\\p{L}\'’-]+){0,2})(?=[ \\t]*[,!.\\r\\n\\u2028]|$)','gmu'),'Greeting',v=>!/^(?:Team|Collega|Allen|Iedereen|All|Everyone|Colleague|Customer|Klant|Helpdesk|Support|Sir|Madam)/.test(v));
   run('PERSON',/\b(?:heer|mevrouw|mevr\.|dhr\.|mw\.|Mr\.?|Mrs\.?|Ms\.?|Dr\.?)[ \t]+((?:(?:van|de|der|den|het|'t|ter|ten|te|el|al|von)[ ]){0,3}(?:St\.[ ])?\p{Lu}[\p{L}'’-]+(?:[ ]\p{Lu}[\p{L}'’-]+)?)/gu,'Form of address',v=>!Lexicon.known(v)||Lexicon.name(v));
   run('PERSON',/(?:groet(?:en|jes)?|regards|gegroet|sincerely|wishes|dank),?[ \t]*\r?\n+[ \t]*((?:\p{Lu}\.[ ]?){1,3}(?:(?:van|de|der|den|het|'t|ter|ten|el|al)[ ]){0,3}\p{Lu}[\p{L}'’-]+|\p{Lu}[\p{L}'’-]+(?:[ ](?:(?:van|de|der|den|ter|ten|el|al)[ ]){0,2}\p{Lu}[\p{L}'’-]+){0,2})[ \t]*(?=\r?\n|$)/giu,'Signature',v=>/^\p{Lu}/u.test(v));
 
   // Accounts and devices named in a sentence.
   run('USER',/\b(?:[Aa]ccount|[Gg]ebruiker(?:saccount)?|[Uu]ser(?: ?[Nn]ame)?|[Ll]ogin|[Cc]reds?|[Oo]wner)[ \t]*:?[ \t]+['"]?([A-Za-z][\w.-]*[\w$])(?![\w\\=]|\s*[=(]|:\S)/g,'Account in text',v=>unusual(v)&&!/^[A-Z]\p{Ll}+$/u.test(v));
-  run('USER',/\b(?:login|inlog\w*|credentials?|toegang\w*|access|account|portal|beheer\w*|ssh|rdp|vpn)\b[^\r\n:]{0,40}:[ \t]*([A-Za-z][^\s/|]{1,63})(?=[ \t]+[/|][ \t]+\S{6,})/gi,'Login pair');
+  run('USER',/\b(?:login|inlog\w*|credentials?|toegang\w*|access|account|portal|beheer\w*|ssh|rdp|vpn)\b[^\r\n\u2028:]{0,40}:[ \t]*([A-Za-z][^\s/|]{1,63})(?=[ \t]+[/|][ \t]+\S{6,})/gi,'Login pair');
   run('HOST',/\b(?:[Hh]ost|[Ss]erver|[Ll]aptop|[Ww]erkstation|[Ww]orkstation|[Cc]omputer|[Mm]achine|[Tt]oestel|[Pp][Cc]|VM|richting|towards|[Ii]solated|[Gg]eïsoleerd)(?:[ \t]*[:(][ \t]*|[ \t]+)['"]?([A-Za-z][\w-]*[\w])(?![\w\\=.]|\s*=)/g,'Device in text',v=>unusual(v)&&(/[\d-]/.test(v)||/[A-Z]{2}/.test(v)));
   // Names people give to devices: letters that are no word, joined to a number or a role.
   for(const m of text.matchAll(/(?<![\w.@\\/$%&=?:-])[A-Za-z][\w-]{3,39}(?![\w@\\]|\.\w|-\w|\s*[=:]|["']\s*:)/g)){if(isFact(m.index))continue;const k=shape(m[0]);if(k==='host')value('HOST',m.index,m[0],'Device name');else if(k==='account')value('USER',m.index,m[0],'Account name')}
@@ -6422,7 +6523,7 @@ const SourceRules=(()=>{
   // Windows event text, on separate lines or flattened by a SIEM.
   const label='(?:Account Name|Account Domain|Workstation Name|Source Workstation|Logon Account|Caller Computer Name|Supplied Realm Name|Computer Name|Client Name|Target Server Name|User Name|Computer|User|Accountnaam|Accountdomein|Werkstationnaam)';
   if(/\b(?:Account (?:Name|Domain)|Workstation|Logon Account|Computer|User|Accountnaam)\b[^\S\r\n]*:/.test(text))
-   for(const m of text.matchAll(new RegExp('(?<![\\w"])('+label+'):[ \\t]+([^\\s:][^\\r\\n]*?)(?=[ \\t]{2,}|[ \\t]+[A-Z][\\w/-]*(?: [A-Z][\\w/-]*){0,3}:|[ \\t]*(?:[\\r\\n]|$))','g'))){
+   for(const m of text.matchAll(new RegExp('(?<![\\w"])('+label+'):[ \\t]+([^\\s:][^\\r\\n\\u2028]*?)(?=[ \\t]{2,}|[ \\t]+[A-Z][\\w/-]*(?: [A-Z][\\w/-]*){0,3}:|[ \\t]*(?:[\\r\\n\\u2028]|$))','g'))){
     const k=m[1],type=/User$|Account Name|Logon Account|Accountnaam|User Name/.test(k)?'USER':/Domain|Realm|domein/.test(k)?'DOMAIN':'HOST';
     if(type!=='HOST'||!/\s/.test(m[2]))value(type,at(m,2),m[2],k);
    }
@@ -6443,7 +6544,7 @@ const SourceRules=(()=>{
    }
   }
   // key=value lines. CEF and LEEF values may contain spaces.
-  for(const row of text.matchAll(/[^\r\n]+/g)){
+  for(const row of text.matchAll(/[^\r\n\u2028]+/g)){
    if(!row[0].includes('='))continue;
    const line=row[0],cef=/\b(?:CEF|LEEF):\d/.test(line);
    const re=cef?/(?<![\w.])([A-Za-z][\w.]{1,60})=([^=]*?)(?=\s+[\w.]+=|\s*$)/g:/(?<![\w.%&?/-])([A-Za-z][\w.]{1,60})=(?:"([^"]*)(?=")|([^\s"',;|&]+))/g;
@@ -6457,7 +6558,7 @@ const SourceRules=(()=>{
   }
   tables(text,value,protect);
   // Directory names. The last DC part is usually a public suffix or "local".
-  if(/\bDC=/i.test(text))for(const row of text.matchAll(/[^\r\n]+/g)){
+  if(/\bDC=/i.test(text))for(const row of text.matchAll(/[^\r\n\u2028]+/g)){
    const line=row[0];
    if(!/\bDC=/i.test(line))continue;
    for(const m of line.matchAll(/(?<![\w])(CN|DC)=((?:\\.|[^,;"\\+<>=\r\n|])+)/gi)){
@@ -6479,8 +6580,8 @@ const SourceRules=(()=>{
     // Web server access log: client, identity, user, [date].
    /^\S+ \S+ ([\w.@\\-]{2,64}) \[\d\d\/\w{3}\/\d{4}:/gm,
    // Cisco ASA and FTD.
-   /%(?:ASA|FTD)-\d-\d+:[^\r\n]*?\b[Uu]ser(?:name)?\s*[<'"=]\s*([^>'"\s,]+)/g,
-   /%(?:ASA|FTD)-\d-\d+:[^\r\n]*?\((?:LOCAL|\w+)\\([^)\s]+)\)/g
+   /%(?:ASA|FTD)-\d-\d+:[^\r\n\u2028]*?\b[Uu]ser(?:name)?\s*[<'"=]\s*([^>'"\s,]+)/g,
+   /%(?:ASA|FTD)-\d-\d+:[^\r\n\u2028]*?\((?:LOCAL|\w+)\\([^)\s]+)\)/g
   ])for(const m of text.matchAll(re)){const i=m.index+m[0].lastIndexOf(m[1]);value('USER',i,m[1],'Authentication message')}
   // Prose in tickets.
   for(const m of text.matchAll(/\b(?:[Aa]ccount|[Gg]ebruiker(?:saccount)?|[Uu]ser(?:name)?|[Ll]ogin) ([\w.-]{3,64})(?= (?:is|was|werd|wordt|has|heeft|kan|kon|could|cannot|got|logde|logged|failed)\b)/g))
@@ -6489,12 +6590,12 @@ const SourceRules=(()=>{
   for(const m of text.matchAll(/(?<![\w.\/\\@-])(?=[A-Z0-9-]*\d)[A-Z]{2,}[A-Z0-9]*(?:-[A-Z0-9]{2,}){1,4}(?![\w-]|\.\w)/g))
    if(!/^(?:SHA|MD|AES|RSA|DES|HMAC|UTF|ISO|IEC|NEN|RFC|CVE|CWE|KB|MS\d|TLS|SSL|USB|HTTP|PAN|ASA|FTD|XDR|EDR|GPO|WIN|IPV|EVENT|ERROR|CODE|TA|COM|LPT|PORT|VLAN|ECDSA|ECDHE|DHE|TA\d|ID|NO|NR|COVID|WPA|HMACSHA|S|X)-/.test(m[0]))value('HOST',m.index,m[0],'Device name');
   // GlobalProtect logs have a fixed column order.
-  for(const row of text.matchAll(/^[^\r\n]*,GLOBALPROTECT,[^\r\n]*/gmi)){
+  for(const row of text.matchAll(/^[^\r\n\u2028]*,GLOBALPROTECT,[^\r\n\u2028]*/gmi)){
    const cells=row[0].split(',');if(cells.length<15||cells[3].toUpperCase()!=='GLOBALPROTECT')continue;
    let p=row.index;cells.forEach((c,i)=>{const t={2:'SERIAL',12:'USER',14:'HOST'}[i];if(t==='SERIAL'){if(/^[\w-]{6,31}$/.test(c))put('SERIAL',p,p+c.length,'GlobalProtect')}else if(t)value(t,p,c,'GlobalProtect');p+=c.length+1});
   }
   // Hardware addresses without separators need a field or the Windows DHCP layout.
-  for(const re of [/^\d{1,3},\d\d\/\d\d\/\d\d,[^\r\n]*?,([\dA-F]{12})(?=,)/gmi,/\b(?:\w*mac\w*|hwaddr|ether|bssid)["']?\s*[:=]\s*["']?([\da-f]{12})\b/gi])
+  for(const re of [/^\d{1,3},\d\d\/\d\d\/\d\d,[^\r\n\u2028]*?,([\dA-F]{12})(?=,)/gmi,/\b(?:\w*mac\w*|hwaddr|ether|bssid)["']?\s*[:=]\s*["']?([\da-f]{12})\b/gi])
    for(const m of text.matchAll(re))put('MAC',at(m,1),m.index+m[0].length,'Hardware address');
   // Syslog sender: RFC 3164 with optional year, RFC 5424 and ISO timestamps.
   for(const m of text.matchAll(/^(?:<\d{1,3}>)?(?:1 )?(?:(?:Jan|Feb|Mar|Apr|May|Jun|Jul|Aug|Sep|Oct|Nov|Dec) {1,2}\d{1,2}(?: \d{4})? \d\d:\d\d:\d\d(?:\.\d+)?|\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d(?:\.\d+)?(?:Z|[+-]\d\d:?\d\d)) ([a-z0-9][\w.-]{0,252})(?= (?:: ?%|[\w./()-]{1,48}(?:\[\d+\])?:|CEF:|LEEF:|(?<=^<\d{1,3}>1 \S+ \S+ )[\w./-]{1,48} (?:\d+|-) ))/gim))
@@ -6517,7 +6618,7 @@ const SourceRules=(()=>{
    return out;
   };
   let header=null;
-  for(const m of text.matchAll(/[^\r\n]+/g)){
+  for(const m of text.matchAll(/[^\r\n\u2028]+/g)){
    const line=m[0].replace(/^\uFEFF/,''),base=m.index+m[0].length-line.length;
    if(header){
     const row=split(line,header.sep);
@@ -6656,11 +6757,16 @@ const LogMasker = (() => {
 
   const token = /\[[A-Z0-9]+_(?:IP)?\d{3,}\]/g;
 
-  function scan(source, extra, policy) {
+  function scan(original, extra, policy) {
+    const source=LogFormats.flat(original),escapes=LogFormats.escapes(original);
     const matches = [];
     function record(match) {
       if (matches.length >= (policy.workspace ? 2000000 : 40000)) throw RangeError('Too many matches. Split the input.');
       if (match.type!=='CUSTOM' && match.type!=='CLIENT') {
+        // A value never runs past the JSON string that holds it.
+        const quote=escapes.quote(match.start,match.end);
+        if(quote>=0){match.end=quote;while(match.end>match.start&&/\s/.test(source[match.end-1]))match.end--}
+        if(match.start>=match.end)return;
         const v=source.slice(match.start,match.end);
         if (extended.benign(v)) return;
         if (match.type==='DOMAIN' && DomainNames.shared(v)) return;
@@ -6770,6 +6876,14 @@ const LogMasker = (() => {
     for(const m of source.matchAll(/(?<![\w.@-])(?:[a-z\d](?:[a-z\d-]{0,61}[a-z\d])?\.){2,}[a-z]{2,63}(?![\w.-]|\.\w)/gi)){
       if(m[0].length>253||/\.(?:exe|dll|log|xml|json|txt|csv|bat|cmd|conf|yaml|js|py|ps1|zip|gz|html|sys|bin|ini|sh|pdf)$/i.test(m[0])||!DomainNames.real(m[0])||inEventField(m.index,m.index+m[0].length))continue;
       info.hits.push({type:'DOMAIN',start:m.index,end:m.index+m[0].length,key:'FQDN'});
+    }
+    // Rules only. The models read the line as a whole.
+    if(!(policy.depth>2))for(const part of LogFormats.nested(original)){
+      for(const s of scan(part.text,[],{...policy,hybrid:false,plan:null,coverage:null,depth:(policy.depth||0)+1})){
+        while(s.start<s.end&&/\s/.test(part.text[s.start]))s.start++;
+        while(s.end>s.start&&/\s/.test(part.text[s.end-1]))s.end--;
+        if(s.start<s.end)record({...s,start:part.from+s.start,end:part.from+s.end});
+      }
     }
     // Keep existing secrets, IP addresses, aliases and parsed fields authoritative.
     const existing=matches.slice().sort((a,b)=>a.start-b.start);
@@ -6957,11 +7071,14 @@ const LogMasker = (() => {
         else if(previous.type!=='SECRET'&&!previous.sure&&['FIREWALL','SERIAL'].includes(match.type)&&previous.start===match.start&&previous.end===match.end&&!previous.hex){previous.type=match.type;previous.field=match.field}
       } else spans.push(match);
     }
-    return spans;
+    let end=0;
+    return spans.filter(s=>{
+      if(source!==original){while(s.start<s.end&&/\s/.test(source[s.start]))s.start++;while(s.end>s.start&&/\s/.test(source[s.end-1]))s.end--}
+      const ok=escapes.fit(s);s.start=Math.max(s.start,end);if(!ok||s.start>=s.end)return false;end=s.end;return true});
   }
 
   // True for an unquoted scalar after a JSON key. Its label needs quotes to stay valid.
-  const jsonNumber=(source,start)=>/^-?\d/.test(source.slice(start,start+2)) && /"\s*:\s*$/.test(source.slice(Math.max(0,start-48),start));
+  const jsonNumber=(source,start)=>/^-?\d/.test(source.slice(start,start+2)) && /(?<!\\)"\s*:\s*$/.test(source.slice(Math.max(0,start-48),start));
 
   // Detection only. The caller can combine spans across files before masking.
   function find(source, extra = [], policy = {}) {
@@ -7230,8 +7347,8 @@ const OutputVerifier=(()=>{
   each('medium','Address in a name',/\bip[-_]((?:\d{1,3}[-_]){3}\d{1,3})(?![\d-])/gi);
   each('high','Email address',/(?<![\w.+%-])([\w.+-]{1,64}(?:@|%40|\[@\]|\(at\)|\[at\])(?!\[)[a-z0-9-]+(?:(?:\.|\[\.\])[a-z0-9-]+)+)/gi);
   each('medium','MAC address',/(?<![\w:-])((?:[\da-f]{2}[:-]){5}[\da-f]{2}|(?:[\da-f]{4}\.){2}[\da-f]{4})(?![\w:-])/gi);
-  each('high','Personal number',/\b(?:bsn|burgerservice\w*|iban|rekening\w*|creditcard|tel(?:efoon)?|mobiel|phone)\b[^\d\r\n\[]{0,20}((?:[A-Z]{2}\d{2} ?)?\d[\d .-]{6,}\d)/gi);
-  each('medium','Partly masked user folder',/[\\/]Users[\\/]+\[[A-Z]+_\d+\]([ .][^\\/\r\n]+)(?=[\\/])/gi);
+  each('high','Personal number',/\b(?:bsn|burgerservice\w*|iban|rekening\w*|creditcard|tel(?:efoon)?|mobiel|phone)\b[^\d\r\n\u2028\[]{0,20}((?:[A-Z]{2}\d{2} ?)?\d[\d .-]{6,}\d)/gi);
+  each('medium','Partly masked user folder',/[\\/]Users[\\/]+\[[A-Z]+_\d+\]([ .][^\\/\r\n\u2028]+)(?=[\\/])/gi);
 
   // Domain\user, but not a file path or registry key.
   each('high','Windows account',/(?<![\w\\/:.%-])((?!(?:HK[A-Z_]+|BUILTIN|SYSTEM32|WINDOWS|SOFTWARE|MICROSOFT)\\)[A-Za-z][\w.-]{1,30}\\{1,2}[A-Za-z][\w.$-]{1,40})(?![\w\\.-]|\s?\\)/g,v=>!/\.(?:exe|dll|ps1|cmd|bat|sys|log|txt|docx?|xlsx?|pdf|zip)$/i.test(v)&&!/^(?:NT|AUTHORITY|SERVICE|LOCAL)\\/i.test(v));
@@ -7252,9 +7369,9 @@ const OutputVerifier=(()=>{
   each('high','Readable identity field',/["']?\b(?!(?:file|process|event|rule|policy|service|app|application|product|module|method|function|operation|task|schema|field|param|class|image|alert|signature|template|log|feature|resource_?group|display|activity|region|zone|workload|provider|os|agent_?type|user_?agent|user_?type|client_?app|device_?type|host_?type)\w*["']?[ \t]*[:=])(?:\w*(?:user|account|owner|caller|hostname|host|computer|machine|devicename|customer|klant|tenant|company|bedrijf|person|bucket|dnsdomain|upnsuffix|ntdomain|city|stad)(?:_?name)?|vm|creds?|contact|melder|aanvrager)["']?[ \t]*[:=][ \t]*["']?([A-Za-z\u00c0-\u024f][^"',;|\r\n\t{}\[\]=]{1,60})(?=["',;|\r\n\t}]|$|\s+\w+=)/gi,v=>!/^(?:true|false|null|none|unknown|n\/a|success\w*|failed|failure|local\w*|remote\w*)$/i.test(v.trim())&&v.trim().split(/\s+/).some(unknown));
 
   // Names in sentences: after a greeting, in message headers, or unknown capitalised words.
-  each('medium','Possible person name',/^(?:beste|hoi|hallo|dag|hi|hello|dear|geachte(?: heer| mevrouw|\/mevrouw| heer\/mevrouw)*)[ \t]+(\p{Lu}[\p{L}'-]+|(?:van|de|der|den|ter|ten|el|al)\b[^,\r\n]{2,40})/gimu,v=>!/^(?:heer|mevrouw)/i.test(v)&&(!Lexicon.known(v)||Lexicon.name(v)));
+  each('medium','Possible person name',/^(?:beste|hoi|hallo|dag|hi|hello|dear|geachte(?: heer| mevrouw|\/mevrouw| heer\/mevrouw)*)[ \t]+(\p{Lu}[\p{L}'-]+|(?:van|de|der|den|ter|ten|el|al)\b[^,\r\n\u2028]{2,40})/gimu,v=>!/^(?:heer|mevrouw)/i.test(v)&&(!Lexicon.known(v)||Lexicon.name(v)));
   each('medium','Possible person name',/^(?:from|to|cc|van|aan|caller|opened by|assigned to|requested for|toegewezen aan|aanvrager|melder|contactpersoon)[ \t]*:[ \t]*["']?(\p{Lu}[^<"'\[\r\n]{2,60}?)(?=["']?\s*(?:<|\[|$))/gimu,v=>v.split(/[ ,]+/).some(w=>/^\p{Lu}/u.test(w)&&!Lexicon.known(w)));
-  for(const row of text.matchAll(/[^\r\n]+/g)){
+  for(const row of text.matchAll(/[^\r\n\u2028]+/g)){
    if(row[0].length>4000)continue;
    const words=row[0].match(/(?<![\w[=:"./\\-])[a-zà-ÿ]{2,}(?![\w\]=:"/\\-])/g)||[];
    if(words.length<3||(row[0].match(/[={}"|]/g)||[]).length>words.length/2)continue;
@@ -7381,7 +7498,8 @@ const OutputCheck=(()=>{
  const kinds={USER:'Readable account',HOST:'Readable device',DOMAIN:'Readable domain',PERSON:'Readable name',ORG:'Readable organization',EMAIL:'Email address',IP:'IP address',IPV6:'IP address',MAC:'MAC address',SID:'Windows SID',GUID:'GUID',SECRET:'Readable credential',FIREWALL:'Readable device',SERIAL:'Serial number'};
  // context: {visible, keep, dictionary, secrets, catalog, off}. dictionary maps masked
  // values in lower case to their type.
- function run(text,context={}){
+ function run(finished,context={}){
+  const text=LogFormats.flat(finished);
   const {visible=[],keep=null,dictionary=new Map(),secrets=new Set(),catalog=null,off=()=>false}=context;
   const lines=[0];for(let i=text.indexOf('\n');i>=0;i=text.indexOf('\n',i+1))lines.push(i+1);
   const groups=new Map(),taken=[];
@@ -7416,7 +7534,15 @@ const OutputCheck=(()=>{
   // Known credentials that survived anywhere.
   for(const s of secrets)if(s.length>=6)for(let a=text.indexOf(s);a>=0;a=text.indexOf(s,a+s.length))
    if(!/[\p{L}\d]/u.test(text[a-1]||'')&&!/[\p{L}\d]/u.test(text[a+s.length]||''))flag('critical','Known credential',a,a+s.length);
-  for(const f of OutputVerifier.scan(text))flag(f.level,f.type,f.start,f.end,f.type);
+  const seen=[],verify=(part,from,depth)=>{
+   for(const f of OutputVerifier.scan(LogFormats.flat(part)))seen.push({...f,start:from+f.start,end:from+f.end});
+   // JSON stored as text inside JSON.
+   if(depth<3)for(const n of LogFormats.nested(part))verify(n.text,from+n.from,depth+1);
+  };
+  verify(finished,0,0);
+  // One place gets one warning, so the most severe view of it goes first.
+  seen.sort((a,b)=>severityOrder.indexOf(a.level)-severityOrder.indexOf(b.level)||a.start-b.start);
+  for(const f of seen)flag(f.level,f.type,f.start,f.end,f.type);
   // Masked elsewhere, readable here. Ordinary words that a model once masked are no evidence.
   if(dictionary.size)for(const m of text.matchAll(/[\p{L}\d_$-]+(?:\.[\p{L}\d_$-]+)*/gu)){
    const v=m[0].toLowerCase(),known=dictionary.get(v),t=known?.type;

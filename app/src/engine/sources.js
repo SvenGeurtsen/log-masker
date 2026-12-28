@@ -62,7 +62,7 @@ const SourceRules=(()=>{
   // Windows event text, on separate lines or flattened by a SIEM.
   const label='(?:Account Name|Account Domain|Workstation Name|Source Workstation|Logon Account|Caller Computer Name|Supplied Realm Name|Computer Name|Client Name|Target Server Name|User Name|Computer|User|Accountnaam|Accountdomein|Werkstationnaam)';
   if(/\b(?:Account (?:Name|Domain)|Workstation|Logon Account|Computer|User|Accountnaam)\b[^\S\r\n]*:/.test(text))
-   for(const m of text.matchAll(new RegExp('(?<![\\w"])('+label+'):[ \\t]+([^\\s:][^\\r\\n]*?)(?=[ \\t]{2,}|[ \\t]+[A-Z][\\w/-]*(?: [A-Z][\\w/-]*){0,3}:|[ \\t]*(?:[\\r\\n]|$))','g'))){
+   for(const m of text.matchAll(new RegExp('(?<![\\w"])('+label+'):[ \\t]+([^\\s:][^\\r\\n\\u2028]*?)(?=[ \\t]{2,}|[ \\t]+[A-Z][\\w/-]*(?: [A-Z][\\w/-]*){0,3}:|[ \\t]*(?:[\\r\\n\\u2028]|$))','g'))){
     const k=m[1],type=/User$|Account Name|Logon Account|Accountnaam|User Name/.test(k)?'USER':/Domain|Realm|domein/.test(k)?'DOMAIN':'HOST';
     if(type!=='HOST'||!/\s/.test(m[2]))value(type,at(m,2),m[2],k);
    }
@@ -83,7 +83,7 @@ const SourceRules=(()=>{
    }
   }
   // key=value lines. CEF and LEEF values may contain spaces.
-  for(const row of text.matchAll(/[^\r\n]+/g)){
+  for(const row of text.matchAll(/[^\r\n\u2028]+/g)){
    if(!row[0].includes('='))continue;
    const line=row[0],cef=/\b(?:CEF|LEEF):\d/.test(line);
    const re=cef?/(?<![\w.])([A-Za-z][\w.]{1,60})=([^=]*?)(?=\s+[\w.]+=|\s*$)/g:/(?<![\w.%&?/-])([A-Za-z][\w.]{1,60})=(?:"([^"]*)(?=")|([^\s"',;|&]+))/g;
@@ -97,7 +97,7 @@ const SourceRules=(()=>{
   }
   tables(text,value,protect);
   // Directory names. The last DC part is usually a public suffix or "local".
-  if(/\bDC=/i.test(text))for(const row of text.matchAll(/[^\r\n]+/g)){
+  if(/\bDC=/i.test(text))for(const row of text.matchAll(/[^\r\n\u2028]+/g)){
    const line=row[0];
    if(!/\bDC=/i.test(line))continue;
    for(const m of line.matchAll(/(?<![\w])(CN|DC)=((?:\\.|[^,;"\\+<>=\r\n|])+)/gi)){
@@ -119,8 +119,8 @@ const SourceRules=(()=>{
     // Web server access log: client, identity, user, [date].
    /^\S+ \S+ ([\w.@\\-]{2,64}) \[\d\d\/\w{3}\/\d{4}:/gm,
    // Cisco ASA and FTD.
-   /%(?:ASA|FTD)-\d-\d+:[^\r\n]*?\b[Uu]ser(?:name)?\s*[<'"=]\s*([^>'"\s,]+)/g,
-   /%(?:ASA|FTD)-\d-\d+:[^\r\n]*?\((?:LOCAL|\w+)\\([^)\s]+)\)/g
+   /%(?:ASA|FTD)-\d-\d+:[^\r\n\u2028]*?\b[Uu]ser(?:name)?\s*[<'"=]\s*([^>'"\s,]+)/g,
+   /%(?:ASA|FTD)-\d-\d+:[^\r\n\u2028]*?\((?:LOCAL|\w+)\\([^)\s]+)\)/g
   ])for(const m of text.matchAll(re)){const i=m.index+m[0].lastIndexOf(m[1]);value('USER',i,m[1],'Authentication message')}
   // Prose in tickets.
   for(const m of text.matchAll(/\b(?:[Aa]ccount|[Gg]ebruiker(?:saccount)?|[Uu]ser(?:name)?|[Ll]ogin) ([\w.-]{3,64})(?= (?:is|was|werd|wordt|has|heeft|kan|kon|could|cannot|got|logde|logged|failed)\b)/g))
@@ -129,12 +129,12 @@ const SourceRules=(()=>{
   for(const m of text.matchAll(/(?<![\w.\/\\@-])(?=[A-Z0-9-]*\d)[A-Z]{2,}[A-Z0-9]*(?:-[A-Z0-9]{2,}){1,4}(?![\w-]|\.\w)/g))
    if(!/^(?:SHA|MD|AES|RSA|DES|HMAC|UTF|ISO|IEC|NEN|RFC|CVE|CWE|KB|MS\d|TLS|SSL|USB|HTTP|PAN|ASA|FTD|XDR|EDR|GPO|WIN|IPV|EVENT|ERROR|CODE|TA|COM|LPT|PORT|VLAN|ECDSA|ECDHE|DHE|TA\d|ID|NO|NR|COVID|WPA|HMACSHA|S|X)-/.test(m[0]))value('HOST',m.index,m[0],'Device name');
   // GlobalProtect logs have a fixed column order.
-  for(const row of text.matchAll(/^[^\r\n]*,GLOBALPROTECT,[^\r\n]*/gmi)){
+  for(const row of text.matchAll(/^[^\r\n\u2028]*,GLOBALPROTECT,[^\r\n\u2028]*/gmi)){
    const cells=row[0].split(',');if(cells.length<15||cells[3].toUpperCase()!=='GLOBALPROTECT')continue;
    let p=row.index;cells.forEach((c,i)=>{const t={2:'SERIAL',12:'USER',14:'HOST'}[i];if(t==='SERIAL'){if(/^[\w-]{6,31}$/.test(c))put('SERIAL',p,p+c.length,'GlobalProtect')}else if(t)value(t,p,c,'GlobalProtect');p+=c.length+1});
   }
   // Hardware addresses without separators need a field or the Windows DHCP layout.
-  for(const re of [/^\d{1,3},\d\d\/\d\d\/\d\d,[^\r\n]*?,([\dA-F]{12})(?=,)/gmi,/\b(?:\w*mac\w*|hwaddr|ether|bssid)["']?\s*[:=]\s*["']?([\da-f]{12})\b/gi])
+  for(const re of [/^\d{1,3},\d\d\/\d\d\/\d\d,[^\r\n\u2028]*?,([\dA-F]{12})(?=,)/gmi,/\b(?:\w*mac\w*|hwaddr|ether|bssid)["']?\s*[:=]\s*["']?([\da-f]{12})\b/gi])
    for(const m of text.matchAll(re))put('MAC',at(m,1),m.index+m[0].length,'Hardware address');
   // Syslog sender: RFC 3164 with optional year, RFC 5424 and ISO timestamps.
   for(const m of text.matchAll(/^(?:<\d{1,3}>)?(?:1 )?(?:(?:Jan|Feb|Mar|Apr|May|Jun|Jul|Aug|Sep|Oct|Nov|Dec) {1,2}\d{1,2}(?: \d{4})? \d\d:\d\d:\d\d(?:\.\d+)?|\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d(?:\.\d+)?(?:Z|[+-]\d\d:?\d\d)) ([a-z0-9][\w.-]{0,252})(?= (?:: ?%|[\w./()-]{1,48}(?:\[\d+\])?:|CEF:|LEEF:|(?<=^<\d{1,3}>1 \S+ \S+ )[\w./-]{1,48} (?:\d+|-) ))/gim))
@@ -157,7 +157,7 @@ const SourceRules=(()=>{
    return out;
   };
   let header=null;
-  for(const m of text.matchAll(/[^\r\n]+/g)){
+  for(const m of text.matchAll(/[^\r\n\u2028]+/g)){
    const line=m[0].replace(/^\uFEFF/,''),base=m.index+m[0].length-line.length;
    if(header){
     const row=split(line,header.sep);
