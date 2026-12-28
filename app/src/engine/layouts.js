@@ -6,7 +6,7 @@ const SourceLayouts=(()=>{
  const at=(m,i)=>m.index+m[0].length-m[i].length;
  // Title, action and product fields explain an incident and name nobody.
  const factKey='(?:title|alert_?(?:name|title)|activity(?:_?display_?name)?|operation_?(?:name|type)?|action_?(?:type)?|event_?(?:name|type|source|category|action|simplename)?|aws_?region|region|product(?:_?name)?|vendor(?:_?name)?|provider(?:_?name)?|workload|cat_?desc|category|user_?agent|client_?app(?:_?used)?|conditional_?access_?status|trust_?type|logon_?type|status(?:_?(?:code|reason))?|sub_?status|result(?:_?type)?|reason|severity|access_?rights|signature|rule_?name|policy_?name|app(?:lication)?_?display_?name|protocol|service|subtype|type|kind)';
- const name="\\p{Lu}[\\p{L}'’.-]*(?:[ ](?:(?:van|de|der|den|het|'t|ter|ten|te|el|al|von|la|le|di|da)[ ]){0,3}\\p{Lu}[\\p{L}'’.-]*){1,3}";
+ const word="(?:St\\.|\\p{Lu}\\.|\\p{Lu}[\\p{L}'’-]*)",name=word+"(?:[ ](?:(?:van|de|der|den|het|'t|ter|ten|te|el|al|von|la|le|di|da)[ ]){0,3}"+word+"){1,3}";
  const shape=t=>DeviceNames.kind(t);
  const label=text=>/^\[[A-Z0-9]+_/.test(text);
 
@@ -25,7 +25,7 @@ const SourceLayouts=(()=>{
   const known=[],fact=(a,b)=>{known.push([a,b]);technical(a,b)};
   facts(text,fact);known.sort((a,b)=>a[0]-b[0]);
   const isFact=at=>{let l=0,h=known.length;while(l<h){const m=(l+h)>>1;if(known[m][0]<=at)l=m+1;else h=m}for(let i=l-1;i>=0&&i>l-6;i--)if(known[i][1]>at)return true;return false};
-  const run=(type,re,field,test)=>{for(const m of text.matchAll(re)){const v=m[1];if(v&&!label(v)&&!isFact(at(m,1))&&(!test||test(v,m)))value(type,at(m,1),v,field)}};
+  const run=(type,re,field,test)=>{for(const m of text.matchAll(re)){const v=['PERSON','ORG'].includes(type)?m[1]?.replace(/(?<=\p{L}{3})\.+$/u,''):m[1];if(v&&!label(v)&&!isFact(m.index+m[0].lastIndexOf(m[1]))&&(!test||test(v,m)))value(type,m.index+m[0].lastIndexOf(m[1]),v,field)}};
   const unusual=v=>!Lexicon.known(v)&&!v.split(/[-_.]/).every(p=>!p||/^\d+$/.test(p)||Lexicon.known(p));
 
   // DOMAIN\user in running text. File paths and registry keys have more or other parts.
@@ -117,7 +117,7 @@ const SourceLayouts=(()=>{
   run('PERSON',new RegExp('^('+name+')(?=[ \\t]+(?:\\d{1,2}[-/]\\d{1,2}(?:[-/]\\d{2,4})?[ \\t]+)?\\d{1,2}:\\d\\d(?: [AP]M)?[ \\t]*$)','gmu'),'Chat sender');
 
   // Ticket fields on their own line.
-  const field=(type,words)=>{for(const m of text.matchAll(new RegExp('^[ \\t]*(?:'+words+')[ \\t]*:[ \\t]+([^\\r\\n]{2,80}?)[ \\t]*$','gim')))if(!/[<>{}=]/.test(m[1]))value(type,at(m,1)-(m[0].length-m[0].trimEnd().length),m[1],'Ticket field')};
+  const field=(type,words)=>{for(const m of text.matchAll(new RegExp('(?:^[ \\t]*|[,;][ \\t]+)(?:'+words+')[ \\t]*:[ \\t]+([^\\r\\n:;]{2,80}?)(?=[ \\t]*(?:$|;|,[ \\t]*[\\p{L} ]{2,24}:))','gimu')))if(!/[<>{}=]/.test(m[1]))value(type,at(m,1),m[1],'Ticket field')};
   field('PERSON','Caller|Opened by|Requested (?:by|for)|Assigned to|Reported by|Contact(?: person)?|Customer contact|Aanvrager|Aangemaakt door|Melder|Gemeld door|Contactpersoon|Toegewezen aan|Behandelaar|Naam');
   field('ORG','Company|Customer|Organi[sz]ation|Client|Bedrijf|Klant|Organisatie|Instelling');
   field('LOCATION','Location|City|Site|Locatie|Vestiging|Plaats|Woonplaats');
@@ -136,7 +136,7 @@ const SourceLayouts=(()=>{
   // Accounts and devices named in a sentence.
   run('USER',/\b(?:[Aa]ccount|[Gg]ebruiker(?:saccount)?|[Uu]ser(?: ?[Nn]ame)?|[Ll]ogin|[Cc]reds?|[Oo]wner)[ \t]*:?[ \t]+['"]?([A-Za-z][\w.-]*[\w$])(?![\w\\=]|\s*[=(]|:\S)/g,'Account in text',v=>unusual(v)&&!/^[A-Z]\p{Ll}+$/u.test(v));
   run('USER',/\b(?:login|inlog\w*|credentials?|toegang\w*|access|account|portal|beheer\w*|ssh|rdp|vpn)\b[^\r\n:]{0,40}:[ \t]*([A-Za-z][^\s/|]{1,63})(?=[ \t]+[/|][ \t]+\S{6,})/gi,'Login pair');
-  run('HOST',/\b(?:[Hh]ost|[Ss]erver|[Ll]aptop|[Ww]erkstation|[Ww]orkstation|[Cc]omputer|[Mm]achine|[Tt]oestel|[Pp][Cc]|VM|richting|towards|[Ii]solated|[Gg]eïsoleerd:?)[ \t]*[:(]?[ \t]*['"]?([A-Za-z][\w-]*[\w])(?![\w\\=.]|\s*=)/g,'Device in text',v=>unusual(v)&&(/[\d-]/.test(v)||/[A-Z]{2}/.test(v)));
+  run('HOST',/\b(?:[Hh]ost|[Ss]erver|[Ll]aptop|[Ww]erkstation|[Ww]orkstation|[Cc]omputer|[Mm]achine|[Tt]oestel|[Pp][Cc]|VM|richting|towards|[Ii]solated|[Gg]eïsoleerd)(?:[ \t]*[:(][ \t]*|[ \t]+)['"]?([A-Za-z][\w-]*[\w])(?![\w\\=.]|\s*=)/g,'Device in text',v=>unusual(v)&&(/[\d-]/.test(v)||/[A-Z]{2}/.test(v)));
   // Names people give to devices: letters that are no word, joined to a number or a role.
   for(const m of text.matchAll(/(?<![\w.@\\/$%&=?:-])[A-Za-z][\w-]{3,39}(?![\w@\\]|\.\w|-\w|\s*[=:]|["']\s*:)/g)){if(isFact(m.index))continue;const k=shape(m[0]);if(k==='host')value('HOST',m.index,m[0],'Device name');else if(k==='account')value('USER',m.index,m[0],'Account name')}
 

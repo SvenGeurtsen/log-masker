@@ -65,3 +65,20 @@ test('an AI answer restores the most used spelling',()=>{
   const b=run('user=pjansen\nuser=pjansen\nupn=pjansen@veld.example')
   assert.equal(engine.CaseTools.smart('Reset [USER_001]',b.results).preview,'Reset pjansen')
 })
+test('a cue inside a longer name does not split it',()=>{
+  assert.equal(out('Renew,10.1.1.1,PCQWER-501.veld.example,x').replace(/\[(?:HOST|DOMAIN)_\d+\]/,'<name>'),'Renew,[IP_001],<name>,x')
+})
+test('names in tickets, letters and chats end where the name ends',()=>{
+  assert.equal(out('Contactpersoon: Bas Vermeer, locatie: Utrecht'),'Contactpersoon: [PERSON_001], locatie: [LOCATION_001]')
+  assert.equal(out('Namens Stichting Duinlicht. Meer volgt.'),'Namens [ORG_001]. Meer volgt.')
+  assert.equal(out('[13:58] Pieter van Dam\nHoi, kun je bellen?'),'[13:58] [PERSON_001]\nHoi, kun je bellen?')
+  assert.equal(out('Beste Oumaima,\nBedankt.\n\nMet vriendelijke groet,\nR. de Boer\n'),'Beste [PERSON_001],\nBedankt.\n\nMet vriendelijke groet,\n[PERSON_002]\n')
+})
+test('layouts of proxy, database, backup, cloud and monitoring logs',()=>{
+  assert.equal(out('1796379164.221    120 10.1.1.1 TCP_TUNNEL/200 5000 CONNECT cloud.veld.example:443 fergusx HIER_DIRECT/9.9.9.9 -'),'1796379164.221    120 [IP_001] TCP_TUNNEL/200 5000 CONNECT [DOMAIN_001]:443 [USER_001] HIER_DIRECT/[IP_002] -')
+  assert.equal(out('#fields\tts\tuser\thostname\n1.1\tfergus\tws1'),'#fields\tts\tuser\thostname\n1.1\t[USER_001]\t[HOST_001]')
+  assert.equal(out('src_user_name:"Jan de Boer (jdboer)"; action:"Drop"'),'src_user_name:"[PERSON_001] ([USER_001])"; action:"Drop"')
+  assert.equal(out('"arn":"arn:aws:sts::123456789012:assumed-role/Admin/jdboer"'),'"arn":"arn:aws:sts::[ACCOUNT_001]:assumed-role/Admin/[USER_001]"')
+  assert.equal(out('Processing srvmail02 Error: refused. Creds: ACMEX\\\\jdboer'),'Processing [HOST_001] Error: refused. Creds: [DOMAIN_001]\\\\[USER_001]')
+  assert.equal(out('server veldhuis.nl down, see schemas.microsoft.com and setup.exe'),'server [DOMAIN_001] down, see schemas.microsoft.com and setup.exe')
+})

@@ -142,7 +142,9 @@ const LogMasker = (() => {
     let ei=0;
     for(const h of info.hits.sort((a,b)=>a.start-b.start)){
       while(ei<existing.length&&existing[ei].end<=h.start)ei++;
-      if(existing[ei]?.start<h.end)continue;
+      // A partial match inside a longer name must not leave the rest readable.
+      const near=existing[ei];
+      if(near?.start<h.end&&(near.type==='SECRET'||near.hex||near.start<=h.start&&near.end>=h.end||h.type!=='DOMAIN'))continue;
       const v=source.slice(h.start,h.end);
       if(!ip.parse(v))record({...h,field:h.key});
     }
@@ -287,6 +289,9 @@ const LogMasker = (() => {
         if(['ORG','PERSON','LOCATION'].includes(candidate.type)){
           const prefix=source.slice(candidate.start,candidate.end).match(/^(?:klant|customer|organisatie|company)\s+(?=[A-Z])/uim);
           if(prefix&&prefix.index===0)candidate.start+=prefix[0].length;
+          // "Report by Jane Doe": the lead-in explains the event and is not part of the name.
+          const lead=/^(?:Melding|Ticket|Verzoek|Vraag|Bericht|Mail|E-mail|Telefoontje|Aanvraag|Report|Message|Call|Request|Email|Notitie|Reactie|Klacht|Terugbellen|Gesproken|Dossier)[ ]+(?:van|door|met|namens|from|by|with|for)[ ]+(?=\p{Lu})/u.exec(source.slice(candidate.start,candidate.end));
+          if(lead)candidate.start+=lead[0].length;
           if(/^van (?:Stichting|Vereniging|Gemeente|Bedrijf)\b/u.test(source.slice(candidate.start,candidate.end)))candidate.start+=4;
         }
         while (cursor<fixed.length && fixed[cursor].end<=candidate.start) cursor++;
