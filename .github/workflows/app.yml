@@ -4,6 +4,12 @@ on:
     paths: ['app/**', '.github/workflows/app.yml']
   pull_request:
     paths: ['app/**', '.github/workflows/app.yml']
+  workflow_dispatch:
+    inputs:
+      model:
+        description: Also run the check with the real GLiNER model (large download)
+        type: boolean
+        default: false
 permissions:
   contents: read
 jobs:
@@ -13,25 +19,52 @@ jobs:
       matrix:
         os: [ubuntu-latest, windows-latest, macos-latest]
     runs-on: ${{ matrix.os }}
-    timeout-minutes: 15
+    timeout-minutes: 25
     defaults:
       run:
         working-directory: app
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
         with:
           persist-credentials: false
-      - uses: actions/setup-node@v4
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
         with:
           node-version: 24
-      - uses: actions/setup-python@v5
+      - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065 # v5
         with:
           python-version: '3.12'
-      - name: Engine tests
-        run: node --test test/engine.test.mjs test/sources.test.mjs test/cli.test.mjs
+      - name: Engine, review and source tests
+        run: node --test test/engine.test.mjs test/review.test.mjs test/sources.test.mjs
+      - name: Command line tests
+        run: node --test test/cli.test.mjs
+      - name: Browser tests with the built page
+        run: node --test test/browser.test.mjs
+        env:
+          REQUIRE_BROWSER: '1'
       - name: Server tests
         run: python -m unittest discover -s test
       - name: Committed app matches the source
         run: node build.mjs --check Log-Masker.html
       - name: Release files can be built
         run: python package.py
+  model:
+    if: github.event_name == 'workflow_dispatch' && inputs.model
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    defaults:
+      run:
+        working-directory: app
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
+        with:
+          node-version: 24
+      - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065 # v5
+        with:
+          python-version: '3.12'
+      - name: Install the pinned packages and model
+        run: python -m venv .venv && .venv/bin/python setup_models.py
+      - name: Quality limits with the real model
+        run: node test/full-stack.mjs

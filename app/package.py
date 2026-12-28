@@ -14,7 +14,7 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parent
 OUT = ROOT / 'release'
 VERSION = (ROOT / 'VERSION').read_text().strip()
-COMMON = ['Log-Masker.html', 'VERSION', 'README.md', 'server.py', 'setup_models.py', 'requirements.lock',
+COMMON = ['Log-Masker.html', 'VERSION', 'README.md', 'CLI.md', 'PRIVACY.md', 'SECURITY.md', 'server.py', 'setup_models.py', 'requirements.lock',
           'checksums.txt', 'cli.mjs', 'engine.mjs', 'build.mjs']
 MODEL = 'gliner-community/gliner_medium-v2.5'
 
@@ -22,12 +22,18 @@ MODEL = 'gliner-community/gliner_medium-v2.5'
 def sbom():
     """CycloneDX list of the installed packages, the model and the embedded parts."""
     parts, current = [], None
+    # Collected from the metadata of the installed packages. Update together with the lock file.
+    licenses = json.loads((ROOT / 'licenses.json').read_text(encoding='utf8'))
     for line in (ROOT / 'requirements.lock').read_text(encoding='utf8').splitlines():
         found = re.match(r'([A-Za-z0-9_.-]+)==([^\s;\\]+)(?:\s*;\s*([^\\]+?))?\s*\\?$', line)
         if found:
             name, version, marker = found.groups()
             current = {'type': 'library', 'name': name, 'version': version,
                        'purl': f'pkg:pypi/{name}@{version}', 'hashes': []}
+            license_name = licenses.get(re.sub(r'[-_.]+', '-', name).lower())
+            if not license_name:
+                raise SystemExit('No license recorded for ' + name)
+            current['licenses'] = [{'license': {'name': license_name}}]
             if marker:
                 current['properties'] = [{'name': 'python:marker', 'value': marker.strip()}]
             parts.append(current)
@@ -37,11 +43,12 @@ def sbom():
     for line in (ROOT / 'checksums.txt').read_text().splitlines():
         digest, name = line.split()
         parts.append({'type': 'machine-learning-model' if name.endswith('.bin') else 'file', 'name': name,
+                      'licenses': [{'license': {'id': 'MIT' if 'encoder' in name else 'Apache-2.0'}}],
                       'supplier': {'name': 'microsoft/deberta-v3-base' if 'encoder' in name else MODEL},
                       'hashes': [{'alg': 'SHA-256', 'content': digest}]})
     for name in ('weights', 'cnn'):
         digest = hashlib.sha256((ROOT / 'src/engine' / (name + '.js')).read_bytes()).hexdigest()
-        parts.append({'type': 'machine-learning-model', 'name': 'embedded-' + name,
+        parts.append({'type': 'machine-learning-model', 'name': 'embedded-' + name, 'licenses': [{'license': {'name': 'Not documented'}}],
                       'description': 'Embedded model from v11. Training data is not documented.',
                       'hashes': [{'alg': 'SHA-256', 'content': digest}]})
     return {'bomFormat': 'CycloneDX', 'specVersion': '1.6', 'version': 1,

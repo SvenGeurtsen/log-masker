@@ -1,0 +1,51 @@
+# Opdrachtregel
+
+Met Node.js 24. Gebruikt dezelfde engine als de app.
+
+```sh
+node cli.mjs mask firewall.log --out gemaskeerd --report rapport.json
+node cli.mjs mask a.log b.json --out gemaskeerd --mapping prive
+node cli.mjs restore gemaskeerd/masked-001.log --mapping prive/mapping-001.lmmap --out origineel.log
+node cli.mjs --help
+```
+
+De wachtzin voor mappings komt uit de omgevingsvariabele `LOG_MASKER_PASSPHRASE` (minstens 12 tekens).
+
+## Exitcodes
+
+| Code | Betekenis | Uitvoer |
+| --- | --- | --- |
+| 0 | Klaar. Alleen met `--unattended`, bij volledige dekking en zonder open waarschuwingen | Ja |
+| 1 | Fout | Nee |
+| 2 | Een mens moet de uitvoer controleren. Dit is de standaard | Ja |
+| 3 | Geblokkeerd: er is mogelijk nog een geheim leesbaar | Niet voor dat bestand |
+| 4 | `--model required` en het model is er niet | Nee |
+| 5 | Onvolledig gelezen, of geannuleerd | Alleen bij onvolledig gelezen |
+
+**Geen enkele code bewijst dat een tekst anoniem is.** Laat automatisering niet blind op code 0 delen.
+
+## Bestanden
+
+- Uitvoer heet `masked-001.log`, `masked-002.json` enzovoort. De originele bestandsnaam staat niet in de uitvoer, het rapport of de meldingen.
+- `--names namen.json` bewaart welke naam bij welk nummer hoort. Dat bestand is privé.
+- Bestaande uitvoer wordt niet overschreven. Met `--force` wordt oude uitvoer eerst verwijderd, zodat die nooit voor nieuw doorgaat.
+- Mappings moeten in een andere map dan de uitvoer.
+- Tijdelijke bestanden worden opgeruimd na succes, een fout en Ctrl+C. Na een harde stop gebeurt dat bij de volgende run in dezelfde map.
+
+## Dekking en rapport
+
+Het rapport noemt status, dekking per model, aantallen en waarschuwingen met document, regel en soort. Het bevat geen originele waarden en geen bestandsnamen.
+
+`--model auto` werkt zonder GLiNER door en meldt dat als `model-unavailable`. Met `--model off` vraag je het niet aan. `--model-minutes 0` heft de tijdslimiet op.
+
+Projecten tot 16 MiB en 64 bestanden worden in één keer verwerkt, precies zoals in de app. Grotere projecten gaan in delen. Gevonden identiteiten worden tussen de delen gedeeld.
+
+## Gewijzigd sinds v14.0
+
+| Was | Is nu |
+| --- | --- |
+| Exitcode 0 als er geen waarschuwing was | Code 2. Code 0 alleen met `--unattended` |
+| `masked-<originele naam>` | `masked-001.log` |
+| `--mapping` zonder waarde, naast de uitvoer | `--mapping <map>`, buiten de uitvoermap |
+| Uitvoer werd overschreven | Fout, tenzij `--force` |
+| Rapport met `files` | Rapport met `documents`, `coverage` en `state` |
