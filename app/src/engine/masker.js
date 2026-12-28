@@ -351,7 +351,7 @@ const LogMasker = (() => {
           // Ordinary words in front of a name: "Bij Vlierzoom Groep", "Status Mila Bos". Words
           // that also start a name, such as Van and De, stay.
           for(let m;m=/^(\p{Lu}[\p{L}-]*)[ ]+((?:van|voor|namens|bij|met|aan|from|for|by|at|with|to)[ ]+)?(?=\p{Lu}[\p{L}'’.-]*(?:[ ]|$))/u.exec(source.slice(candidate.start,candidate.end));){
-            if(/^(?:De|Den|Der|Van|Het|Ter|Ten|Te|El|Al|La|Le|Di|Da|Von|St|The|Sint|Mei|Jan|April|May|June|August|Yara|Mark|Will|Grant|Rose|Art|Guy|Max|Dawn|Faith|Grace|Hope|Joy|Bill|Pat|Drew|Chase)$/.test(m[1])||Lexicon.name(m[1])||!Lexicon.certain(m[1])&&!(m[2]&&Lexicon.compound(m[1])))break;
+            if(/^(?:De|Den|Der|Van|Het|Ter|Ten|Te|El|Al|La|Le|Di|Da|Von|St|The|Sint|Mei|Jan|April|May|June|August|Yara|Mark|Will|Grant|Rose|Art|Guy|Max|Dawn|Faith|Grace|Hope|Joy|Bill|Pat|Drew|Chase)$/.test(m[1])||Lexicon.name(m[1])||!Lexicon.certain(m[1])&&!(m[2]&&(Lexicon.compound(m[1])||/(?:verzoek|melding|aanvraag|gesprek|bericht|notitie|opdracht|afspraak|klacht|vraag|reactie|request|report)$/.test(m[1]))))break;
             // "Management Consultants" has nothing but ordinary words.
             if(source.slice(candidate.start+m[0].length,candidate.end).split(/[ ]+/).every(w=>Lexicon.certain(w)))break;
             candidate.start+=m[0].length;

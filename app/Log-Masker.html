@@ -3,7 +3,7 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-IFZoYO0ktSZI7h3VnLqUkPTU6epn10QcgVpF35kSf6M=' 'sha256-1s0hefoRdSg+TjMafre8KZ5i3iROIk91nVWPH864VW8=' 'sha256-+OuV2n60hk2Nk79U7LcJ2f1gmIgHvLfi6hr6qs0hCIs=' 'sha256-4TCooB2ChVfmbINbNhd5ku3F0hgDR5LbJEsrNDTO0bU=' 'sha256-yRpxrovcikfPYuX8tmsqYwiKn3U/8WH2JDk9Lcc8wsI=' 'sha256-HvGin83AjotSeWsV+2dNKpX+jF+LzMh4dhsYkqjn/hQ=' 'sha256-NeibtXFyzjUi7PWQ4ApIX+FDjNnwpNyEil1dI5gQIYw=' 'sha256-b7DEe/Ic3ABVonHEcuEE1F2YXRrTYIkhaiq24HJn+g0=' 'sha256-lQM2C2zIK0rfQlTkiUy+GrTNK3f/SNQ2LPHirnydkPE=' 'sha256-HHhSo4w+IYK5RaGuGHkjVptlXM/iw3gwYHO+v3TO8+E='; style-src 'sha256-Y+gmjO2QBJa27zQ+sp1okNmhDZHKWytd40dYIa6NEBw='; connect-src 'self'; worker-src blob:; form-action 'none'; base-uri 'none'; object-src 'none'">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-IFZoYO0ktSZI7h3VnLqUkPTU6epn10QcgVpF35kSf6M=' 'sha256-1s0hefoRdSg+TjMafre8KZ5i3iROIk91nVWPH864VW8=' 'sha256-+OuV2n60hk2Nk79U7LcJ2f1gmIgHvLfi6hr6qs0hCIs=' 'sha256-4TCooB2ChVfmbINbNhd5ku3F0hgDR5LbJEsrNDTO0bU=' 'sha256-yRpxrovcikfPYuX8tmsqYwiKn3U/8WH2JDk9Lcc8wsI=' 'sha256-HvGin83AjotSeWsV+2dNKpX+jF+LzMh4dhsYkqjn/hQ=' 'sha256-NeibtXFyzjUi7PWQ4ApIX+FDjNnwpNyEil1dI5gQIYw=' 'sha256-YMwby+4+ra72hNv4f1AaxLgpAFacJVJcFaOJD02raYo=' 'sha256-lQM2C2zIK0rfQlTkiUy+GrTNK3f/SNQ2LPHirnydkPE=' 'sha256-HHhSo4w+IYK5RaGuGHkjVptlXM/iw3gwYHO+v3TO8+E='; style-src 'sha256-Y+gmjO2QBJa27zQ+sp1okNmhDZHKWytd40dYIa6NEBw='; connect-src 'self'; worker-src blob:; form-action 'none'; base-uri 'none'; object-src 'none'">
   <title>Log Masker · v14.2.0</title>
   <style>
 * { box-sizing: border-box }
@@ -7820,7 +7820,7 @@ const LogMasker = (() => {
           // Ordinary words in front of a name: "Bij Vlierzoom Groep", "Status Mila Bos". Words
           // that also start a name, such as Van and De, stay.
           for(let m;m=/^(\p{Lu}[\p{L}-]*)[ ]+((?:van|voor|namens|bij|met|aan|from|for|by|at|with|to)[ ]+)?(?=\p{Lu}[\p{L}'’.-]*(?:[ ]|$))/u.exec(source.slice(candidate.start,candidate.end));){
-            if(/^(?:De|Den|Der|Van|Het|Ter|Ten|Te|El|Al|La|Le|Di|Da|Von|St|The|Sint|Mei|Jan|April|May|June|August|Yara|Mark|Will|Grant|Rose|Art|Guy|Max|Dawn|Faith|Grace|Hope|Joy|Bill|Pat|Drew|Chase)$/.test(m[1])||Lexicon.name(m[1])||!Lexicon.certain(m[1])&&!(m[2]&&Lexicon.compound(m[1])))break;
+            if(/^(?:De|Den|Der|Van|Het|Ter|Ten|Te|El|Al|La|Le|Di|Da|Von|St|The|Sint|Mei|Jan|April|May|June|August|Yara|Mark|Will|Grant|Rose|Art|Guy|Max|Dawn|Faith|Grace|Hope|Joy|Bill|Pat|Drew|Chase)$/.test(m[1])||Lexicon.name(m[1])||!Lexicon.certain(m[1])&&!(m[2]&&(Lexicon.compound(m[1])||/(?:verzoek|melding|aanvraag|gesprek|bericht|notitie|opdracht|afspraak|klacht|vraag|reactie|request|report)$/.test(m[1]))))break;
             // "Management Consultants" has nothing but ordinary words.
             if(source.slice(candidate.start+m[0].length,candidate.end).split(/[ ]+/).every(w=>Lexicon.certain(w)))break;
             candidate.start+=m[0].length;

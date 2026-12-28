@@ -77,6 +77,9 @@ test('ordinary words in front of a name stay outside the label',()=>{
   // The stand-in for the model takes one word too many.
   const hits=p.map(x=>[...x.line.matchAll(/(?:Verzoek|Bij) Quirine Vermond/g)].map(m=>({type:'PERSON',engine:'GLiNER',score:.9,detector:'ner',start:m.index,end:m.index+m[0].length})))
   assert.equal(CaseTools.process([text],[],{hybrid:true,answers:CaseTools.answered(p,hits)}).results[0].text,'Verzoek [PERSON_001] is afgehandeld. Bij [PERSON_001] is alles klaar.')
+  const call=`Terugbelverzoek van ${name}. Status: open.`,q=CaseTools.plan([call]);
+  // Another model may choose the type, the borders are what counts here.
+  assert.match(CaseTools.process([call],[],{hybrid:true,answers:CaseTools.answered(q,q.map(x=>{const a=x.line.indexOf('Terug');return a<0?[]:[{type:'PERSON',engine:'GLiNER',score:.9,detector:'ner',start:a,end:x.line.indexOf('. Status')}]}))}).results[0].text,/^Terugbelverzoek van \[[A-Z]+_001\]\. Status: open\.$/)
   check('Aanvrager: Sem van de Graaf',['Sem','van de Graaf'])
 })
 test('the engine holds no value of the test samples',()=>{
