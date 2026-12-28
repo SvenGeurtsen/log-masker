@@ -92,6 +92,10 @@ Opdrachtregel zonder GLiNER, op een laptop met een Intel i7-9750H. Beide versies
 | 300.000 regels, sterk herhalend | 85,0 s | 86,1 s |
 | 100.000 regels JSON | 35,7 s | 20,1 s |
 | 10.000 regels, elke regel anders | 117,9 s | 123,1 s |
+| 300.000 regels, sterk herhalend, in de browser | 61,6 s, 1.652 MB | 65,2 s, 1.916 MB |
+| 10.000 regels, elke regel anders, in de browser | 123,0 s | 117,9 s |
+
+De app bewaart nu de hele analyse, zodat keuzes niet opnieuw hoeven te scannen. Dat kost bij grote bestanden ongeveer 16% meer geheugen.
 
 Tekst waarin elke regel anders is, blijft traag: ongeveer 12 ms per regel. GLiNER kost daar bovenop ongeveer 0,1 seconde per verschillende regel.
 
