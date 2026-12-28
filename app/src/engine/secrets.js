@@ -38,6 +38,8 @@ const SecretRules=(()=>{
   // Script variables and sentences in tickets. Prose needs a letter, a digit and six characters.
   /\$(?:p|pw|pwd|pass\w*|secret|token|cred\w*|wachtwoord)\s*=\s*("[^"\r\n$]+"|'[^'\r\n]+')/gi,
   /\b(?:password|passphrase|wachtwoord|pincode)\b[^.:=\r\n]{0,40}?\b(?:is|was|to|naar)\s+((?=[^\s"']*\d)(?=[^\s"']*[a-z])[^\s"',;]{6,})(?<![.])/gi,
+  // "Login for the portal: name / Secret123!"
+  /\b(?:login|inlog\w*|credentials?|toegang\w*|access|account|portal|beheer\w*|ssh|rdp|vpn)\b[^\r\n:]{0,40}:[ \t]*[^\s/]{2,64}[ \t]+[/|][ \t]+((?=\S*[A-Za-z])(?=\S*\d)[^\s"',;]{8,64})/gi,
   make('\\bConvertTo-SecureString\\s+(?:-String\\s+)?(?!-)'+value)
  ];
  const benign=/^(?:null|true|false|none|undefined|\*+|x{3,}|\[REDACTED\]|<[^>]*>|\$[\w({].*|%\w+%|-)$/i;

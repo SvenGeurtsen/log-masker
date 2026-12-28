@@ -48,6 +48,8 @@ const PersonalRules=(()=>{
   for(const m of text.matchAll(street))send('ADDRESS',m.index,m[0]);
   // A postcode needs a place name or an explicit field. "4096 KB" must stay visible.
   for(const m of text.matchAll(/(?<![\w.-])[1-9]\d{3} ?(?!SA|SD|SS|KB|MB|GB|TB|MS)[A-Z]{2}(?=,? \p{Lu}\p{Ll})/gu))send('ADDRESS',m.index,m[0]);
+  // The place that follows a postcode completes the address.
+  for(const m of text.matchAll(/(?<![\w.-])[1-9]\d{3} ?(?!SA|SD|SS|KB|MB|GB|TB|MS)[A-Z]{2},? {1,2}(\p{Lu}[\p{L}'-]+(?:[ -](?:aan|den|de|op|bij|en)[ -](?:de |den |het )?\p{Lu}?[\p{L}'-]+|[ -]\p{Lu}[\p{L}'-]+)?)/gu))send('LOCATION',m.index+m[0].length-m[1].length,m[1]);
   for(const m of text.matchAll(/\b(?:postcode|postal_?code|zip_?code)["']?\s*[:=]?\s*["']?([1-9]\d{3} ?[A-Z]{2})\b/gi))send('ADDRESS',m.index+m[0].length-m[1].length,m[1]);
   for(const m of text.matchAll(new RegExp('\\b(?:geboren|geboortedatum|geb\\.|born|dob|date of birth|birth_?date)[\\s"\':=]{0,6}(?:op |on )?('+date+')(?!\\d)','gi')))
    send('DATE',m.index+m[0].length-m[1].length,m[1]);

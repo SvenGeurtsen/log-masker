@@ -57,7 +57,7 @@ const IdentityRules = (() => {
   ];
   // Values that identify nobody: JSON literals and built-in Windows principals.
   const builtinSid=/^S-1-(?:0-0|1-0|2-[01]|3-[0-4]|5-(?:[1-9]|1\d|20|32-\d{3})|16-\d+)$/i;
-  const benign=v=>/^(?:null|true|false|undefined|[-.*]+|0\.0\.0\.0|::|255\.255\.255\.255)$/i.test(v)||builtinSid.test(v);
+  const benign=v=>/^(?:null|true|false|undefined|[-.*]+|0\.0\.0\.0|10\.0\.0\.0|10\.255\.255\.255|172\.16\.0\.0|172\.31\.255\.255|192\.168\.0\.0|192\.168\.255\.255|::|255\.255\.255\.255)$/i.test(v)||builtinSid.test(v);
   // Built-in account names exist on every system and explain an event.
   const genericUser=v=>/^(?:root|system|administrator|guest|nobody|daemon|www-data|local service|network service|anonymous(?: logon)?)$/i.test(v);
   function scan(text, known, emit) {

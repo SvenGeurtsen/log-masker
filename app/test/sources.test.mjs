@@ -41,7 +41,7 @@ test('rewritten addresses share the label of the plain form',()=>{
 })
 test('one label per host and per account',()=>{
   assert.equal(out('host=ws1 fqdn=WS1.veld.example user=WS1$'),'host=[HOST_001] fqdn=[HOST_001] user=[HOST_001]')
-  assert.equal(out('user=pjansen upn=pjansen@veld.example VELD\\pjansen'),'user=[USER_001] upn=[USER_001] VELD\\[USER_001]')
+  assert.equal(out('user=pjansen upn=pjansen@veld.example VELD\\pjansen'),'user=[USER_001] upn=[USER_001] [DOMAIN_001]\\[USER_001]')
 })
 test('ambiguous names are never joined',()=>{
   const h=out('host=www a=www.alpha.example b=www.beta.example');assert.equal(new Set(h.match(/\[[A-Z]+_\d+\]/g)).size,3)

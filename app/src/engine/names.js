@@ -1,0 +1,41 @@
+
+// Recognizes names that organizations give to devices and accounts by their build-up:
+// a role or a number joined to letters that form no ordinary word.
+const DeviceNames=(()=>{
+ const role=/^(?:pc|laptop|lt|nb|ws|wks|srv|svr|server|dc|fs|sql|db|vm|nas|sw|fw|ap|rt|esx|prn|kiosk|desktop)$/i;
+ const plain=/^(?:sha|md|aes|rsa|win|ipv?|https?|tls|ssl|utf|iso|base|eth|ens|eno|tun|tap|wlan|vlan|vsys|port|x|v|k|m|ms|kb|mb|gb|cve|cwe|ta|t|id|uid|gid|pid|tid|log|level|ver|build|rev|page|line|step|phase|stage|type|class|event|case|inc|req|chg|prb|ritm|sctask|ticket|rule|sid|cpu|disk|part|usb|com|lpt|ntlmv|smbv|oauth|datastore|ethernet|vmnic|vmk|loopback|bond|utc|gmt|sprint|week|day|kwartaal|q|versie|version|regel|stap|fase|punt|optie|bijlage|figuur|tabel|poort|dienst|shift|tier|cat|p|s|c|a|b)$/i;
+ const camel=w=>w.split(/(?<=[a-z])(?=[A-Z])/);
+ const ordinary=w=>!w||plain.test(w)||Lexicon.known(w)||camel(w).length>1&&camel(w).every(x=>x.length<3||plain.test(x)||Lexicon.known(x));
+ function kind(token){
+  const t=token.replace(/\$$/,'');
+  if(t.length<4||t.length>40||/^[\da-f]+$/i.test(t)||!/[A-Za-z]/.test(t))return null;
+  // Device names cannot contain an underscore. Service accounts often do.
+  if(t.includes('_'))return /^(?:svc|sa|adm|srv)_[a-z][\w.]*$/i.test(t)?'account':null;
+  const parts=t.split('-').filter(Boolean);
+  if(parts.length>1){
+   if(parts.length>5)return null;
+   if(/^(?:adm|a|t[012]|ext|svc|sa)$/i.test(parts[0])&&/^[a-z][a-z.]{2,}\d*$/i.test(parts.slice(1).join('-'))&&!ordinary(parts[1].replace(/\d+$/,'')))return 'account';
+   if((role.test(parts[0])||role.test(parts.at(-1)))&&!(parts.length===2&&/^(?:server|desktop)$/i.test(parts[0])&&ordinary(parts[1])))return parts.every(p=>/^(?:sql|db|server|desktop|vm|ap)$/i.test(p))?null:'host';
+   const last=/^([a-z]*)(\d{1,6})$/i.exec(parts.at(-1));
+   // Letters-code-number, such as AMS-LT0231. Standards and events use ordinary words.
+   if(last&&!parts.slice(0,-1).every(p=>ordinary(p.replace(/\d+$/,'')))&&(!last[1]||!plain.test(last[1])||role.test(last[1]))&&/^[A-Z0-9_-]+$|^[a-z0-9_-]+$/.test(t))return 'host';
+   return null;
+  }
+  if(/^[a-z]\d{5,8}$/i.test(t))return 'account';
+  const m=/^([a-z]{3,})(\d{1,4})$/i.exec(t);
+  if(!m||ordinary(m[1])||!/^[A-Z]+$|^[a-z]+$/.test(m[1]))return null;
+  // hofdc04: a site code followed by a role.
+  const tail=/(?:dc|fs|srv|svr|ws|lt|pc|db|sql|vm|nas|web|app|mail|mx|exch|esx|fw|sw|prn)$/i.exec(m[1]);
+  return tail&&m[1].length-tail[0].length>=2||/^vm/i.test(m[1])||/^[A-Z]+$/.test(m[1])?'host':null;
+ }
+ return {kind};
+})();
+
+// Endings of real domain names. Program names and namespaces share the dotted form.
+const DomainNames=(()=>{
+ const long=/\.(?:com|net|org|info|biz|edu|gov|mil|int|arpa|cloud|online|shop|site|store|tech|top|xyz|club|live|icu|pro|app|dev|digital|group|agency|services|solutions|support|systems|network|email|link|click|world|today|space|website|amsterdam|frl|gent|brussels|vlaanderen|local|lan|corp|internal|intern|intra|intranet|home|private|domain|ad|example|test|invalid)$/i;
+ // Documentation and schema addresses that occur in every log of a product.
+ const shared=/^(?:(?:schemas|login|learn|docs|support|www|update|graph|management|portal|go)\.)*(?:microsoft\.com|microsoftonline\.com|windowsupdate\.com|w3\.org|xmlsoap\.org|oasis-open\.org|ietf\.org|mitre\.org)$|^(?:[a-z0-9-]+\.)+amazonaws\.com$/i;
+ const real=v=>long.test(v)||/\.[a-z]{2}$/i.test(v);
+ return {real,shared:v=>shared.test(v)};
+})();

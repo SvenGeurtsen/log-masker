@@ -7,16 +7,17 @@ const SourceRules=(()=>{
   USER:`targetusername subjectusername samaccountname accountname initiatingprocessaccountname requestaccountname username useraccount
    suser duser srcuser dstuser sourceusername destinationusername usrname login loginname logonname logonaccount calleruser clientuser
    gebruiker gebruikersnaam aanmeldnaam inlognaam actoruser user.name winlog.eventdata.targetusername winlog.eventdata.subjectusername
-   acct auid_name userprincipalname accountupn initiatingprocessaccountupn upn useridentity useremail targetaccount userid initiatedbyuser`,
+   acct auid_name userprincipalname accountupn initiatingprocessaccountupn upn useridentity useremail targetaccount userid initiatedbyuser compromisedentity unauthuser remoteuser privuser caller`,
   HOST:`workstationname workstation sourceworkstation computer computername callercomputername shost dhost dvchost sourcehostname
    destinationhostname srcname dstname srchost dsthost hostname host.name host.hostname remotedevicename machinename clientname
    werkstation computernaam apparaatnaam server targetserver targetservername endpointname agenthostname devicehostname observer.name
-   winlog.computername devicedisplayname remotehostname nethostname`,
+   winlog.computername devicedisplayname remotehostname nethostname machinednsname dnshostname configurationitem useraccountdevice
+   callermachine workstationid`,
   DOMAIN:`targetdomainname subjectdomainname accountdomain initiatingprocessaccountdomain sntdom dntdom userdomain domainname ntdomain
-   user.domain host.domain domein suppliedrealmname`,
+   user.domain host.domain domein suppliedrealmname upnsuffix dnsdomain ntdomain netbiosdomain logondomain`,
   PERSON:`userdisplayname accountdisplayname targetdisplayname fullname volledigenaam contactpersoon medewerker manager
    initiatingprocessaccountdisplayname`,
-  LOCATION:'city stad woonplaats vestiging',
+  LOCATION:'city stad woonplaats vestiging clientlocation',
   ORG:'klant klantnaam organisatie bedrijf bedrijfsnaam companyname tenantdisplayname customername'
  };
  const types=new Map(Object.entries(names).flatMap(([t,s])=>s.trim().split(/\s+/).map(k=>[k,t])));
@@ -139,6 +140,7 @@ const SourceRules=(()=>{
   for(const m of text.matchAll(/^(?:<\d{1,3}>)?(?:1 )?(?:(?:Jan|Feb|Mar|Apr|May|Jun|Jul|Aug|Sep|Oct|Nov|Dec) {1,2}\d{1,2}(?: \d{4})? \d\d:\d\d:\d\d(?:\.\d+)?|\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d(?:\.\d+)?(?:Z|[+-]\d\d:?\d\d)) ([a-z0-9][\w.-]{0,252})(?= (?:: ?%|[\w./()-]{1,48}(?:\[\d+\])?:|CEF:|LEEF:|(?<=^<\d{1,3}>1 \S+ \S+ )[\w./-]{1,48} (?:\d+|-) ))/gim))
    if(!/^(?:info|warn\w*|error|debug|trace|fatal|notice)$/i.test(m[1]))value('HOST',at(m,1),m[1],'Syslog sender');
   rewritten(text,known,put);
+  SourceLayouts.each(text,value,put,protect,technical);
  }
 
  // Delimited exports with a header row, including Dutch headers.
