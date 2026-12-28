@@ -256,7 +256,9 @@ const LogMasker = (() => {
           if(['PERSON','LOCATION'].includes(c.type)&&/^[A-Z]{4,}$/.test(v))return false;
           // "Rol gewijzigd" is a label with a verb. Names have capitals and particles.
           if(['PERSON','ORG','LOCATION'].includes(c.type)&&/^\p{Lu}/u.test(v)&&/ \p{Ll}[\p{L}]*$/u.test(v)&&!/ (?:van|de|der|den|en|and|of|the|bv|nv)$/.test(v))return false;
-          if(words.length===1&&(/^(?:af|toe|op|aan|uit|in|over|door|bij|mee|na|om|voor|weg|terug)ge\w+(?:d|t|en)$/i.test(v)||c.type==='IDENTIFIER'&&/^[A-Z]{4,}$/.test(v)&&Lexicon.known(v)))return false;
+          if(words.length===1&&(/^(?:af|toe|op|aan|uit|in|over|door|bij|mee|na|om|voor|weg|terug)ge\w+(?:d|t|en|aan)$/i.test(v)||['PERSON','ORG','LOCATION'].includes(c.type)&&!/\p{Lu}|[\d._]/u.test(v)&&Lexicon.known(v)&&!Lexicon.name(v)&&!placeOf(before)||c.type==='LOCATION'&&/\w{4}(?:ed|lijk|ly)$/.test(v)||c.type==='IDENTIFIER'&&/^[A-Z]{4,}$/.test(v)&&Lexicon.known(v)))return false;
+          // A model has no type for an account and calls it a person.
+          if(c.type==='PERSON'&&/^[a-z][a-z\d._-]{3,}$/.test(v))c.type='USER';
           if(['PERSON','ORG','LOCATION'].includes(c.type)&&(words.length===1&&Lexicon.compound(v)||words.every(w=>Lexicon.certain(w)||Products.certain(w))))return false;
           const opening=!before.trim()||/(?:^|[.!?:\r\n\]])\s*$/.test(before);
           if(words.length===1&&opening&&c.engine==='v10'&&Lexicon.known(words[0]))return false;

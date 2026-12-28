@@ -81,6 +81,8 @@ const SourceRules=(()=>{
    if(!v||empty.test(v))return;
    // An unknown field with a value that only fits a machine or an account.
    if(!role){const kind=!inner&&/^[\w$-]+$/.test(v)&&!Roles.object(v)&&!Roles.port(v)&&DeviceNames.kind(v);if(kind)value(kind==='host'?'HOST':'USER',start,v,key);return}
+   // An account prefix says more than the name of the field.
+   if(role.technical&&/^(?:svc|adm|sa)[_-][a-z][\w.-]+$/i.test(v)&&DeviceNames.kind(v)==='account')return value('USER',start,v,key);
    if(role.technical){if(!/\s/.test(v)&&!open.test(Roles.split(key).at(-1))&&!inner&&v.length<80)technical(start,start+v.length);return}
    const {type,strong}=role;
    if(type==='USER'||type==='PERSON')return people(start,v,key,loose);

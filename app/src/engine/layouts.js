@@ -195,6 +195,12 @@ const SourceLayouts=(()=>{
   // "by mbos12", "door p.visser": the form has to be that of an account.
   places('USER','\\b(?:[Bb]y|[Dd]oor)',v=>/[\d._]/.test(v)&&!Roles.object(v)&&!Products.known(v)&&(DeviceNames.kind(v)==='account'||/^[a-z]+[._][a-z]+$/.test(v)&&!Roles.pieces(v).every(p=>Lexicon.known(p))||/^[a-z]{1,3}\d{3,6}$/i.test(v)),'Account in text',true);
   places('USER',Roles.accountCue+'[ ](?:is|was|stays|remains|blijft|wordt|heet|werd)',v=>/^[a-z]/.test(v)&&!Lexicon.certain(v)&&!Roles.object(v)&&(/[\d._-]/.test(v)||!Lexicon.known(v)||Lexicon.name(v)),'Account in text');
+  // "bind to 192.0.2.4 as mbos failed", and "door fleur |": a first name or an unknown word
+  // between "by" and the end of the part.
+  for(const m of text.matchAll(/\bas ([A-Za-z][\w.-]{2,40})(?= (?:failed|succeeded|rejected|denied|ok|from|via|mislukt|geslaagd)\b)/g))if(account(m[1],' from'))value('USER',at(m,1),m[1],'Account in text');
+  for(const m of text.matchAll(/\b(?:by|door) ([A-Za-z][\w.-]{2,40})(?=\s*(?:[|;)\]]|[\r\n\u2028]|$))/g)){const v=m[1];if(!Lexicon.certain(v)&&!Roles.object(v)&&!Products.known(v)&&!Roles.port(v)&&(Lexicon.name(v)||/^[a-z]+$|^[A-Z]{5,}$/.test(v)&&!Lexicon.known(v)&&!/(?:ing|tie|heid|ment|aar|eur)$/i.test(v)))value(/^\p{Lu}\p{Ll}/u.test(v)?'PERSON':'USER',at(m,1),v,'Account in text')}
+  // A machine with its port: maple-12:8443.
+  for(const m of text.matchAll(/(?<![\w.\/@\\:-])([A-Za-z][\w-]*):\d{2,5}(?![\d:.])/g))if(!isFact(m.index)&&Roles.nameLike(m[1])&&/[\d-]/.test(m[1])&&!Roles.object(m[1])&&!Roles.port(m[1]))value('HOST',m.index,m[1],'Name with a port');
   // Actions on a machine: "please do not reboot maple25".
   places('HOST','\\b(?:[Rr]eboot|[Bb]ounce|[Ii]solate|[Ii]soleer|[Rr]eimage|[Ww]ipe|[Hh]erinstalleer)',v=>/[\d-]/.test(v)&&Roles.nameLike(v)&&!Roles.object(v)&&!Roles.port(v),'Device in text');
   // System crontab: five time fields, the account, the command. The output of who.
@@ -229,7 +235,7 @@ const SourceLayouts=(()=>{
   const ip='(?:\\d{1,3}\\.){3}\\d{1,3}(?::\\d{1,5})?(?![\\w.]*\\d)',mac='(?:[\\da-fA-F]{2}[:-]){5}[\\da-fA-F]{2}',own='([A-Za-z][\\w-]*(?:\\.[\\w-]+)*)';
   for(const m of text.matchAll(new RegExp('\\bDHCP(?:ACK|REQUEST|OFFER|DISCOVER|INFORM|RELEASE|NAK)\\b[^\\r\\n(]{0,90}\\('+own+'(?=\\))','g')))value('HOST',at(m,1),m[1],'DHCP client');
   for(const re of ['(?<![\\w.@\\\\/$%=:-])'+own+'(?=\\s*(?:\\(|\\[|->|=>|==>|<-|/)\\s*'+ip+')','(?:'+ip+'|'+mac+')\\s*(?:\\(|\\[|->|=>|==>|<-)\\s*'+own+'(?![\\w.\\\\]*[\\w(])'])
-   for(const m of text.matchAll(new RegExp(re,'g'))){const start=at(m,1),v=m[1];if(isFact(start)||Roles.object(v)||Roles.port(v)||!(Roles.theme(v)||Roles.nameLike(v)&&(/[\d-]/.test(v)||!Lexicon.known(v))))continue;
+   for(const m of text.matchAll(new RegExp(re,'g'))){const start=at(m,1),v=m[1];if(isFact(start)||Roles.object(v)||Roles.port(v)||!(Roles.theme(v)||Roles.nameLike(v)&&(/[\d-]/.test(v)||!Lexicon.known(v))||/^[a-z]{4,}$/.test(v)&&!Lexicon.certain(v)&&!Roles.thing(v)&&!Roles.field(v)&&!Products.known(v)&&!/(?:ed|ing|ly|able|al|ive|en|er|or)$/.test(v)))continue;
     // OpenVPN writes "account/address:port", other programs write "machine/address".
     value(text[start+v.length]==='/'&&/^\/[\d.]+:\d+ /.test(text.slice(start+v.length,start+v.length+24))&&shape(v)!=='host'?'USER':'HOST',start,v,'Name next to an address')}
   // An environment, a role and a number: prd.fs.19.

@@ -22,6 +22,11 @@ const DeviceNames=(()=>{
   // Device names cannot contain an underscore. Service accounts often do.
   // Industrial and building systems do: PLC_HAL2_09. So do names with an environment.
   if(/^(?:PLC|HMI|SCADA|BMS|CAM|RTU|DCS|KVM|UPS|PDU|IOT|DVR|NVR|PRT|PRN|SRV|SW|FW|AP|DC|FS)_[A-Z]+\d*(?:_\d{1,3}[A-Z]?)?$/i.test(t)&&/\d/.test(t)||Roles.environment(t))return 'host';
+  // A line, a hall or a room with a number: SCAN_LINE8_11, ward4-cart5, POORT9-BREDA.
+  if(/^[A-Z]{2,5}_(?:LINE|LIJN|HALL?|DOCK|BLDG|GEB|UNIT|ZONE|CELL?|AREA|FLOOR|VERD|ROOM)\d+(?:_\d+)?$/.test(t)||/^(?:ward|zaal|room|kamer|lokaal|lok|gang|balie|poort|hal|etage|floor|desk|bay|dock|gate|lane|kassa|receptie|reception|magazijn|kantoor|werkplaats|loods)-?[A-Z]?\d+(?:\.\d+)?-[A-Z]{2,}\d*$/i.test(t))return 'host';
+  // A god, a planet or a star with a number, and site-role-number: atlas08, lon-file-12.
+  const themed=/^([a-z]{3,})\d{1,3}$/i.exec(t);if(themed&&Roles.theme(themed[1])&&!Products.certain(themed[1]))return 'host';
+  const site=/^([a-z]{2,5})-([a-z]{2,5})-\d{1,3}$/i.exec(t);if(site&&inner.test(site[2])&&!Roles.thing(site[1])&&!Products.known(site[1])&&!inner.test(site[1]))return 'host';
   // surname_initial, and host-68042.
   const own=/^([a-z]{4,})_[a-z]$/.exec(t);if(own&&!ordinary(own[1])&&!Lexicon.known(own[1]))return 'account';
   if(/^(?:host|srv|svr|server|vm|pc|laptop|desktop|kassa|term|terminal)-?\d{3,6}$/i.test(t))return 'host';

@@ -27,6 +27,8 @@ const SecretRules=(()=>{
   // "wachtwoord Zomer54! is", "the key for x is Zomer54!": letters, digits and a sign, or
   // a long random string.
   /\b(?:wachtwoord|password|passphrase|passcode|pincode|sleutel|key|token|secret)(?: (?:for|voor|van|of|to) [\w.@-]{2,64})?(?: (?:is|was|wordt|werd|to|naar))? ["'`]?((?=[^\s"'`]*\d)(?=[^\s"'`]*[A-Za-z])(?:(?=[^\s"'`]*[!@#$%^&*?+=])[^\s"'`,;]{8,64}|(?=[^\s"'`]*[a-z])(?=[^\s"'`]*[A-Z])[A-Za-z\d]{20,64}))(?=["'`,;.]?(?:\s|$))/g,
+  // DB_PASS=..., SMTP_PASS=...
+  /\b[A-Z][A-Z\d_]*_(?:PASS|PASSWD|PWD)=([^\s"'`;&|]{4,})/g,
   // SQL: CREATE USER x IDENTIFIED BY 'y', ALTER ROLE x WITH PASSWORD 'y'.
   /\b(?:PASSWORD|IDENTIFIED BY)\s+'([^'\r\n]{3,})(?=')/gi,
   /\b(?:AccountKey|SharedAccessKey|SharedAccessSignature)=([^\s;"']+)/gi,
