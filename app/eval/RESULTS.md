@@ -2,9 +2,39 @@
 
 **Lees dit eerst.** Alle documenten zijn synthetisch en gemaakt door dezelfde ontwikkelaar als de regels. De cijfers zijn dus geen voorspelling voor echte klantlogs. Per document staan er meerdere vergelijkbare regels in, daarom is per document herbemonsterd voor het 95%-interval.
 
+## v14.1 op onbekende bronnen
+
+**Dit is het cijfer om op te sturen.** De 20 bronnen zijn geschreven nadat de detectie van v14.1 was vastgelegd (commit `ec6932e`). De set is daarna bevroren, één keer gemeten en niet gebruikt om bij te stellen. 200 documenten, 2.830 gevoelige waarden, 1.400 waarden die leesbaar moeten blijven. Tussen haakjes staat het 95%-interval.
+
+| Maat, met GLiNER | v14.0 | v14.1 |
+| --- | --- | --- |
+| Documenten waarin nog iets gevoeligs stond | 63,5% (56,5 - 70,0) | **53,5%** (46,5 - 61,0) |
+| Daarvan zonder enige waarschuwing, van alle documenten | 39,0% (32,5 - 45,5) | **29,5%** (23,5 - 36,0) |
+| Recall, waarde volledig verborgen | 80,8% (78,1 - 83,4) | 88,8% (87,0 - 90,6) |
+| Precision | 78,4% (75,9 - 81,1) | 87,7% (85,5 - 89,9) |
+| F1 | 79,6% | 88,3% |
+| Exacte grenzen | 75,4% | 84,6% |
+| Juiste type | 77,0% | 87,4% |
+| Context behouden | 84,2% (81,3 - 87,1) | 97,0% (95,3 - 98,6) |
+
+Zonder GLiNER, dus met alleen het HTML-bestand, is de recall 83,3% en blijft in 66,5% van de documenten iets staan.
+
+Bij een onbekend logformaat bleef dus in ruim de helft van de documenten minstens één waarde leesbaar. De meeste daarvan zijn organisatienamen in projectnamen, systeemnamen en accounts zonder herkenbaar veld, en namen in geëxporteerde chats.
+
+De bronnen: Kubernetes audit, Google Cloud audit, IIS, pfSense, SonicWall, Sophos, HAProxy, NPS/RADIUS, SentinelOne, Proofpoint, Salesforce, PostgreSQL, Citrix, GitLab, PowerShell-transcripts, Java-fouten, WhatsApp-export, Jira, mailwisselingen en Windows DNS.
+
+## v14.1 op bekende sets
+
+Op deze documenten is de detectie bijgesteld. De cijfers bewaken regressies en voorspellen niets voor nieuwe bronnen.
+
+| Set, met GLiNER | Recall v14.0 | Recall v14.1 | Precision v14.0 | Precision v14.1 | Documenten met rest v14.0 | Documenten met rest v14.1 |
+| --- | --- | --- | --- | --- | --- | --- |
+| Review, 336 documenten | 88,9% | 99,8% | 83,5% | 97,5% | 53,6% | 3,3% |
+| Set van v14, 160 documenten | 95,7% | 100% | 85,0% | 94,7% | 29,4% | 0% |
+
 ## v14 op onbekende bronnen
 
-De belangrijkste cijfers. De acht bronnen zijn geschreven nadat de regels van v14 klaar waren, één keer gemeten en niet gebruikt om bij te stellen: Zeek, Check Point, Exchange message trace, ESXi, MySQL audit, Veeam, Teams en overdrachtsnotities. 160 documenten, 1.320 gevoelige waarden (`second`, seed 42).
+De eerdere meting. De acht bronnen zijn geschreven nadat de regels van v14 klaar waren, één keer gemeten en niet gebruikt om bij te stellen: Zeek, Check Point, Exchange message trace, ESXi, MySQL audit, Veeam, Teams en overdrachtsnotities. 160 documenten, 1.320 gevoelige waarden (`second`, seed 42).
 
 | Maat | v11, zonder Python | v14, zonder Python | v14 met GLiNER |
 | --- | --- | --- | --- |
@@ -53,13 +83,17 @@ spaCy en GLiNER samen gaven in een eerdere vergelijking geen hogere recall dan G
 
 ## Snelheid
 
-| Invoer | v11 | v14 |
-| --- | --- | --- |
-| 4.000 korte regels, ingebouwde modellen | 32 s | 1 s |
-| 100.000 firewallregels (31 MiB) | geweigerd | 43 s |
-| 300.000 firewallregels (73 MiB), opdrachtregel | geweigerd | 135 s, piek 933 MB |
+Opdrachtregel zonder GLiNER, op een laptop met een Intel i7-9750H. Beide versies zijn na elkaar gemeten terwijl er ook andere metingen liepen, dus kijk naar het verschil en niet naar de absolute tijd.
 
-Dit zijn sterk herhalende regels. Logs met veel vrije tekst duren langer.
+| Invoer | v14.0 | v14.1 |
+| --- | --- | --- |
+| 10.000 regels, sterk herhalend | 3,0 s | 2,1 s |
+| 100.000 regels, sterk herhalend | 23,1 s | 15,1 s |
+| 300.000 regels, sterk herhalend | 85,0 s | 86,1 s |
+| 100.000 regels JSON | 35,7 s | 20,1 s |
+| 10.000 regels, elke regel anders | 117,9 s | 123,1 s |
+
+Tekst waarin elke regel anders is, blijft traag: ongeveer 12 ms per regel. GLiNER kost daar bovenop ongeveer 0,1 seconde per verschillende regel.
 
 ## Zelf meten
 
