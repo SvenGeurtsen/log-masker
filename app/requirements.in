@@ -1,5 +1,4 @@
 # Direct dependencies. Regenerate requirements.lock with the command in README.md.
-spacy==3.8.21
 torch==2.9.1
 gliner==0.2.31
 transformers==4.57.6

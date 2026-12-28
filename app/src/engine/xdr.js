@@ -84,7 +84,7 @@ const XDR=(()=>{
   for(const m of s.matchAll(/(?:\b(?:content|script_block|script_content|command_line|original_command_line|script_engine|process_image_path|canonized_process_image_path|cwd)\s*:\s*|(?:^|[\s"'])[$][\w]+\s*=)[^\r\n]*/g))barriers.push([m.index,m.index+m[0].length]);
   // Explicit identities take precedence over a technical context. Never treat
   // a .NET namespace, method, or file extension as a DNS name.
-  for(const m of s.matchAll(/\b(?:(?:system|io|microsoft|management|windows|text|security|collections|reflection|convert|net|runtime)\.[a-z_][\w.]*|[\w.-]+\.(?:exe|dll|ps1|psm1|cmd|bat|pdb|sys|vbs|msi))\b/gi)){
+  for(const m of s.matchAll(/\b(?:(?:system|io|microsoft|management|windows|text|security|collections|reflection|convert|net|runtime)\.[a-z_][\w.]*|(?<![\w.-])[\w.-]{1,255}\.(?:exe|dll|ps1|psm1|cmd|bat|pdb|sys|vbs|msi))\b/gi)){
    if(/^(?:system|io|microsoft|management|windows|text|security|collections|reflection|convert|net|runtime)\./i.test(m[0])&&!/^(?:system\.(?:io|text|net|collections|management|security|reflection|runtime)|io\.(?:compression|file|memorystream)|microsoft\.powershell|management\.automation|windows\.powershell)\b/i.test(m[0])&&s[m.index-1]!=='[')continue;
    technical.push([m.index,m.index+m[0].length]);
   }

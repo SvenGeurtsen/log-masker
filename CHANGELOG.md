@@ -18,3 +18,4 @@
 | v11 | Add the standalone app with embedded, spaCy and GLiNER models |
 | v12 | Restore the source modules, redact unnamed credentials, verify output separately and encrypt mappings |
 | v13 | Parse common SOC sources, link notations of one entity, add recipient profiles, Dutch interface and evaluation |
+| v14 | Scan repeated lines once, batch the local model, add a command line version, release packages and an SBOM |

@@ -28,8 +28,10 @@ jobs:
         with:
           python-version: '3.12'
       - name: Engine tests
-        run: node --test test/engine.test.mjs test/sources.test.mjs
+        run: node --test test/engine.test.mjs test/sources.test.mjs test/cli.test.mjs
       - name: Server tests
         run: python -m unittest discover -s test
       - name: Committed app matches the source
         run: node build.mjs --check Log-Masker.html
+      - name: Release files can be built
+        run: python package.py

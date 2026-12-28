@@ -20,9 +20,7 @@ def download(name,digest):
     p=Path(name)
     if p.is_file() and sha(p)==digest:
         return p
-    if name.endswith('.whl'):
-        url='https://github.com/explosion/spacy-models/releases/download/en_core_web_lg-3.8.0/'+p.name
-    elif name.startswith('models/encoder/'):
+    if name.startswith('models/encoder/'):
         url='https://huggingface.co/microsoft/deberta-v3-base/resolve/8ccc9b6f36199bec6961081d44eb72fb3f7353f3/config.json'
     else:
         url='https://huggingface.co/gliner-community/gliner_medium-v2.5/resolve/88c3b98b57ad5e7d66fb209ed61c53f4b1fd05da/'+p.name
@@ -54,16 +52,12 @@ if __name__=='__main__':
     pip('--require-hashes','--only-binary',':all:','-r','requirements.lock',
         *(['--extra-index-url','https://download.pytorch.org/whl/cpu'] if sys.platform!='darwin' else []))
     hashes={line.split()[1]:line.split()[0] for line in Path('checksums.txt').read_text().splitlines()}
-    wheel=next(n for n in hashes if n.endswith('.whl'))
-    model=download(wheel,hashes.pop(wheel))
-    pip('--no-deps',str(model))
-    model.unlink()
     for name,digest in hashes.items():
         download(name,digest)
     cfg=Path('models/gliner/gliner_config.json')
     cfg.write_bytes(cfg.read_bytes().replace(b'microsoft/deberta-v3-base',b'models/encoder'))
     import server
     server.load()
-    if len(server.engines)!=2: raise SystemExit('Setup incomplete. Read the messages above.')
+    if 'GLiNER' not in server.engines: raise SystemExit('Setup incomplete. Read the messages above.')
     Path('.venv/ready').touch()
     print('Offline setup complete.')

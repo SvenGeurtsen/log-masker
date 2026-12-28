@@ -17,7 +17,7 @@ const CaseTools = (() => {
     function flag(type,start,end,scope=type,level) {
       const raw=text.slice(start,end);
       if(!raw || /^\[(?:[A-Z0-9]+_(?:IP)?\d{3,}|REDACTED)\](?::\d+)?$/.test(raw)) return;
-      if(ids.benign(raw)||policy.keep?.(raw)||(/USER|PERSON/.test(scope)&&ids.genericUser(raw))||/^NT (?:AUTHORITY|SERVICE)\\/i.test(text.slice(start,start+13)))return;
+      if(ids.benign(raw)||level!=='Blocked'&&policy.keep?.(raw)||(/USER|PERSON/.test(scope)&&ids.genericUser(raw))||/^NT (?:AUTHORITY|SERVICE)\\/i.test(text.slice(start,start+13)))return;
       const status=level?level:policy[scope]===false?'Excluded':type.endsWith('SECRET')?'Blocked':'Review';
       const location=start+'/'+end+'/'+scope;
       if(flagged.has(location))return;
@@ -107,11 +107,25 @@ const CaseTools = (() => {
     };
   }
   const wordy=k=>k.slice(k.indexOf('/')+1).toLowerCase();
+  const limits={chars:67108864,matches:1500000};
+  // One example line per template, most varied text first. The caller sends these to
+  // the external model and passes the answers back as options.answers.
+  function plan(docs, terms=[], options={}) {
+    const known=new Set(),found=new Map();
+    for(const text of docs)ids.collect(text,known);
+    const policy={...options,plan:found,catalog:customers.compile(options.customerNames),keep:keeper(options.keep),strict:true,extended:true,SECRET:true,hybrid:true,workspace:{},known};
+    policy.companies=CompanyClues.compile(docs,policy.catalog);
+    for(const text of docs)mask.find(text,terms,policy);
+    // Sentences and unknown words first. Pure field syntax rarely holds a new name.
+    const weight=k=>(k.match(/(?<![\p{L}\d_])\p{Lu}?\p{Ll}{2,}(?= )/gu)||[]).length;
+    return [...found].map(([key,v])=>({key,...v,w:weight(key)})).sort((a,b)=>b.w-a.w||b.n-a.n);
+  }
+  const answered=(planned,hits)=>new Map(planned.slice(0,hits.length).map((p,i)=>[p.key,{slots:p.slots,hits:hits[i]}]));
   function process(docs, terms=[], options={}, progress=()=>{}, saved=null) {
     // A credential can equal a username or appear again without its field name.
     // Repeat with the known credentials until none remains visible or reversible.
-    let secretValues=new Set();
-    const mlCache=new Map();
+    let secretValues=new Set(options.secretValues);
+    const mlCache=options.mlCache||new Map();
     for(let pass=0;pass<4;pass++) {
       const run=pass_(docs,terms,{...options,secretValues,mlCache},progress,saved);
       if(!run.repeat)return run;
@@ -120,8 +134,8 @@ const CaseTools = (() => {
     throw RangeError('Could not separate credentials from other values. Remove the credentials first.');
   }
   function pass_(docs, terms, options, progress, saved) {
-    if(!docs.length||docs.length>64||docs.reduce((a,t)=>a+t.length,0)>8388608)
-      throw RangeError('Use up to 64 documents and 8 MiB total.');
+    if(!docs.length||docs.length>64||docs.reduce((a,t)=>a+t.length,0)>limits.chars)
+      throw RangeError('Use up to 64 documents and 64 MiB total.');
     const known=new Set(), reserved=new Set(), dictionary=new Map(),originalAccounts=new Map();
     const workspace={reserved,labels:new Map((saved?.labels||[]).map(([k,v])=>[k.startsWith('MAC/')?'MAC/'+k.slice(4).replace(/[^\da-f]/gi,''):k.startsWith('EMAIL/')?'EMAIL/'+k.slice(6).toLowerCase():k,v])),networks:new Map(saved?.networks),counters:new Map(saved?.counters)};
     progress(2,'Indexing addresses');
@@ -129,7 +143,9 @@ const CaseTools = (() => {
       ids.collect(text,known);for(const [v,t] of XDR.scan(text).accounts)originalAccounts.set(v,t);
       for(const [x] of text.matchAll(label)) reserved.add(x);
     }
-    for(const x of workspace.labels.values()) if(reserved.has(x)) throw RangeError('Input contains a label from this project. Start a new project to avoid collisions.');
+    // Parts of one large file announce every label-like text up front.
+    if(options.reserved) for(const x of options.reserved) reserved.add(x);
+    else for(const x of workspace.labels.values()) if(reserved.has(x)) throw RangeError('Input contains a label from this project. Start a new project to avoid collisions.');
     const policy={...options,keep:keeper(options.keep),originalAccounts,catalog:customers.compile(options.customerNames),strict:true,extended:true,SECRET:true,hybrid:!!options.hybrid,workspace,known};
     policy.companies=CompanyClues.compile(docs,policy.catalog);
     let count=0;
@@ -151,7 +167,7 @@ const CaseTools = (() => {
         if(s.quoted)delta+=2;
       }
       count+=r.spans.length;
-      if(count>150000) throw RangeError('More than 150,000 matches. Split the project.');
+      if(count>limits.matches) throw RangeError('More than 1,500,000 matches. Split the project.');
       for(const s of r.spans) {
         const val=text.slice(s.start,s.end);
         if(s.type==='SECRET') secrets.add(val);
@@ -172,7 +188,7 @@ const CaseTools = (() => {
       if(all.size>options.secretValues.size)return {repeat:all};
     }
     for(const key of [...workspace.labels.keys()])if(lower.has(wordy(key)))workspace.labels.delete(key);
-    if(options.secretValues.size)results[0].vendorReview=[...results[0].vendorReview,'A credential was reused elsewhere in this project. Every match is redacted'];
+    if(options.secretValues.size&&!options.reserved)results[0].vendorReview=[...results[0].vendorReview,'A credential was reused elsewhere in this project. Every match is redacted'];
     // Very short credentials match ordinary words, so they ask for review only.
     for(const s of secrets) if(s.length>=3) dictionary.set(s,s.length<6?'short credential':'SECRET');
     for(const [i,r] of results.entries()) {
@@ -183,7 +199,7 @@ const CaseTools = (() => {
       r.verified=true;
     }
     progress(100,'Review ready');
-    return {results,seed:{labels:[...workspace.labels],networks:[...workspace.networks],counters:[...workspace.counters]}};
+    return {results,secrets:[...new Set([...options.secretValues,...secrets])],seed:{labels:[...workspace.labels],networks:[...workspace.networks],counters:[...workspace.counters]}};
   }
   function mapping(r) {
     const map=new Map(r.pairs.map(([k,vs])=>[k,vs[0]]));
@@ -232,7 +248,7 @@ const CaseTools = (() => {
       'This log is pseudonymized. The same label always stands for the same value. [REDACTED] is a removed credential. Repeat labels exactly in your answer.\n\nLegend:\n')+
       rows.map(r=>r.label+' '+r.meaning+' ('+r.hits+'x)').join('\n')+'\n\nLog:\n'+results[index].text;
   }
-  return {process,audit,smart,mapping,legend,handover};
+  return {plan,answered,process,audit,smart,mapping,legend,handover};
 })();
 if(typeof module!=='undefined') module.exports=CaseTools;
 

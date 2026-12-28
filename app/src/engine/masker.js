@@ -25,7 +25,7 @@ const LogMasker = (() => {
   function scan(source, extra, policy) {
     const matches = [];
     function record(match) {
-      if (matches.length >= (policy.workspace ? 200000 : 40000)) throw RangeError('Too many matches. Split the input.');
+      if (matches.length >= (policy.workspace ? 2000000 : 40000)) throw RangeError('Too many matches. Split the input.');
       if (match.type!=='CUSTOM' && match.type!=='CLIENT') {
         const v=source.slice(match.start,match.end);
         if (extended.benign(v)) return;
@@ -220,19 +220,36 @@ const LogMasker = (() => {
       // Both models decode independent lines. Keep absolute offsets for review and restore.
       const context=[],neural=[],cache=policy.mlCache||new Map();
       let nextUpdate=0;
+      let fi=0;
+      const outside=[];
       for(const row of source.matchAll(/[^\r\n]+/g)){
-        const line=row[0];
-        let found=cache.get(line);
+        const line=row[0],from=row.index,to=from+line.length,pairs=[];
+        while(fi<fixed.length&&fixed[fi].end<=from)fi++;
+        for(let k=fi;k<fixed.length&&fixed[k].start<to;k++){
+          const p=[Math.max(0,fixed[k].start-from),Math.min(line.length,fixed[k].end-from)],last=pairs.at(-1);
+          if(last&&last[1]>=p[0])last[1]=Math.max(last[1],p[1]);else pairs.push(p);
+        }
+        const shape=Templates.of(line,pairs);
+        // Planning pass: collect one example per template for the external model.
+        if(policy.plan){
+          const known=policy.plan.get(shape.key);
+          if(known)known.n++;else if(/\p{L}{2}/u.test(shape.key))policy.plan.set(shape.key,{line,slots:shape.slots,n:1});
+          continue;
+        }
+        let found=cache.get(shape.key);
         if(!found){
-          found=[ner.detect(line).filter(c=>c.score>=(policy.threshold??.45)),V10.detect(line)];
-          const used=cache.chars||0;if(used+line.length<2097152&&cache.size<16384){cache.set(line,found);cache.chars=used+line.length}
+          found={slots:shape.slots,hits:[ner.detect(line).filter(c=>c.score>=(policy.threshold??.45)),V10.detect(line)]};
+          if(cache.size<50000)cache.set(shape.key,found);
         }
-        for(let i=0;i<2;i++)for(const c of found[i]){
-          (i?neural:context).push({...c,start:c.start+row.index,end:c.end+row.index});
+        for(let i=0;i<2;i++)for(const c of Templates.project(found.hits[i],found.slots,shape.slots)){
+          (i?neural:context).push({...c,start:c.start+from,end:c.end+from});
         }
-        if(row.index>=nextUpdate){policy.reportML?.(row.index/source.length);nextUpdate=row.index+Math.max(8192,source.length/100)}
+        const extra=policy.answers?.get(shape.key);
+        if(extra)for(const c of Templates.project(extra.hits,extra.slots,shape.slots))outside.push({...c,start:c.start+from,end:c.end+from});
+        if(from>=nextUpdate){policy.reportML?.(from/source.length);nextUpdate=from+Math.max(8192,source.length/100)}
       }
-      const external=(policy.additional||[]).filter(c=>{
+      if(policy.plan)return [];
+      const external=(policy.additional||[]).concat(outside).filter(c=>{
         const v=source.slice(c.start,c.end);
         if(!['PERSON','LOCATION','ORG'].includes(c.type)||v.length<2||v.length>110)return false;
         if(!/^[\p{L}][\p{L}\p{M} .&’'-]*[\p{L}.]$/u.test(v))return false;
@@ -288,7 +305,7 @@ const LogMasker = (() => {
   }
 
   function check(source, extra, policy) {
-    if (source.length > (policy.workspace ? 8388608 : 1048576) || extra.length > 100 || extra.join('').length > 16384) {
+    if (source.length > (policy.workspace ? 67108864 : 1048576) || extra.length > 100 || extra.join('').length > 16384) {
       throw RangeError('Use up to 1 MiB of text and 100 terms (16 KiB total).');
     }
   }

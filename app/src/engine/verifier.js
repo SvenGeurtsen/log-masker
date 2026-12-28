@@ -21,7 +21,7 @@ const OutputVerifier=(()=>{
   each('Review','Possible password',/\b(?:pass\w*|pwd|wachtwoord|secret|credential\w*)\b["']?[ \t]*(?:[:=]|is|was)[ \t]*["']?((?![\/~])[^\s"',;\[]{4,})/gi);
   each('Review','Possible command-line password',/\s-(?:p|pw)[ =]?([^\s"'-][^\s"']*[\d!@#$%^&*][^\s"']*)/g);
   each('Review','Obfuscated IP address',/\d{1,3}(?:\[\.\]|\(\.\)|\[dot\]|-|_)\d{1,3}(?:\[\.\]|\(\.\)|\[dot\]|-|_|\.)\d{1,3}(?:\[\.\]|\(\.\)|\[dot\]|-|_|\.)\d{1,3}(?![\d-])/gi);
-  each('Review','Obfuscated email address',/[\w.+-]+(?:\[@\]|\(at\)|\[at\]|%40)[\w.\[\]-]+/gi);
+  each('Review','Obfuscated email address',/(?<![\w.+-])[\w.+-]{1,128}(?:\[@\]|\(at\)|\[at\]|%40)[\w.\[\]-]+/gi);
   each('Review','Possible MAC address',/\b(?:[\da-f]{4}\.){2}[\da-f]{4}\b/gi);
   each('Review','Long number near personal data',/\b(?:bsn|burgerservice\w*|iban|rekening\w*|creditcard|tel(?:efoon)?|mobiel|phone)\b[^\d\r\n]{0,20}(\d[\d .-]{6,}\d)/gi);
   each('Review','Partly masked user folder',/[\\/]Users[\\/]+\[[A-Z]+_\d+\]([ .][^\\/\r\n]+)(?=[\\/])/gi);

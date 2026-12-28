@@ -6,7 +6,7 @@ import {fileURLToPath} from 'node:url'
 import {mask} from './engine.mjs'
 const here=fileURLToPath(new URL('.',import.meta.url)),home=process.argv[2]||fileURLToPath(new URL('..',import.meta.url))
 const py=home+(process.platform==='win32'?'/.venv/Scripts/python.exe':'/.venv/bin/python')
-const code='import server,json,sys\nserver.load()\nassert len(server.engines)==2\nprint(json.dumps([[server.scan([c["log"]]) for c in json.loads(open(f,encoding="utf8").read().replace("{+}",""))] for f in sys.argv[1:]]))'
+const code='import server,json,sys\nserver.load()\ndef lm(t):\n    import re\n    r=[(m.start(),m[0]) for m in re.finditer(r"[^\\r\\n]+",t)]\n    return {"hits":[[dict(h,start=h["start"]+server.units(t[:p]),end=h["end"]+server.units(t[:p])) for (p,_),x in zip(r,server.scan([l for _,l in r])["hits"]) for h in x]]}\nassert server.engines\nprint(json.dumps([[lm(c["log"]) for c in json.loads(open(f,encoding="utf8").read().replace("{+}",""))] for f in sys.argv[1:]]))'
 const files=['regression.json','soc-cases.json'].map(f=>here+f)
 const [a,b]=JSON.parse(execFileSync(py,['-c',code,...files],{cwd:home,encoding:'utf8',maxBuffer:1<<28,stdio:['ignore','pipe','ignore']}).trim().split('\n').at(-1))
 // {+} splits token-like fixtures so that secret scanners do not flag them.

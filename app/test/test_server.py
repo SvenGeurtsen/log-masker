@@ -1,10 +1,19 @@
 """Server behaviour that does not need the downloaded models."""
+import http.client
+import json
 import sys
+import threading
 import unittest
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 import server
+
+
+def finds(word):
+    def engine(texts):
+        return [[(t.index(word), t.index(word) + len(word), 'PERSON', .9)] if word in t else [] for t in texts]
+    return engine
 
 
 class ScanTest(unittest.TestCase):
@@ -13,24 +22,62 @@ class ScanTest(unittest.TestCase):
 
     tearDown = setUp
 
+    def found(self, lines):
+        return [[line.encode('utf-16-le')[h['start'] * 2:h['end'] * 2].decode('utf-16-le') for h in hits]
+                for line, hits in zip(lines, server.scan(lines)['hits'])]
+
     def test_offsets_count_utf16_units(self):
-        server.engines['x'] = lambda s: [(s.index('Bob'), s.index('Bob') + 3, 'PERSON', .9)] if 'Bob' in s else []
-        text = '\U0001F600 Bob\r\nBob'
-        hits = server.scan([text])['hits'][0]
-        raw = text.encode('utf-16-le')
-        self.assertEqual([raw[h['start'] * 2:h['end'] * 2].decode('utf-16-le') for h in hits], ['Bob', 'Bob'])
+        server.engines['x'] = finds('Bob')
+        self.assertEqual(self.found(['\U0001F600 Bob', 'none', 'Bob']), [['Bob'], [], ['Bob']])
+
+    def test_name_on_a_window_border_is_found_once(self):
+        server.engines['x'] = finds('Bobbie')
+        for before in (200, 250, 253, 256, 300, 510, 515):
+            with self.subTest(before=before):
+                self.assertEqual(self.found(['.' * before + 'Bobbie' + '.' * 400]), [['Bobbie']])
 
     def test_failed_engine_is_reported_without_log_text(self):
-        def broken(s):
-            raise RuntimeError('quoted ' + s)
+        def broken(texts):
+            raise RuntimeError('quoted ' + texts[0])
         server.engines['broken'] = broken
         out = server.scan(['secret-line'])
-        self.assertEqual(out['failed'], {'broken': 'RuntimeError'})
+        self.assertEqual((out['failed'], out['engines']), ({'broken': 'RuntimeError'}, []))
         self.assertNotIn('secret-line', str(out))
 
-    def test_window_limit_is_reported(self):
-        server.engines['x'] = lambda s: []
-        self.assertTrue(server.scan(['\n'.join(map(str, range(600)))])['partial'])
+
+class RequestTest(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls):
+        cls.http = server.serve()
+        threading.Thread(target=cls.http.serve_forever, daemon=True).start()
+
+    @classmethod
+    def tearDownClass(cls):
+        cls.http.shutdown()
+        cls.http.server_close()
+
+    def post(self, body, **headers):
+        good = {'Origin': 'http://' + self.http.host, 'X-Log-Masker': '2', 'Content-Type': 'application/json'}
+        good.update({k.replace('_', '-'): v for k, v in headers.items()})
+        link = http.client.HTTPConnection(self.http.host, timeout=10)
+        try:
+            link.request('POST', '/scan', json.dumps(body), good)
+            return link.getresponse().status
+        finally:
+            link.close()
+
+    def test_only_the_local_page_may_scan(self):
+        self.assertEqual(self.post(['ok']), 200)
+        self.assertEqual(self.post(['ok'], Origin='http://evil.example'), 403)
+        self.assertEqual(self.post(['ok'], Host='evil.example'), 403)
+        self.assertEqual(self.post(['ok'], X_Log_Masker='1'), 403)
+        self.assertEqual(self.post(['ok'], Content_Type='text/plain'), 403)
+
+    def test_limits(self):
+        self.assertEqual(self.post(['x'] * 65), 400)
+        self.assertEqual(self.post(['two\nlines']), 400)
+        self.assertEqual(self.post({'a': 1}), 400)
+        self.assertEqual(self.post(['x' * (server.MAX_BYTES + 1)]), 400)
 
 
 if __name__ == '__main__':

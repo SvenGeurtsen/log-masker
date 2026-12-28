@@ -82,7 +82,8 @@ const SourceRules=(()=>{
    }
   }
   // key=value lines. CEF and LEEF values may contain spaces.
-  for(const row of text.matchAll(/[^\r\n]*=[^\r\n]*/g)){
+  for(const row of text.matchAll(/[^\r\n]+/g)){
+   if(!row[0].includes('='))continue;
    const line=row[0],cef=/\b(?:CEF|LEEF):\d/.test(line);
    const re=cef?/(?<![\w.])([A-Za-z][\w.]{1,60})=([^=]*?)(?=\s+[\w.]+=|\s*$)/g:/(?<![\w.%&?/-])([A-Za-z][\w.]{1,60})=(?:"([^"]*)(?=")|([^\s"',;|&]+))/g;
    for(const m of line.matchAll(re)){
@@ -95,8 +96,9 @@ const SourceRules=(()=>{
   }
   tables(text,value,protect);
   // Directory names. The last DC part is usually a public suffix or "local".
-  for(const row of text.matchAll(/[^\r\n]*\bDC=[^\r\n]*/gi)){
+  if(/\bDC=/i.test(text))for(const row of text.matchAll(/[^\r\n]+/g)){
    const line=row[0];
+   if(!/\bDC=/i.test(line))continue;
    for(const m of line.matchAll(/(?<![\w])(CN|DC)=((?:\\.|[^,;"\\+<>=\r\n|])+)/gi)){
     const start=row.index+at(m,2),v=m[2],rest=line.slice(m.index+m[0].length,m.index+m[0].length+400);
     if(m[1].toUpperCase()==='DC'){

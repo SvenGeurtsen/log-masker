@@ -7,6 +7,9 @@ const Entities=(()=>{
   const text=(i,s)=>docs[i].slice(s.start,s.end);
   // 1. A named field decides the type of the same value in free text.
   const strong=new Map(),votes=new Map();
+  // Identities seen elsewhere in a large file that is processed in parts.
+  const evidence=(policy.evidence||[]).map(k=>[k.slice(0,k.indexOf('/')),k.slice(k.indexOf('/')+1)]).filter(([t])=>['USER','HOST','EMAIL','FIREWALL','SERIAL','DOMAIN'].includes(t));
+  for(const [type,v] of evidence)if(!strong.has(v)||type!=='DOMAIN')strong.set(v,{type,sure:true});
   all.forEach((spans,i)=>spans.forEach(s=>{
    if(s.hex||['SECRET','CUSTOM','CLIENT'].includes(s.type))return;
    const v=low(text(i,s));
@@ -24,17 +27,19 @@ const Entities=(()=>{
    if(['USER','PERSON','HOST'].includes(s.type)&&/^[\w-]{2,15}\$$/.test(v)){s.type='HOST';s.canon=v.slice(0,-1)}
   }));
   // 2. Repeat known identities that appear without a field name.
-  spread(docs,all,policy);
+  spread(docs,all,policy,evidence);
   // 3. Join notations of one host or account when the match is unambiguous.
   const bare=new Set(),full=new Map(),users=new Set(),mail=new Map();
+  const note=(type,v)=>{
+   if(type==='HOST'&&!v.includes('.'))bare.add(v);
+   if((type==='HOST'||type==='DOMAIN')&&v.includes('.')){const k=v.split('.')[0];(full.get(k)||full.set(k,new Set()).get(k)).add(v)}
+   if(type==='USER')users.add(v);
+   if(type==='EMAIL'){const k=v.split('@')[0];(mail.get(k)||mail.set(k,new Set()).get(k)).add(v)}
+  };
+  evidence.forEach(([t,v])=>note(t,v));
   const canon=(i,s)=>s.canon||low(text(i,s));
   all.forEach((spans,i)=>spans.forEach(s=>{
-   if(s.hex)return;
-   const v=canon(i,s);
-   if(s.type==='HOST'&&!v.includes('.'))bare.add(v);
-   if((s.type==='HOST'||s.type==='DOMAIN')&&v.includes('.')){const k=v.split('.')[0];(full.get(k)||full.set(k,new Set()).get(k)).add(v)}
-   if(s.type==='USER')users.add(v);
-   if(s.type==='EMAIL'){const k=v.split('@')[0];(mail.get(k)||mail.set(k,new Set()).get(k)).add(v)}
+   if(!s.hex)note(s.type,canon(i,s));
   }));
   all.forEach((spans,i)=>spans.forEach(s=>{
    if(s.hex||s.client)return;
@@ -51,15 +56,21 @@ const Entities=(()=>{
   }));
   return all;
  }
- function spread(docs,all,policy){
+ function spread(docs,all,policy,evidence=[]){
   const single=new Map(),phrases=new Map();
+  const learn=(type,v)=>{
+   const k=low(v);
+   if(!['USER','HOST','FIREWALL','SERIAL'].includes(type)||!/^[\w.$-]+$/.test(v)||policy[type]===false)return false;
+   if(IdentityRules.genericUser(k)||/^\d+$/.test(k)&&k.length<8)return true;
+   if(/[\d_.-]/.test(k)&&/[a-z\d]{3}/.test(k)?k.length>=4:k.length>=5&&!IC.isWord(k))single.set(k,type);
+   return true;
+  };
+  evidence.forEach(([t,v])=>learn(t,v));
   all.forEach((spans,i)=>spans.forEach(s=>{
    if(s.hex||policy[s.type]===false)return;
-   const v=docs[i].slice(s.start,s.end),k=low(v);
-   if(['USER','HOST','FIREWALL','SERIAL'].includes(s.type)&&/^[\w.$-]+$/.test(v)){
-    if(IdentityRules.genericUser(k)||/^\d+$/.test(k)&&k.length<8)return;
-    if(/[\d_.-]/.test(k)&&/[a-z\d]{3}/.test(k)?k.length>=4:k.length>=5&&!IC.isWord(k))single.set(k,s.type);
-   }else if(['PERSON','ORG'].includes(s.type)&&/^\p{Lu}[\p{L}.'-]*(?: [\p{L}.'-]+)+$/u.test(v)&&v.length>=6&&(s.detector!=='ner'||s.score>=.8))phrases.set(v,s.type);
+   const v=docs[i].slice(s.start,s.end);
+   if(learn(s.type,v))return;
+   if(['PERSON','ORG'].includes(s.type)&&/^\p{Lu}[\p{L}.'-]*(?: [\p{L}.'-]+)+$/u.test(v)&&v.length>=6&&(s.detector!=='ner'||s.score>=.8))phrases.set(v,s.type);
   }));
   docs.forEach((text,i)=>{
    const spans=all[i],found=[];let at=0;

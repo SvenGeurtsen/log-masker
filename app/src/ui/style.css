@@ -290,3 +290,4 @@ header .bar{gap:16px}
 #profileRow small{font:13px system-ui}
 .resultMode #profileRow{display:none}
 #language{min-width:44px}
+.plainNote{margin:10px 20px 0;color:#ffdba3;font-size:13px}

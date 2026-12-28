@@ -10,7 +10,14 @@ const say = text => { const m=el('message');m.classList.remove('failed');m.setAt
 const fail = text => { say('');const m=el('message');m.classList.add('failed');m.setAttribute('role','alert');m.textContent = text;m.scrollIntoView({block:'nearest'}); };
 let docs=[''], names=[''], active=0, batch=null, seed=null, job=null, revision=0;
 const current=()=>batch?.results[active];
-const maxBytes=8*1024*1024;
+const maxBytes=64*1024*1024;
+// A text box cannot hold a large log. Show the start and keep the full text in memory.
+const editable=2*1024*1024;
+function showInput(){
+  const text=docs[active],long=text.length>editable;
+  input.readOnly=long;input.value=long?text.slice(0,100000):text;
+  el('longNote').hidden=!long;
+}
 const categories = {
   PRIVATE:'Private IPs', PUBLIC:'Public IPs', SPECIAL:'Special-purpose IPs',
   EVENT:'XDR event IDs', INSTANCE:'XDR correlation IDs', SID:'Windows SIDs', GUID:'GUIDs & UUIDs', CUSTOMER:'Customer IDs', USER:'Usernames', HOST:'Hostnames', FIREWALL:'Firewall names', SERIAL:'Firewall serials', DOMAIN:'Domains', EMAIL:'Email addresses',
@@ -105,11 +112,11 @@ const localService=location.protocol==='http:'&&location.hostname==='127.0.0.1';
 function setML(on){
  ml=on;
  const badge=el('mlBadge');
- const complete=on&&advanced.length===2&&!partialScan;
+ const complete=on&&advanced.length===1&&!partialScan;
  badge.className=complete?'on':on?'limited':'off';
  badge.textContent=complete?'ML Connected':on?'ML Limited':'ML Disconnected';
  badge.title=on?['Embedded models',...advanced].join(' · ')+(partialScan?' · Partial advanced scan':''):'Rules only';
- el('modelLine').textContent=on?'Embedded ✓   ·   '+['spaCy','GLiNER'].map(n=>n+(advanced.includes(n)?' ✓':' unavailable')).join('   ·   ')+(partialScan?'   ·   Advanced coverage incomplete. Check remaining values.':''):'Only field rules available. Check the output carefully.';
+ el('modelLine').textContent=on?'Embedded ✓   ·   GLiNER '+(advanced.includes('GLiNER')?'✓':'unavailable')+(partialScan?'   ·   Advanced coverage incomplete. Check remaining values.':''):'Only field rules available. Check the output carefully.';
 }
 function workerSource(){
  return [...document.querySelectorAll('script[data-engine]')].map(s=>s.textContent).join('\n')+'\n'+probe.toString()+'\n';
@@ -129,7 +136,14 @@ function probe() {
   if(!hits.some(x=>x.type==='USER'&&Number.isFinite(x.score))) throw Error('Probe failed');
 }
 function workerMain() {
-  self.onmessage=({data:{docs,terms,options,seed}})=>{
+  let planned=null;
+  self.onmessage=({data:{docs,terms,options,seed,hits,plan}})=>{
+    if(plan){
+      try{planned=CaseTools.plan(docs,terms,options);postMessage({lines:planned.map(p=>p.line)})}
+      catch{planned=null;postMessage({lines:[]})}
+      return;
+    }
+    if(planned&&hits)options.answers=CaseTools.answered(planned,hits);
     function run() {
       if(options.hybrid){try{probe()}catch{throw Error('Local ML failed')}}
       return CaseTools.process(docs,terms,options,(value,phase)=>postMessage({value,phase}),seed);
@@ -175,17 +189,17 @@ function list(){
   el('docs').value=String(active);
 }
 function change(){
-  list();input.value=docs[active];
+  list();showInput();
   el('lines').textContent=docs[active]?(docs[active].match(/\n/g)?.length||0)+1+' lines':'';
   empty();if(batch)render();
 }
 function add(parts,titles=[]) {  const demo=docs.length===1&&docs[0]===demoLog;
   const all=docs.length===1&&(!docs[0]||demo) ? parts : docs.concat(parts);
-  if(all.length>64||all.reduce((a,s)=>a+new Blob([s]).size,0)>maxBytes)return fail('Project limit is 64 documents and 8 MiB total.');
+  if(all.length>64||all.reduce((a,s)=>a+new Blob([s]).size,0)>maxBytes)return fail('Project limit is 64 documents and 64 MiB total.');
   names=(all.length===parts.length?[]:names).concat(parts.map((_,i)=>titles[i]||''));
   docs=all;active=docs.length-parts.length;reset();change();say('Run Analyze to update all files.');
 }
-input.oninput=()=>{docs[active]=input.value;reset();list();};
+input.oninput=()=>{if(input.readOnly)return;docs[active]=input.value;reset();list();};
 el('clientNames').oninput=()=>{
   const n=el('clientNames').value.split(/[|\n]/).filter(s=>s.trim()).length;
   el('clientCount').textContent=n?' · '+n+' active':'';
@@ -249,7 +263,7 @@ input.addEventListener('beforeinput',e=>{if(input.value===demoLog&&e.inputType==
 el('open').onclick=()=>el('files').click();
 el('files').onchange=async e=>{
   const files=[...e.target.files];e.target.value='';if(!files.length)return;
-  if(files.length>64||files.reduce((n,f)=>n+f.size,0)>maxBytes)return say('Choose up to 64 UTF-8 files, 8 MiB total.');
+  if(files.length>64||files.reduce((n,f)=>n+f.size,0)>maxBytes)return say('Choose up to 64 UTF-8 files, 64 MiB total.');
   const id=revision;
   try {
     const parts=[];
@@ -267,9 +281,38 @@ function manual(s) {
   el('CUSTOM').checked=true;el('manual').open=true;updatePolicy();list();
 }
 el('select').onclick=()=>manual(input.value.slice(input.selectionStart,input.selectionEnd));
+// Send distinct lines in small batches. The user can stop waiting and continue
+// with the answers so far. A slow computer then still gives a result.
+const modelBudget=180000;
+async function askModel(lines,worker){
+  const hits=[],abort=job.abort=new AbortController(),end=Date.now()+modelBudget;
+  let enough=false;
+  el('enough').hidden=false;el('enough').onclick=()=>{enough=true;el('enough').hidden=true};
+  try{
+    while(hits.length<lines.length&&!enough&&Date.now()<end){
+      // The server accepts 64 lines and 1 MiB per request. Longer lines stay with the embedded model.
+      const part=[];let size=0;
+      while(hits.length+part.length<lines.length&&part.length<32){
+        const next=lines[hits.length+part.length],line=next.length>65536?'':next;
+        if(part.length&&size+line.length>65536)break;
+        part.push(line);size+=line.length;
+      }
+      el('phase').textContent='Local model · '+hits.length+' of '+lines.length+' distinct lines';el('progress').value=100*hits.length/lines.length;
+      const r=await fetch('/scan',{method:'POST',headers:{'Content-Type':'application/json','X-Log-Masker':'2'},body:JSON.stringify(part),signal:abort.signal,redirect:'error',cache:'no-store'});
+      if(!r.ok)throw Error();
+      const result=await r.json();
+      if(job?.worker!==worker)return null;
+      advanced=result.engines;if(!result.engines.length)break;
+      hits.push(...result.hits);
+    }
+  }catch{if(job?.worker!==worker)return null}
+  finally{el('enough').hidden=true}
+  partialScan=hits.length<lines.length;
+  return hits;
+}
 async function run(keep=false,omit=null){
   reset(keep);list();if(!docs.some(s=>s.trim()))return say('Paste a log or add files first.');
-  if(docs.reduce((a,s)=>a+new Blob([s]).size,0)>maxBytes)return say('Project limit is 8 MiB.');
+  if(docs.reduce((a,s)=>a+new Blob([s]).size,0)>maxBytes)return say('Project limit is 64 MiB.');
   try {
     const options={...settings(),hybrid:!(omit&&rv?.data.rulesOnly),rejections,omit};
     const code=workerSource()+'('+workerMain.toString()+')();';
@@ -279,6 +322,7 @@ async function run(keep=false,omit=null){
     say('Processing locally…');
     worker.onmessage=({data})=>{
       if(job?.worker!==worker)return;
+      if(data.lines){job.planned?.(data.lines);return;}
       if(data.phase){el('phase').textContent=data.phase;el('progress').value=data.value;return;}
       stop();
       startup=null;if(data.error){if(data.mlFailed)setML(false);return fail(data.error);}
@@ -292,21 +336,16 @@ async function run(keep=false,omit=null){
     };
     worker.onerror=()=>{if(job?.worker===worker){stop();startup=null;setML(false);fail('Worker failed. No export created.');}};
     advanced=[];partialScan=false;
+    const texts=terms.value.split('\n').filter(Boolean);
+    let hits=null;
     if(localService&&options.hybrid){
-      el('phase').textContent='Checking with local CPU models…';
-      const abort=job.abort=new AbortController();
-      const timer=setTimeout(()=>abort.abort(),180000);
-      try{
-        const r=await fetch('/scan',{method:'POST',headers:{'Content-Type':'application/json','X-Log-Masker':'1'},
-          body:JSON.stringify(docs),signal:abort.signal,redirect:'error',cache:'no-store'});
-        if(!r.ok)throw Error();
-        const result=await r.json();
-        if(job?.worker!==worker)return;
-        advanced=result.engines;partialScan=result.partial||!!result.failed?.length;options.remoteHits=result.hits;
-      }catch{if(job?.worker!==worker)return;partialScan=true}
-      finally{clearTimeout(timer)}
+      el('phase').textContent='Preparing text for the local model';
+      const lines=await new Promise(done=>{job.planned=done;worker.postMessage({plan:true,docs,terms:texts,options})});
+      if(job?.worker!==worker)return;
+      hits=await askModel(lines,worker);
+      if(job?.worker!==worker)return;
     }
-    worker.postMessage({docs,terms:terms.value.split('\n').filter(Boolean),options,seed});
+    worker.postMessage({docs,terms:texts,options,seed,hits});
   }catch(e){stop();startup=null;setML(false);fail(e instanceof RangeError?e.message:'Local worker unavailable.');}
 }
 el('run').onclick=()=>run();
@@ -427,22 +466,7 @@ el('preview').onclick=()=>{
     }
   }catch{el('stats').textContent='Could not process this response.';}
 };
-// File layout: 16-byte salt, 12-byte IV, AES-256-GCM ciphertext. The purpose is
-// authenticated, so a label dictionary cannot be opened as a mapping.
-async function vaultKey(password,salt){
-  const base=await crypto.subtle.importKey('raw',new TextEncoder().encode(password),'PBKDF2',false,['deriveKey']);
-  return crypto.subtle.deriveKey({name:'PBKDF2',hash:'SHA-256',salt,iterations:600000},base,{name:'AES-GCM',length:256},false,['encrypt','decrypt']);
-}
-const sealing=(iv,purpose)=>({name:'AES-GCM',iv,additionalData:new TextEncoder().encode(purpose)});
-async function seal(text,password,purpose){
-  const head=crypto.getRandomValues(new Uint8Array(28));
-  const data=await crypto.subtle.encrypt(sealing(head.slice(16),purpose),await vaultKey(password,head.slice(0,16)),new TextEncoder().encode(text));
-  const file=new Uint8Array(28+data.byteLength);file.set(head);file.set(new Uint8Array(data),28);return file;
-}
-async function unseal(file,password,purpose){
-  const bytes=new Uint8Array(await file.arrayBuffer());
-  return new TextDecoder().decode(await crypto.subtle.decrypt(sealing(bytes.slice(16,28),purpose),await vaultKey(password,bytes.slice(0,16)),bytes.slice(28)));
-}
+const {seal,unseal}=Sealing;
 // Explicit local export of the label dictionary. No raw documents or passwords are serialized.
 async function vault(file){
   const note=s=>el('vaultStatus').textContent=s;
@@ -508,7 +532,7 @@ el('run').textContent='Analyze →';
 const sidebar=document.createElement('aside');
 sidebar.innerHTML='<section><h2>☷   Detection guide</h2><ul><li>MAC addresses<b>Rules</b></li><li>Email addresses<b>Rules</b></li><li>Secrets &amp; API keys<b>Redact</b></li><li>Accounts &amp; hosts<b>Hybrid</b></li><li>People &amp; organizations<b>Hybrid</b></li><li>Locations &amp; amounts<b>ML</b></li></ul><p>Review blue ML matches before sharing. A clean check can still miss sensitive details.</p></section>';
 sidebar.append(el('kept'),el('clients'),el('settings'),el('manual'));
-const privacy=document.createElement('section');privacy.className='privacy';privacy.innerHTML='<h2>Local processing</h2><p>Logs stay on this device. The launcher sends them to local CPU models over loopback. Reloading clears the session. Up to 64 files and 8 MiB per project.</p>';sidebar.append(privacy);
+const privacy=document.createElement('section');privacy.className='privacy';privacy.innerHTML='<h2>Local processing</h2><p>Logs stay on this device. The launcher sends them to local CPU models over loopback. Reloading clears the session. Up to 64 files and 64 MiB per project.</p>';sidebar.append(privacy);
 grid.append(sidebar);main.append(el('remove'));$('.options').remove();
 left.querySelector('.foot').insertBefore(el('remove'),el('select'));
 grid.before($('.info'));grid.after(el('checks'));el('checks').after(right);right.id='out';

@@ -1,8 +1,8 @@
-// Synthetic, labelled documents. {TYPE:value} marks a sensitive value and
-// {KEEP:value} a value that must stay readable. Usage: node eval/generate.mjs [seed] [count]
+// Synthetic, labelled documents in two sets of log sources: first and second. {TYPE:value} marks a sensitive value and
+// {KEEP:value} a value that must stay readable. Usage: node eval/generate.mjs [seed] [count] [first|second]
 // Names, sources and layouts deliberately differ from the unit tests.
 import {pathToFileURL} from 'node:url'
-export function generate(seed=1,count=240){
+export function generate(seed=1,count=240,set='first'){
   let state=seed>>>0||1
   const rnd=()=>{state=Math.imul(state^state>>>15,state|1);state^=state+Math.imul(state^state>>>7,state|61);return((state^state>>>14)>>>0)/4294967296}
   let tick=seed*7919
@@ -45,10 +45,22 @@ export function generate(seed=1,count=240){
       `The password was reset to {SECRET:${p.secret}} and shared with {PERSON:${p.name}}.`,
       `{PERSON:${p.name}} confirmed {KEEP:the phishing email} also reached colleagues in {LOCATION:${p.city}}.`])
   }
+  // Written after the rules for v14 were finished. Results were recorded once, without tuning.
+  const second={
+    zeek:p=>`{"ts":1794464073.12,"id.orig_h":"{IP:${p.ip}}","id.resp_h":"{IP:${p.pub}}","method":"{KEEP:POST}","host":"{DOMAIN:${p.fqdn}}","uri":"{KEEP:/api/v2/upload}","username":"{USER:${p.user}}"}`,
+    checkpoint:p=>`time=1794464073|hostname={HOST:${p.host}}|product={KEEP:SmartDefense}|src={IP:${p.ip}}|dst={IP:${p.pub}}|src_user_name={USER:${p.user}}|action={KEEP:Prevent}`,
+    messagetrace:p=>`"2026-11-12T07:14:33","{EMAIL:${p.mail}}","{EMAIL:info@${p.slug}.example}","{KEEP:Factuur november}","{KEEP:Quarantined}","{IP:${p.pub}}"`,
+    esxi:p=>`2026-11-12T07:14:33.120Z {HOST:${p.host}} Hostd: [Originator@6876 sub=Vimsvc.ha-eventmgr] Event 991 : User {USER:${p.user}}@{IP:${p.ip}} {KEEP:logged in} as VMware-client/8.0`,
+    mysql:p=>`20261112 07:14:33,{HOST:${p.host}},{USER:${p.user}},{IP:${p.ip}},44,0,{KEEP:FAILED_CONNECT},,,1045`,
+    veeam:p=>`[12.11.2026 07:14:33] <01> {KEEP:Error}    Failed to connect to host {HOST:${p.host}}. Account: [{DOMAIN:${p.slug.toUpperCase()}}\\{USER:${p.user}}]. Access is denied.`,
+    teams:p=>`[07:14] {PERSON:${p.name}}: ik kan niet bij \\\\{HOST:${p.host}}\\{KEEP:administratie}, mijn nummer is +31 6 {PHONE:${int(10000000,99999999)}}`,
+    handover:(p,lang)=>lang==='nl'?`Dienstoverdracht: melding van {ORG:${p.org}} loopt nog. {PERSON:${p.name}} levert morgen de {KEEP:firewallconfiguratie} aan. Locatie {LOCATION:${p.city}}.`:`Shift handover: the {ORG:${p.org}} case is still open. {PERSON:${p.name}} will send the {KEEP:firewall config} tomorrow. Site {LOCATION:${p.city}}.`
+  }
+  if(set==='second'){for(const k of Object.keys(sources))delete sources[k];Object.assign(sources,second)}
   const names=Object.keys(sources),docs=[]
   for(let i=0;i<count;i++){
     const source=names[i%names.length],lang=next()<.5?'nl':'en'
-    const text=Array.from({length:source==='ticket'?1:3},()=>sources[source](make(lang),lang)).join('\n')
+    const text=Array.from({length:['ticket','teams','handover'].includes(source)?1:3},()=>sources[source](make(lang),lang)).join('\n')
     const spans=[];let log='',at=0
     for(const m of text.matchAll(/\{([A-Z]+):((?:[^{}])*)\}/g)){log+=text.slice(at,m.index);spans.push({type:m[1],start:log.length,end:log.length+m[2].length});log+=m[2];at=m.index+m[0].length}
     docs.push({id:source+'-'+i,source,lang,log:log+text.slice(at),spans})
@@ -56,4 +68,4 @@ export function generate(seed=1,count=240){
   return docs
 }
 if(process.argv[1]&&import.meta.url===pathToFileURL(process.argv[1]).href)
-  for(const d of generate(Number(process.argv[2]||1),Number(process.argv[3]||240)))console.log(JSON.stringify(d))
+  for(const d of generate(Number(process.argv[2]||1),Number(process.argv[3]||240),process.argv[4]))console.log(JSON.stringify(d))

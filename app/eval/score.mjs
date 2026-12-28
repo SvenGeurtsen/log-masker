@@ -9,7 +9,7 @@ const docs=fs.readFileSync(args[0],'utf8').trim().split('\n').map(l=>JSON.parse(
 let remote=args.includes('--hits')?JSON.parse(fs.readFileSync(args[args.indexOf('--hits')+1],'utf8')):[]
 if(py){
   const tmp=fs.mkdtempSync(os.tmpdir()+'/lm-')+'/docs.json';fs.writeFileSync(tmp,JSON.stringify(docs.map(d=>d.log)))
-  const code='import server,json,sys\nserver.load()\nprint(json.dumps([server.scan([d])["hits"][0] for d in json.load(open(sys.argv[1],encoding="utf8"))]))'
+  const code='import server,json,sys\nserver.load()\nimport re\ndef lm(t):\n    r=[(m.start(),m[0]) for m in re.finditer(r"[^\\r\\n]+",t)]\n    return [dict(h,start=h["start"]+server.units(t[:p]),end=h["end"]+server.units(t[:p])) for (p,_),x in zip(r,server.scan([l for _,l in r])["hits"]) for h in x]\nprint(json.dumps([lm(d) for d in json.load(open(sys.argv[1],encoding="utf8"))]))'
   remote=JSON.parse(execFileSync(py+(process.platform==='win32'?'/.venv/Scripts/python.exe':'/.venv/bin/python'),['-c',code,tmp],{cwd:py,encoding:'utf8',maxBuffer:1<<29,stdio:['ignore','pipe','ignore']}).trim().split('\n').at(-1))
 }
 const type={IPV6:'IP',FIREWALL:'HOST',CLIENT:'ORG',PHONE:'PHONE'}

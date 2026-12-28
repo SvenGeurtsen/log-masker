@@ -14,7 +14,7 @@ const Language=(()=>{
   [/^(All|Suggested|Selected|Unreviewed|Visible) {2}(\d+)$/,(_,a,n)=>({All:'Alles',Suggested:'Suggesties',Selected:'Geselecteerd',Unreviewed:'Niet beoordeeld',Visible:'Zichtbaar'})[a]+'  '+n],
   [/^(\d+) remaining warnings?\. /,'$1 resterende waarschuwing(en). '],[/^Scanning file (\d+) \/ (\d+)$/,'Bestand $1 / $2 scannen'],
   [/^Masking file (\d+) \/ (\d+)$/,'Bestand $1 / $2 maskeren'],[/^Verifying file (\d+) \/ (\d+)$/,'Bestand $1 / $2 controleren'],
-  [/^Line (\d+)$/,'Regel $1'],[/^(\d+) occurrences?$/,'$1 keer'],[/^(\d+) aliases loaded\. Run Analyze to apply\.$/,'$1 aliassen geladen. Kies Analyseren om ze toe te passen.'],
+  [/^(\d+) of (\d+) distinct lines$/,'$1 van $2 unieke regels'],[/^Line (\d+)$/,'Regel $1'],[/^(\d+) occurrences?$/,'$1 keer'],[/^(\d+) aliases loaded\. Run Analyze to apply\.$/,'$1 aliassen geladen. Kies Analyseren om ze toe te passen.'],
   [/^Masking would break the JSON on line (\d+)\. .*$/,'Maskeren zou de JSON op regel $1 breken. Controleer eigen termen die in de JSON-opmaak voorkomen.']
  ];
  const skip='#source,#result,#maprows .maprow span,#maprows code,.chip span,#context mark,#context .raw,#privateText,textarea,script,style,#docs';

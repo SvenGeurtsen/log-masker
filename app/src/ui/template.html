@@ -30,7 +30,7 @@
     </section>
     <div class="bar options">
       <div class="actions"><label for="docs">Project</label><select id="docs" aria-label="File"></select><button id="blank">+ New log</button><button id="remove">Remove</button></div>
-      <small>Shared labels · 64 files · 8 MiB total</small>
+      <small>Shared labels · 64 files · 64 MiB total</small>
     </div>
     <details id="settings">
       <summary>More masking settings <span id="policyStatus"></span></summary>
@@ -59,11 +59,12 @@
       <small>Applies to all files, even when ML is unavailable. Keep the original .txt private and reload it for each new session.</small>
     </details>
     <div id="warning" role="status" hidden></div>
-    <div id="busy" hidden class="bar"><progress id="progress" max="100"></progress><span id="phase" role="status"></span><button id="cancel">Cancel</button></div>
+    <div id="busy" hidden class="bar"><progress id="progress" max="100"></progress><span id="phase" role="status"></span><button id="enough" hidden>Continue without the rest</button><button id="cancel">Cancel</button></div>
     <div class="grid">
       <section>
         <div class="bar panelHead"><h2><span>01</span> Original log</h2><small id="lines"></small></div>
         <textarea id="source" aria-label="Original log" autocomplete="off" spellcheck="false" placeholder="Paste log entries here or load the example…"></textarea>
+        <p id="longNote" class="plainNote" hidden>This file is long. Only the start is shown. The whole file is processed.</p>
         <div class="bar foot">
           <button id="select" title="Select text in the original log first">+ Mask selection</button>
           <button id="run" class="primary">Analyze &nbsp; →</button>

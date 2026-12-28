@@ -95,3 +95,10 @@ test('no credential survives in the SOC cases',()=>{
   for(const c of JSON.parse(fs.readFileSync(new URL('./soc-cases.json',import.meta.url),'utf8').replaceAll('{+}','')))
     for(const v of c.mask)if(secret.test(v))assert.ok(!mask(c.log).text.includes(v),c.id+': '+v)
 })
+test('long unbroken text is scanned in linear time',()=>{
+  const n=60000
+  for(const [name,text] of Object.entries({letters:'a'.repeat(n),digits:'1'.repeat(n),dots:'a.'.repeat(n/2),dash:'A1-'.repeat(n/3),base64:'QUJD'.repeat(n/4),pairs:'a='.repeat(n/2),slashes:'\\'.repeat(n)})){
+    const start=performance.now();mask(text);const took=performance.now()-start
+    assert.ok(took<3000,name+' took '+took.toFixed(0)+' ms')
+  }
+})
