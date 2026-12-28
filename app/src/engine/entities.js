@@ -8,8 +8,13 @@ const Entities=(()=>{
   // 1. A named field decides the type of the same value in free text.
   const strong=new Map(),votes=new Map();
   // Identities seen elsewhere in a large file that is processed in parts.
-  const evidence=(policy.evidence||[]).map(k=>[k.slice(0,k.indexOf('/')),k.slice(k.indexOf('/')+1)]).filter(([t])=>['USER','HOST','EMAIL','FIREWALL','SERIAL','DOMAIN'].includes(t));
-  for(const [type,v] of evidence)if(!strong.has(v)||type!=='DOMAIN')strong.set(v,{type,sure:true});
+  // Each entry is [type, value, kind, count]. Kinds: sure field, rule, model.
+  const evidence=policy.evidence||[];
+  for(const [type,value,kind,n] of evidence){
+   const v=low(value);
+   if(kind==='model'){const m=votes.get(v)||new Map();m.set(type,(m.get(type)||0)+n);votes.set(v,m)}
+   else{const old=strong.get(v);if(!old||kind==='sure'&&!old.sure)strong.set(v,{type,sure:kind==='sure'})}
+  }
   all.forEach((spans,i)=>spans.forEach(s=>{
    if(s.hex||['SECRET','CUSTOM','CLIENT'].includes(s.type))return;
    const v=low(text(i,s));
@@ -36,7 +41,7 @@ const Entities=(()=>{
    if(type==='USER')users.add(v);
    if(type==='EMAIL'){const k=v.split('@')[0];(mail.get(k)||mail.set(k,new Set()).get(k)).add(v)}
   };
-  evidence.forEach(([t,v])=>note(t,v));
+  evidence.forEach(([t,v])=>note(t,low(v)));
   const canon=(i,s)=>s.canon||low(text(i,s));
   all.forEach((spans,i)=>spans.forEach(s=>{
    if(!s.hex)note(s.type,canon(i,s));
@@ -57,7 +62,7 @@ const Entities=(()=>{
   return all;
  }
  function spread(docs,all,policy,evidence=[]){
-  const single=new Map(),phrases=new Map();
+  const single=new Map(),phrases=new Map(),phrase=/^\p{Lu}[\p{L}.'-]*(?: [\p{L}.'-]+)+$/u;
   const learn=(type,v)=>{
    const k=low(v);
    if(!['USER','HOST','FIREWALL','SERIAL'].includes(type)||!/^[\w.$-]+$/.test(v)||policy[type]===false)return false;
@@ -65,12 +70,12 @@ const Entities=(()=>{
    if(/[\d_.-]/.test(k)&&/[a-z\d]{3}/.test(k)?k.length>=4:k.length>=5&&!IC.isWord(k))single.set(k,type);
    return true;
   };
-  evidence.forEach(([t,v])=>learn(t,v));
+  evidence.forEach(([t,v])=>{if(!learn(t,v)&&['PERSON','ORG'].includes(t)&&policy[t]!==false&&phrase.test(v)&&v.length>=6)phrases.set(v,t)});
   all.forEach((spans,i)=>spans.forEach(s=>{
    if(s.hex||policy[s.type]===false)return;
    const v=docs[i].slice(s.start,s.end);
    if(learn(s.type,v))return;
-   if(['PERSON','ORG'].includes(s.type)&&/^\p{Lu}[\p{L}.'-]*(?: [\p{L}.'-]+)+$/u.test(v)&&v.length>=6&&(s.detector!=='ner'||s.score>=.8))phrases.set(v,s.type);
+   if(['PERSON','ORG'].includes(s.type)&&phrase.test(v)&&v.length>=6&&(s.detector!=='ner'||s.score>=.8))phrases.set(v,s.type);
   }));
   docs.forEach((text,i)=>{
    const spans=all[i],found=[];let at=0;

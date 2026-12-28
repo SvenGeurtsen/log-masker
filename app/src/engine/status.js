@@ -4,6 +4,12 @@
 const RunStatus=(()=>{
  const tally=()=>({read:0,skipped:0,failed:0});
  const coverage=()=>({lines:0,templates:new Set(),embedded:tally(),model:tally()});
+  // Add the counts of one part of a large input to the total.
+ const merge=(total,part)=>{
+  total.lines+=part.lines;for(const t of part.templates)total.templates.add(t);
+  for(const k of ['embedded','model'])for(const n in total[k])total[k][n]+=part[k][n];
+  return total;
+ };
  const percent=(part,all)=>all?Math.floor(1000*part/all)/10:100;
  // run: {embedded, model:{requested, available, stopped}, documents, durationMs, cancelled}
  // stopped: null | 'time-limit' | 'user' | 'failed'
@@ -35,5 +41,14 @@ const RunStatus=(()=>{
   const complete=!['cancelled','model-unavailable','rules-only','partial'].includes(state)&&!has('model-partial')&&!has('embedded-partial')&&!has('model-unavailable')&&!has('rules-only');
   return {state,level:state==='blocked'||state==='cancelled'?'red':state==='ready'?'ready':'amber',reasons,complete,exportable:state!=='blocked'&&state!=='cancelled',approval:'required',warnings};
  }
- return {coverage,summary,of,percent};
+ // 0 is only possible when the caller asked for unattended use and nothing is open.
+ const exitCodes={done:0,error:1,review:2,blocked:3,model:4,incomplete:5};
+ function exitCode(status,{unattended=false,modelRequired=false}={}){
+  if(status.state==='cancelled')return exitCodes.incomplete;
+  if(status.state==='blocked')return exitCodes.blocked;
+  if(status.reasons.includes('model-unavailable'))return modelRequired?exitCodes.model:exitCodes.review;
+  if(!status.complete)return exitCodes.incomplete;
+  return unattended&&!status.warnings.high&&!status.warnings.medium&&!status.reasons.includes('nothing-masked')?exitCodes.done:exitCodes.review;
+ }
+ return {coverage,merge,summary,of,percent,exitCode,exitCodes};
 })();

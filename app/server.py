@@ -32,7 +32,7 @@ def load():
 
         def contextual(texts):
             with torch.inference_mode():
-                found = model.batch_predict_entities(texts, list(LABELS), threshold=.52, batch_size=BATCH)
+                found = model.inference(texts, list(LABELS), threshold=.52, batch_size=BATCH)
             return [[(e['start'], e['end'], LABELS[e['label']], float(e['score'])) for e in row] for row in found]
         if contextual(['John Smith lives in London.'])[0]:
             engines['GLiNER'] = contextual
