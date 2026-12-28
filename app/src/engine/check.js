@@ -1,0 +1,73 @@
+
+// Final check of one finished text. Combines three views:
+// 1. OutputVerifier, which knows nothing about the analysis.
+// 2. Consistency: a value masked in one place must not stay readable in another.
+// 3. Readable vendor fields, read back from the output.
+// Values that were left visible on purpose are listed as information, not as leaks.
+const OutputCheck=(()=>{
+ const severityOrder=['critical','high','medium','info'];
+ const legacy={critical:'Blocked',high:'Review',medium:'Review',info:'Excluded'};
+ const kinds={USER:'Readable account',HOST:'Readable device',DOMAIN:'Readable domain',PERSON:'Readable name',ORG:'Readable organization',EMAIL:'Email address',IP:'IP address',IPV6:'IP address',MAC:'MAC address',SID:'Windows SID',GUID:'GUID',SECRET:'Readable credential',FIREWALL:'Readable device',SERIAL:'Serial number'};
+ // context: {visible, keep, dictionary, secrets, catalog, off}. dictionary maps masked
+ // values in lower case to their type.
+ function run(text,context={}){
+  const {visible=[],keep=null,dictionary=new Map(),secrets=new Set(),catalog=null,off=()=>false}=context;
+  const lines=[0];for(let i=text.indexOf('\n');i>=0;i=text.indexOf('\n',i+1))lines.push(i+1);
+  const groups=new Map(),taken=[];
+  const place=(list,a,b)=>{let l=0,h=list.length;while(l<h){const m=(l+h)>>1;if(list[m][1]<=a)l=m+1;else h=m}return l};
+  const hits=(list,a,b)=>{const i=place(list,a,b);return i<list.length&&list[i][0]<b};
+  const chosen=visible.map(v=>[v.start,v.end]);
+  function flag(severity,type,start,end,scope=''){
+   // Trim quotes and brackets first. A label with a trailing quote is still a label.
+   while(start<end&&/["'(<{\s]/.test(text[start]))start++;
+   while(end>start&&/["')>},;\s]/.test(text[end-1]))end--;
+   const raw=text.slice(start,end);
+   if(!raw||/^\[?(?:[A-Z0-9]+_(?:IP)?\d{3,}|REDACTED)\]?(?::\d+)?$/.test(raw)||IdentityRules.benign(raw))return;
+   // Nothing but labels and punctuation is left.
+   if(raw.includes('[')&&!/[\p{L}\d]/u.test(raw.replace(/\[(?:[A-Z0-9]+_(?:IP)?\d{3,}|REDACTED)\]?|\b(?:Bearer|Basic)\b/gi,'')))return;
+   if(/USER|PERSON|account|name/i.test(scope+type)&&IdentityRules.genericUser(raw))return;
+   if(/^NT (?:AUTHORITY|SERVICE)\\/i.test(text.slice(start,start+13)))return;
+   if(severity!=='critical'){
+    if(hits(chosen,start,end)){severity='info';type='Left visible by reviewer'}
+    else if(keep?.(raw)){severity='info';type='On the keep-visible list'}
+    else if(scope&&off(scope)){severity='info';type='Category switched off'}
+   }
+   if(hits(taken,start,end))return;
+   taken.splice(place(taken,start,end),0,[start,end]);
+   const key=severity+'/'+type,g=groups.get(key)||{severity,status:legacy[severity],type,count:0,items:[]};
+   groups.set(key,g);g.count++;
+   if(g.items.length>=100)return;
+   let a=0,b=lines.length;while(a+1<b){const m=(a+b)>>1;if(lines[m]<=start)a=m;else b=m}
+   g.items.push({line:a+1,start,end});
+  }
+  for(const v of visible)flag('info','Left visible by reviewer',v.start,v.end);
+  // Known credentials that survived anywhere.
+  for(const s of secrets)if(s.length>=6)for(let a=text.indexOf(s);a>=0;a=text.indexOf(s,a+s.length))
+   if(!/[\p{L}\d]/u.test(text[a-1]||'')&&!/[\p{L}\d]/u.test(text[a+s.length]||''))flag('critical','Known credential',a,a+s.length);
+  for(const f of OutputVerifier.scan(text))flag(f.level,f.type,f.start,f.end,f.type);
+  // Masked elsewhere, readable here. Ordinary words that a model once masked are no evidence.
+  if(dictionary.size)for(const m of text.matchAll(/[\p{L}\d_$-]+(?:\.[\p{L}\d_$-]+)*/gu)){
+   const v=m[0].toLowerCase(),known=dictionary.get(v),t=known?.type;
+   // A model result is only repeated when the spelling is the same.
+   if(!t||known.exact&&known.exact!==m[0]||v.length<4||text[m.index-1]==='['||/^\s?[=:](?!\d)|^"\s?:/.test(text.slice(m.index+m[0].length,m.index+m[0].length+3)))continue;
+   if(!/[\d_.-]/.test(v)&&Lexicon.known(v)&&!Lexicon.name(v))continue;
+   flag('high','Masked elsewhere',m.index,m.index+m[0].length,t);
+  }
+  if(catalog)CustomerNames.each(text,catalog,m=>{if(!/\[[A-Z0-9]+_\d*$/.test(text.slice(Math.max(0,m.start-12),m.start)))flag('high','Known customer',m.start,m.end,'CLIENT')});
+  // Fixed formats and named fields, read back from the output.
+  const technical=XDR.scan(text);
+  for(const m of text.matchAll(/(?<![\w:])(?=[\da-f]{0,4}:)[\da-f:.]{4,45}(?![\w:])/gi)){const a=LogMasker.parseIP(m[0]);if(a&&!technical.inTech(m.index,m.index+m[0].length))flag('high','IP address',m.index,m.index+m[0].length,a.scope)}
+  IdentityRules.scan(text,null,m=>{if(m.type==='SECRET')flag('critical','Readable credential',m.start,m.end,'SECRET');else flag('high',kinds[m.type]||m.type,m.start,m.end,m.scope||m.type)});
+  for(const m of text.matchAll(/\b(?:password|secret|authorization|access_token|api[_-]?key|client_secret)["']?[ \t]*[:=][ \t]*("[^"\r\n]*"|'[^'\r\n]*'|(?:bearer|basic)[ \t]+[^\s,;}"']+|[^\s,;}]+)/gi)){
+   const v=m[1].replace(/^["']|["'\\]+$/g,'');
+   if(/^(?:null|true|false|\d{1,2}|\*+|\$[\w({].*|%\w+%|<[^>]*>)$/i.test(v)||/\[REDACTED\]/.test(v)||v.length<3||Lexicon.known(v))continue;
+   flag('critical','Readable credential',m.index+m[0].length-m[1].length,m.index+m[0].length,'SECRET');
+  }
+  SourceRules.each(text,null,m=>flag('high',kinds[m.type]||'Readable identity field',m.start,m.end,m.scope||m.type),()=>{},()=>{});
+  for(const h of IC.inspect(text).hits)flag('medium',kinds[h.type]||h.type,h.start,h.end,h.type);
+  // Layouts that a vendor parser could not follow are worth knowing, but are no leak.
+  for(const f of SocFields.scan(text).issues)flag('info',f.label,f.start,Math.min(text.length,f.start+1));
+  return [...groups.values()].sort((a,b)=>severityOrder.indexOf(a.severity)-severityOrder.indexOf(b.severity)||b.count-a.count);
+ }
+ return {run};
+})();

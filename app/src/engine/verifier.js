@@ -1,36 +1,108 @@
 
-// Second opinion on the finished output. Deliberately shares no pattern or helper
-// with the detectors: it looks for broad shapes, so a gap in one detector does not
-// silently become a gap here. Extra warnings are acceptable, silence is not.
+// Second opinion on the finished output. Reads only the output text and shares no
+// pattern or result with the detectors. It looks for what an identity looks like, so a
+// format the detectors do not know can still raise a warning.
 const OutputVerifier=(()=>{
  const label=/^\[?(?:[A-Z0-9]+_(?:IP)?\d{3,}|REDACTED)\]?$/;
+ // Names of products and public documentation that identify no customer.
+ const publicSite=/(?:^|\.)(?:microsoft\.com|microsoftonline\.com|windows\.com|windowsupdate\.com|office\.com|live\.com|msftconnecttest\.com|google\.com|gstatic\.com|googleapis\.com|amazonaws\.com|apple\.com|mozilla\.org|github\.com|w3\.org|xmlsoap\.org|oasis-open\.org|ietf\.org|openssh\.com|digicert\.com|verisign\.com|python\.org|nodejs\.org|debian\.org|ubuntu\.com|redhat\.com|cloudflare\.com|akamai\.net|vmware\.com|cisco\.com|paloaltonetworks\.com|fortinet\.com|mitre\.org)$/i;
+ const tld='(?:com|net|org|info|biz|eu|nl|be|de|fr|uk|ie|lu|es|pt|it|at|ch|dk|se|no|fi|pl|cz|us|ca|au|nz|io|ai|app|dev|cloud|online|shop|site|tech|amsterdam|frl|gov|edu|mil|int|local|lan|corp|internal|intern|intra|example|test)';
+ // Letters of names such as x64, sha256 and eth0.
+ const codes=/^(?:sha|md|aes|rsa|win|ipv|ip|http|https|tls|ssl|utf|iso|base|eth|ens|eno|tun|tap|wlan|vlan|vsys|port|x|v|k|m|ms|kb|mb|gb|cve|cwe|ta|id|uid|gid|pid|tid|log|level|lvl|ver|build|rev|page|line|step|phase|stage|type|class|cat|event|case|inc|req|chg|prb|ritm|sctask|ticket|rule|sid|cpu|disk|part|sda|nvme|usb|com|lpt|hkey|ntlmv|smbv|snmpv|oauth|log4j|esmtp|ec|t|s|p|q|w|az|utc|gmt|cest|cet|datastore|ethernet|vmnic|vmk|loopback|lo|bond|gigabitethernet|tengigabitethernet|fastethernet|php|python|java|jdk|net|office|exchange|server|windows|ubuntu|debian|centos|rhel|fgt|pa|asa|tz|fy|h|a|b|c|d|e|f|g|r|n|y|z|l|o|j|i)$/i;
  function entropy(s){
   const n=new Map();for(const c of s)n.set(c,(n.get(c)||0)+1);
   return [...n.values()].reduce((h,k)=>h-k/s.length*Math.log2(k/s.length),0);
  }
+ // A name for a device or account: letters that are no word, joined to a number or role.
+ function shaped(token){
+  const t=token.replace(/\$$/,'');
+  if(t.length<4||t.length>40||/^[\da-f]+$/i.test(t)||/^\d/.test(t)||/^[\d.:_-]+$/.test(t))return null;
+  if(/^[a-z]\d{5,8}$/i.test(t))return 'account';
+  if(/^(?:adm|svc|sa|a|t0|t1|ext|srv)[-_.][a-z][\w.-]{2,}$/i.test(t)&&!Lexicon.known(t.replace(/^[^-_.]+[-_.]/,'')))return 'account';
+  const parts=t.split(/[-_.]/),joined=parts.length>1;
+  // Interior capitals with digits are random identifiers, not names people give.
+  if((/[a-z]\d+[A-Z]|[A-Z]\d+[a-z]|\d[a-zA-Z]+\d+[a-zA-Z]+\d/.test(t)||/[A-Z]/.test(t.slice(1))&&/[a-z]/.test(t)&&t.length>12)&&!joined)return null;
+  if(joined&&/^(?:pc|laptop|lt|ws|srv|server|dc|fs|sql|vm|nas|sw|fw|ap|printer|nb|desktop)$/i.test(parts.at(-1))&&parts.length<=4)return 'host';
+  if(joined&&/^(?:pc|laptop|lt|ws|srv|dc|fs|vm|nas|sw|fw|ap|nb|desktop)$/i.test(parts[0])&&parts.length<=4&&parts.length>1)return 'host';
+  const m=/^([a-z]+(?:[-_][a-z]+){0,3})[-_]?(\d{1,6})$/i.exec(t);
+  if(!m)return null;
+  const words=m[1].split(/[-_]|(?<=[a-z])(?=[A-Z])/);
+  if(words.every(w=>codes.test(w)||Lexicon.known(w))||/^(?:us|eu|ap|sa|ca|me|af|il)-[a-z]+-\d$/.test(t))return null;
+  return /^(?:[a-z]+)$/.test(m[1])&&m[2].length>=3?'account':'host';
+ }
  function scan(text){
   const out=[];
-  const add=(level,type,start,end)=>{const v=text.slice(start,end);if(v&&!label.test(v)&&!/^\[?REDACTED/.test(v))out.push({level,type,start,end})};
-  const each=(level,type,re)=>{for(const m of text.matchAll(re)){const v=m[1]??m[0],end=m.index+m[0].length;add(level,type,end-v.length,end)}};
-  // Key material: any long base64 line close after a private key header.
+  const add=(level,type,start,end)=>{
+   const v=text.slice(start,end).replace(/^["'(<[{]+|["')>\]},;]+$/g,'');
+   if(!v||label.test(text.slice(start,end))||label.test(v)||/^(?:REDACTED|[A-Z0-9]+_(?:IP)?\d{3,})/.test(v))return;
+   out.push({level,type,start,end});
+  };
+  const each=(level,type,re,test)=>{for(const m of text.matchAll(re)){const v=m[1]??m[0],end=m.index+m[0].length;if(!test||test(v,m))add(level,type,end-v.length,end)}};
+
+  // Credentials.
   for(let at=text.indexOf('PRIVATE KEY');at>=0;at=text.indexOf('PRIVATE KEY',at+11)){
    const body=/[A-Za-z0-9+/=]{16,}/.exec(text.slice(at+11,at+400));
-   if(body)add('Blocked','Private key',at+11+body.index,at+11+body.index+body[0].length);
+   if(body)add('critical','Private key',at+11+body.index,at+11+body.index+body[0].length);
   }
-  each('Blocked','Token prefix',/\b(?:A[KS]IA[0-9A-Z]{12,}|gh[a-z]_\w{16,}|github_pat_\w{10,}|glpat-[\w-]{10,}|xox[a-z]-[\w-]{8,}|eyJ[\w-]{6,}\.[\w-]{6,}|AIza[\w-]{20,}|sk[-_][\w-]{16,})/g);
-  each('Review','Possible password',/\b(?:pass\w*|pwd|wachtwoord|secret|credential\w*)\b["']?[ \t]*(?:[:=]|is|was)[ \t]*["']?((?![\/~])[^\s"',;\[]{4,})/gi);
-  each('Review','Possible command-line password',/\s-(?:p|pw)[ =]?([^\s"'-][^\s"']*[\d!@#$%^&*][^\s"']*)/g);
-  each('Review','Obfuscated IP address',/\d{1,3}(?:\[\.\]|\(\.\)|\[dot\]|-|_)\d{1,3}(?:\[\.\]|\(\.\)|\[dot\]|-|_|\.)\d{1,3}(?:\[\.\]|\(\.\)|\[dot\]|-|_|\.)\d{1,3}(?![\d-])/gi);
-  each('Review','Obfuscated email address',/(?<![\w.+-])[\w.+-]{1,128}(?:\[@\]|\(at\)|\[at\]|%40)[\w.\[\]-]+/gi);
-  each('Review','Possible MAC address',/\b(?:[\da-f]{4}\.){2}[\da-f]{4}\b/gi);
-  each('Review','Long number near personal data',/\b(?:bsn|burgerservice\w*|iban|rekening\w*|creditcard|tel(?:efoon)?|mobiel|phone)\b[^\d\r\n]{0,20}(\d[\d .-]{6,}\d)/gi);
-  each('Review','Partly masked user folder',/[\\/]Users[\\/]+\[[A-Z]+_\d+\]([ .][^\\/\r\n]+)(?=[\\/])/gi);
-  for(const m of text.matchAll(/(?<![\w+/=\[-])[A-Za-z0-9+/_-]{20,200}={0,2}(?![\w+/=-])/g)){
-   const v=m[0];
-   if(/^(?:0x)?[\da-f-]+$/i.test(v)||!/\d/.test(v)||!/[a-z]/.test(v)||!/[A-Z]/.test(v)||v.split(/[\/_-]/).filter(x=>x.length>2).length>4)continue;
-   if(entropy(v)>=3.9)add('Review','Random-looking value',m.index,m.index+v.length);
+  each('critical','Token prefix',/\b(?:A[KS]IA[0-9A-Z]{12,}|gh[a-z]_\w{16,}|github_pat_\w{10,}|glpat-[\w-]{10,}|xox[a-z]-[\w-]{8,}|eyJ[\w-]{6,}\.[\w-]{6,}|AIza[\w-]{20,}|sk[-_](?:live|test|ant|proj)?[\w-]{16,})/g);
+  each('high','Possible password',/\b(?:password|passwd|passphrase|pwd|wachtwoord|secret)\b["']?[ \t]*(?:[:=]|is|was)[ \t]*["']?((?![\/~])[^\s"',;\[]{4,})/gi,v=>/\d|[^\w.-]/.test(v)&&!Lexicon.known(v));
+  each('high','Possible command-line password',/\s-(?:p|pw)[ =]?([^\s"'-][^\s"']*[\d!@#$%^&*][^\s"']*)/g,(v,m)=>!/^\d{1,5}(?::\d+)?$/.test(v));
+  each('high','Possible password',/(?<=\s)[/:|] ((?=[^\s"']*[A-Za-z])(?=[^\s"']*\d)(?=[^\s"']*[!@#$%^&*_?])[^\s"',;]{8,})/g);
+  // Encoded PowerShell is not decoded by the detectors.
+  each('high','Encoded command not inspected',/\s-e(?:nc|ncodedcommand|c)?\s+["']?([A-Za-z0-9+/]{16,}={0,2})/gi);
+
+  // Addresses in a form that survived.
+  each('high','IP address',/(?<![\w.:-])((?:\d{1,3}\.){3}\d{1,3})(?![\w.]*\.\d|\w)/g,v=>{const o=v.split('.').map(Number);return o.every(n=>n<256)&&!/^(?:0\.0\.0\.0|127\.0\.0\.1|255\.)/.test(v)&&(o[0]>9||o[0]===5||o[0]===8||o[0]===1)});
+  each('high','Obfuscated IP address',/(?<![\w-])\d{1,3}(?:\[\.\]|\(\.\)|\[dot\])\d{1,3}(?:\[\.\]|\(\.\)|\[dot\]|\.)\d{1,3}(?:\[\.\]|\(\.\)|\[dot\]|\.)\d{1,3}/gi);
+  each('medium','Address in a name',/\bip[-_]((?:\d{1,3}[-_]){3}\d{1,3})(?![\d-])/gi);
+  each('high','Email address',/(?<![\w.+%-])([\w.+-]{1,64}(?:@|%40|\[@\]|\(at\)|\[at\])(?!\[)[a-z0-9-]+(?:(?:\.|\[\.\])[a-z0-9-]+)+)/gi);
+  each('medium','MAC address',/(?<![\w:-])((?:[\da-f]{2}[:-]){5}[\da-f]{2}|(?:[\da-f]{4}\.){2}[\da-f]{4})(?![\w:-])/gi);
+  each('high','Personal number',/\b(?:bsn|burgerservice\w*|iban|rekening\w*|creditcard|tel(?:efoon)?|mobiel|phone)\b[^\d\r\n\[]{0,20}((?:[A-Z]{2}\d{2} ?)?\d[\d .-]{6,}\d)/gi);
+  each('medium','Partly masked user folder',/[\\/]Users[\\/]+\[[A-Z]+_\d+\]([ .][^\\/\r\n]+)(?=[\\/])/gi);
+
+  // Domain\user, but not a file path or registry key.
+  each('high','Windows account',/(?<![\w\\/:.%-])((?!(?:HK[A-Z_]+|BUILTIN|SYSTEM32|WINDOWS|SOFTWARE|MICROSOFT)\\)[A-Za-z][\w.-]{1,30}\\{1,2}[A-Za-z][\w.$-]{1,40})(?![\w\\.-]|\s?\\)/g,v=>!/\.(?:exe|dll|ps1|cmd|bat|sys|log|txt|docx?|xlsx?|pdf|zip)$/i.test(v)&&!/^(?:NT|AUTHORITY|SERVICE|LOCAL)\\/i.test(v));
+  each('high','Domain name',new RegExp('(?<![\\w@./\\\\-])((?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\\.){1,6}'+tld+')(?![\\w.-]*\\w|\\()','g'),v=>!publicSite.test(v)&&!/^(?:e|i|a|n)\.[a-z]/.test(v));
+  each('medium','Cloud account number',/\barn:aws[\w-]*:[\w-]*:[\w-]*:(\d{12}):/g);
+
+  // Tokens that look like a device or account name.
+  for(const m of text.matchAll(/(?<![\w.@\\/$%&=?-])[A-Za-z][\w-]*\$?(?![\w@\\]|\.\w|-\w)|(?<=[=:"'(\s/\\])[A-Za-z][\w-]*\d(?=["')\s,;/\\]|$)/g)){
+   if(text[m.index-1]==='['&&/^[A-Z0-9]+_(?:IP)?\d{3,}$/.test(m[0]))continue;
+   const kind=shaped(m[0]);if(kind)add('medium',kind==='host'?'Possible device name':'Possible account name',m.index,m.index+m[0].length);
   }
-  return out;
+
+  // A cue word followed by something that is not an ordinary word.
+  const unknown=v=>v.length>2&&/[a-z]/i.test(v)&&!Lexicon.known(v)&&!v.split(/[-_.]/).every(p=>!p||/^\d+$/.test(p)||codes.test(p)||Lexicon.known(p));
+  each('high','Account after a cue word',/\b(?:account|gebruiker|user(?:name)?|login|inlog|owner|eigenaar|sudo:|for user|logname)[ \t]*[:=]?[ \t]+["']?([A-Za-z][\w.-]*[\w$])(?!\S*[=(\\\[])/gi,unknown);
+  each('medium','Device after a cue word',/\b(?:host|server|laptop|werkstation|workstation|computer|machine|toestel|systeem|device|vm|processing|towards|richting|isolated|geïsoleerd)[ \t]*[:=(]{0,2}[ \t]*["']?([A-Za-z][\w.-]*\w)(?!\S*[=(\\\[])/gi,unknown);
+  // Identity fields in JSON and key=value text whose value is still readable.
+  each('high','Readable identity field',/["']?\b(?!(?:file|process|event|rule|policy|service|app|application|product|module|method|function|operation|task|schema|field|param|class|image|alert|signature|template|log|feature|resource_?group|display|activity|region|zone|workload|provider|os|agent_?type|user_?agent|user_?type|client_?app|device_?type|host_?type)\w*["']?[ \t]*[:=])(?:\w*(?:user|account|owner|caller|hostname|host|computer|machine|devicename|customer|klant|tenant|company|bedrijf|person|bucket|dnsdomain|upnsuffix|ntdomain|city|stad)(?:_?name)?|vm|creds?|contact|melder|aanvrager)["']?[ \t]*[:=][ \t]*["']?([A-Za-z\u00c0-\u024f][^"',;|\r\n\t{}\[\]=]{1,60})(?=["',;|\r\n\t}]|$|\s+\w+=)/gi,v=>!/^(?:true|false|null|none|unknown|n\/a|success\w*|failed|failure|local\w*|remote\w*)$/i.test(v.trim())&&v.trim().split(/\s+/).some(unknown));
+
+  // Names in sentences: after a greeting, in message headers, or unknown capitalised words.
+  each('medium','Possible person name',/^(?:beste|hoi|hallo|dag|hi|hello|dear|geachte(?: heer| mevrouw|\/mevrouw| heer\/mevrouw)*)[ \t]+(\p{Lu}[\p{L}'-]+|(?:van|de|der|den|ter|ten|el|al)\b[^,\r\n]{2,40})/gimu,v=>!/^(?:heer|mevrouw)/i.test(v)&&(!Lexicon.known(v)||Lexicon.name(v)));
+  each('medium','Possible person name',/^(?:from|to|cc|van|aan|caller|opened by|assigned to|requested for|toegewezen aan|aanvrager|melder|contactpersoon)[ \t]*:[ \t]*["']?(\p{Lu}[^<"'\[\r\n]{2,60}?)(?=["']?\s*(?:<|\[|$))/gimu,v=>v.split(/[ ,]+/).some(w=>/^\p{Lu}/u.test(w)&&!Lexicon.known(w)));
+  for(const row of text.matchAll(/[^\r\n]+/g)){
+   if(row[0].length>4000)continue;
+   const words=row[0].match(/(?<![\w[=:"./\\-])[a-zà-ÿ]{2,}(?![\w\]=:"/\\-])/g)||[];
+   if(words.length<3||(row[0].match(/[={}"|]/g)||[]).length>words.length/2)continue;
+   for(const m of row[0].matchAll(/(?<![\p{L}\d_[\\/.@'-])\p{Lu}\p{Ll}[\p{L}'-]*(?:[ ](?:(?:van|de|der|den|ter|ten|el|al|von|la|le)[ ]){0,2}\p{Lu}[\p{L}'.-]+){0,3}(?![\p{L}\d_\\/@]|\.\w)/gu)){
+    const list=m[0].split(' ').filter(w=>/^\p{Lu}/u.test(w)),odd=list.filter(w=>!w.replace(/\.$/,'').split(/-|(?<=[a-z])(?=[A-Z])/).every(p=>Lexicon.known(p)||/^[A-Z]{2,4}$/.test(p)));
+    if(!odd.length)continue;
+    const before=row[0].slice(0,m.index),opening=!before.trim()||/[.!?:\])-]\s*$/.test(before);
+    // One unknown word at the start of a sentence is usually just a verb or noun.
+    if(list.length===1&&opening&&!Lexicon.name(list[0]))continue;
+    add('medium','Possible name',row.index+m.index,row.index+m.index+m[0].length);
+   }
+  }
+  // Long random strings next to a word for a key.
+  each('medium','Random-looking value',/\b(?:key|token|secret|sig|signature|credential|sleutel)\w*["']?\s*[:=]\s*["']?([A-Za-z0-9+/_-]{20,200}={0,2})(?![\w+/=-])/gi,v=>!/^[\da-f-]+$/i.test(v)&&entropy(v)>=3.9);
+
+  // Keep the strongest warning for each place.
+  const rank={critical:0,high:1,medium:2};out.sort((a,b)=>rank[a.level]-rank[b.level]||a.start-b.start);
+  const taken=[],final=[];
+  const free=(a,b)=>{let l=0,h=taken.length;while(l<h){const m=(l+h)>>1;if(taken[m][1]<=a)l=m+1;else h=m}if(l<taken.length&&taken[l][0]<b)return false;taken.splice(l,0,[a,b]);return true};
+  for(const f of out)if(free(f.start,f.end))final.push(f);
+  return final.sort((a,b)=>a.start-b.start);
  }
- return {scan};
+ return {scan,shaped};
 })();
