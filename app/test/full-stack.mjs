@@ -1,29 +1,36 @@
-// Regression check with both Python models. Needs a completed setup.
-// Pass another installation folder to use its environment and models.
+// Release check with the real local model. Fails when a limit in quality.json is broken.
+// Uses the same planning and batches as the app. Needs a completed setup.
+// node test/full-stack.mjs [folder with .venv and models]
 import fs from 'node:fs'
-import {execFileSync} from 'node:child_process'
+import {spawn} from 'node:child_process'
 import {fileURLToPath} from 'node:url'
-import {mask} from './engine.mjs'
-const here=fileURLToPath(new URL('.',import.meta.url)),home=process.argv[2]||fileURLToPath(new URL('..',import.meta.url))
-const py=home+(process.platform==='win32'?'/.venv/Scripts/python.exe':'/.venv/bin/python')
-const code='import server,json,sys\nserver.load()\ndef lm(t):\n    import re\n    r=[(m.start(),m[0]) for m in re.finditer(r"[^\\r\\n]+",t)]\n    return {"hits":[[dict(h,start=h["start"]+server.units(t[:p]),end=h["end"]+server.units(t[:p])) for (p,_),x in zip(r,server.scan([l for _,l in r])["hits"]) for h in x]]}\nassert server.engines\nprint(json.dumps([[lm(c["log"]) for c in json.loads(open(f,encoding="utf8").read().replace("{+}",""))] for f in sys.argv[1:]]))'
-const files=['regression.json','soc-cases.json'].map(f=>here+f)
-const [a,b]=JSON.parse(execFileSync(py,['-c',code,...files],{cwd:home,encoding:'utf8',maxBuffer:1<<28,stdio:['ignore','pipe','ignore']}).trim().split('\n').at(-1))
-// {+} splits token-like fixtures so that secret scanners do not flag them.
-const read=f=>JSON.parse(fs.readFileSync(f,'utf8').replaceAll('{+}',''))
-let tp=0,fp=0,fn=0
-read(files[0]).forEach(({log,expected},i)=>{
-  const hits=[...new Set(mask(log,{hybrid:true,remoteHits:a[i].hits}).reviewSpans.map(s=>log.slice(s.start,s.end)))]
-  const extra=hits.filter(v=>!expected.includes(v)),miss=expected.filter(v=>!hits.includes(v))
-  if(extra.length||miss.length)console.log('case',i+1,{extra,miss})
-  tp+=hits.length-extra.length;fp+=extra.length;fn+=miss.length
-})
-console.log('regression',{tp,fp,fn})
-let hidden=0,total=0,kept=0,context=0
-read(files[1]).forEach((c,i)=>{
-  const r=mask(c.log,{hybrid:true,remoteHits:b[i].hits}),leak=c.mask.filter(v=>r.text.includes(v)),lost=c.keep.filter(v=>!r.text.includes(v))
-  if(leak.length||lost.length)console.log(c.id,{leak,lost,flags:r.findings.map(f=>f.type)})
-  hidden+=c.mask.length-leak.length;total+=c.mask.length;kept+=c.keep.length-lost.length;context+=c.keep.length
-})
-console.log('development SOC cases',`hidden ${hidden}/${total}`,`context ${kept}/${context}`)
-if(fp||fn)process.exitCode=1
+import {engine} from './engine.mjs'
+const {CaseTools,ModelRun}=engine,here=fileURLToPath(new URL('.',import.meta.url)),home=process.argv[2]||fileURLToPath(new URL('..',import.meta.url))
+const limits=JSON.parse(fs.readFileSync(here+'quality.json','utf8')),py=home+(process.platform==='win32'?'/.venv/Scripts/python.exe':'/.venv/bin/python')
+const child=spawn(py,['-u','server.py','--no-browser'],{cwd:home,stdio:['ignore','pipe','ignore']})
+const broken=[],need=(ok,text)=>{if(!ok)broken.push(text)}
+try{
+  const origin=await new Promise((ok,no)=>{let s='';child.stdout.on('data',d=>{s+=d;const m=/Open (http:\/\/[\d.:]+)/.exec(s);if(m)ok(m[1])});child.on('exit',()=>no(Error('The model server stopped')))})
+  need((await(await fetch(origin+'/health')).json()).includes('GLiNER'),'GLiNER is not available')
+  const ask=async lines=>{const r=await fetch(origin+'/scan',{method:'POST',headers:{'Content-Type':'application/json','X-Log-Masker':'2',Origin:origin},body:JSON.stringify(lines)});if(!r.ok)throw Error();return(await r.json()).hits}
+  const mask=async log=>{const read=await ModelRun.run(CaseTools.plan([log]),ask),b=CaseTools.process([log],[],{hybrid:true,answers:read.answers,unanswered:read.unanswered,model:{requested:true,available:true,stopped:read.stopped}});need(b.status.complete,'Incomplete coverage');return b.results[0]}
+  // {+} splits token-like fixtures so that secret scanners do not flag them.
+  const read=f=>JSON.parse(fs.readFileSync(here+f,'utf8').replaceAll('{+}',''))
+  let tp=0,fp=0,fn=0
+  for(const [i,{log,expected}] of read('regression.json').entries()){
+    const hits=[...new Set((await mask(log)).reviewSpans.map(s=>log.slice(s.start,s.end)))],extra=hits.filter(v=>!expected.includes(v)),miss=expected.filter(v=>!hits.includes(v))
+    if(extra.length||miss.length)console.log('case',i+1,{extra,miss})
+    tp+=hits.length-extra.length;fp+=extra.length;fn+=miss.length
+  }
+  console.log('regression',{tp,fp,fn});need(fp<=limits.regression.falsePositives,'Regression: '+fp+' extra values');need(fn<=limits.regression.falseNegatives,'Regression: '+fn+' missed values')
+  let hidden=0,total=0,kept=0,context=0,silent=0
+  for(const c of read('soc-cases.json')){
+    const r=await mask(c.log),leak=c.mask.filter(v=>r.text.includes(v)),lost=c.keep.filter(v=>!r.text.includes(v))
+    if(leak.length||lost.length)console.log(c.id,{leak,lost,flags:r.findings.map(f=>f.type)})
+    if(leak.length&&!r.findings.some(f=>f.severity!=='info'))silent++
+    hidden+=c.mask.length-leak.length;total+=c.mask.length;kept+=c.keep.length-lost.length;context+=c.keep.length
+  }
+  console.log('SOC cases',`hidden ${hidden}/${total}`,`context ${kept}/${context}`,`silent ${silent}`)
+  need(hidden>=limits.socCases.hidden,'SOC cases: a sensitive value is readable');need(kept>=limits.socCases.context,'SOC cases: useful context is lost');need(silent<=limits.socCases.silentDocuments,'SOC cases: a leak without a warning')
+}finally{child.kill()}
+if(broken.length){console.error('FAILED\n- '+[...new Set(broken)].join('\n- '));process.exitCode=1}else console.log('All limits met')

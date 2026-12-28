@@ -1,0 +1,4 @@
+{
+ "regression": {"falsePositives": 0, "falseNegatives": 0},
+ "socCases": {"hidden": 97, "context": 27, "silentDocuments": 0}
+}
