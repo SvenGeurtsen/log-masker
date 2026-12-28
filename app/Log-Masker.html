@@ -3,7 +3,7 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-IFZoYO0ktSZI7h3VnLqUkPTU6epn10QcgVpF35kSf6M=' 'sha256-1s0hefoRdSg+TjMafre8KZ5i3iROIk91nVWPH864VW8=' 'sha256-+OuV2n60hk2Nk79U7LcJ2f1gmIgHvLfi6hr6qs0hCIs=' 'sha256-krr4u9b6TXfR7lHPDEKGF4t96Lc+Ug9FsDDFYhaZjMY=' 'sha256-yRpxrovcikfPYuX8tmsqYwiKn3U/8WH2JDk9Lcc8wsI=' 'sha256-HvGin83AjotSeWsV+2dNKpX+jF+LzMh4dhsYkqjn/hQ=' 'sha256-NeibtXFyzjUi7PWQ4ApIX+FDjNnwpNyEil1dI5gQIYw=' 'sha256-yDLALuMEqj4rgTi6INGlX7IbsL2wCQrlhNIrWi00Ljk=' 'sha256-KZW754fOTqavPc9C89mQogB5dIH8UR5mwH6zhI0pYq8=' 'sha256-HHhSo4w+IYK5RaGuGHkjVptlXM/iw3gwYHO+v3TO8+E='; style-src 'sha256-Y+gmjO2QBJa27zQ+sp1okNmhDZHKWytd40dYIa6NEBw='; connect-src 'self'; worker-src blob:; form-action 'none'; base-uri 'none'; object-src 'none'">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-IFZoYO0ktSZI7h3VnLqUkPTU6epn10QcgVpF35kSf6M=' 'sha256-1s0hefoRdSg+TjMafre8KZ5i3iROIk91nVWPH864VW8=' 'sha256-+OuV2n60hk2Nk79U7LcJ2f1gmIgHvLfi6hr6qs0hCIs=' 'sha256-krr4u9b6TXfR7lHPDEKGF4t96Lc+Ug9FsDDFYhaZjMY=' 'sha256-yRpxrovcikfPYuX8tmsqYwiKn3U/8WH2JDk9Lcc8wsI=' 'sha256-HvGin83AjotSeWsV+2dNKpX+jF+LzMh4dhsYkqjn/hQ=' 'sha256-NeibtXFyzjUi7PWQ4ApIX+FDjNnwpNyEil1dI5gQIYw=' 'sha256-/duH9udZadssS05dcqtVNNU5Lp5+9GJV7kBO2VlAn7o=' 'sha256-KZW754fOTqavPc9C89mQogB5dIH8UR5mwH6zhI0pYq8=' 'sha256-HHhSo4w+IYK5RaGuGHkjVptlXM/iw3gwYHO+v3TO8+E='; style-src 'sha256-Y+gmjO2QBJa27zQ+sp1okNmhDZHKWytd40dYIa6NEBw='; connect-src 'self'; worker-src blob:; form-action 'none'; base-uri 'none'; object-src 'none'">
   <title>Log Masker · v14.2.0</title>
   <style>
 * { box-sizing: border-box }
@@ -7115,6 +7115,9 @@ const SourceRules=(()=>{
     const host=/^(?:tcp:|\\\\+)?([^\s:,\\/()\]]+)/i.exec(v);
     if(!host)return;
     start+=host[0].length-host[1].length;
+    // ip-10-0-0-1 is the address itself, so it gets the label of that address.
+    const own=/^ip-(\d{1,3}(?:-\d{1,3}){3})$/i.exec(host[1]),address=own&&ip.parse(own[1].replace(/-/g,'.'));
+    if(address)return put(address.type,start,start+host[1].length,field,address);
     if(ip.parse(host[1])||/^\d+$/.test(host[1])||/^localhost$/i.test(host[1]))return;
     return put('HOST',start,start+host[1].length,field);
    }
@@ -8152,8 +8155,10 @@ const Entities=(()=>{
    const order=[...m].sort((a,b)=>(b[1].sure>0)-(a[1].sure>0)||b[1].sure-a[1].sure||(b[1].rule>0)-(a[1].rule>0)||b[1].rule-a[1].rule||b[1].model-a[1].model||(a[0]==='HOST'?-1:1));
    winner.set(v,{type:order[0][0],m});
   }
-  if(winner.size)each((s,v)=>{const w=winner.get(v);if(!w||w.type===s.type)return;
-   const device=t=>t==='HOST'||t==='FIREWALL';
+  if(winner.size)each((s,v)=>{const w=winner.get(v);if(!w||w.type===s.type&&!(w.m.has('HOST')&&w.m.has('DOMAIN')))return;
+   const device=t=>t==='HOST'||t==='FIREWALL',site=t=>t==='HOST'||t==='DOMAIN';
+   // A web address is a domain, any other full name is the machine.
+   if(site(s.type)&&site(w.type)){s.type=/^www\./.test(v)||v.split('.').length<3?'DOMAIN':'HOST';return}
    if(!w.m.get(s.type).sure||device(s.type)&&device(w.type))s.type=w.type;
   });
  }

@@ -65,6 +65,8 @@ test('an unknown source is never ready',()=>{
 test('one device has one label in a project',()=>{
   const r=run(['{"deviceName":"QRTWS0231","action":"Reboot"}\nsrc=192.0.2.7 host=QRTWS0231 action=allow','Device Name: QRTWS0231'])
   const labels=new Set(r.results.flatMap(x=>x.reviewSpans.filter(s=>s.type!=='IP').map(s=>s.label)));assert.equal(labels.size,1,[...labels].join())
+  // The same holds for an address in a name, and for a full name in two kinds of fields.
+  for(const text of ['host=ip-10-0-7-31 src=10.0.7.31\nmelding van ip-10-0-7-31','{"host":"velvet.site2.example","domain":"velvet.site2.example"}'])assert.equal(new Set(run(text).results[0].reviewSpans.map(s=>s.label)).size,1,run(text).results[0].text)
   assert.ok(run('{"deviceName":"QRTWS0231"}').results[0].text.includes('[HOST_001]'))
   // A project that was saved with the other word for a device keeps its label.
   const old=run('host=QRTWS0231',{},[],{labels:[['FIREWALL/qrtws0231','[FIREWALL_004]']],networks:[],counters:[['FIREWALL_',4]]})

@@ -77,8 +77,10 @@ const Entities=(()=>{
    const order=[...m].sort((a,b)=>(b[1].sure>0)-(a[1].sure>0)||b[1].sure-a[1].sure||(b[1].rule>0)-(a[1].rule>0)||b[1].rule-a[1].rule||b[1].model-a[1].model||(a[0]==='HOST'?-1:1));
    winner.set(v,{type:order[0][0],m});
   }
-  if(winner.size)each((s,v)=>{const w=winner.get(v);if(!w||w.type===s.type)return;
-   const device=t=>t==='HOST'||t==='FIREWALL';
+  if(winner.size)each((s,v)=>{const w=winner.get(v);if(!w||w.type===s.type&&!(w.m.has('HOST')&&w.m.has('DOMAIN')))return;
+   const device=t=>t==='HOST'||t==='FIREWALL',site=t=>t==='HOST'||t==='DOMAIN';
+   // A web address is a domain, any other full name is the machine.
+   if(site(s.type)&&site(w.type)){s.type=/^www\./.test(v)||v.split('.').length<3?'DOMAIN':'HOST';return}
    if(!w.m.get(s.type).sure||device(s.type)&&device(w.type))s.type=w.type;
   });
  }

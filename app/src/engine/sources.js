@@ -66,6 +66,9 @@ const SourceRules=(()=>{
     const host=/^(?:tcp:|\\\\+)?([^\s:,\\/()\]]+)/i.exec(v);
     if(!host)return;
     start+=host[0].length-host[1].length;
+    // ip-10-0-0-1 is the address itself, so it gets the label of that address.
+    const own=/^ip-(\d{1,3}(?:-\d{1,3}){3})$/i.exec(host[1]),address=own&&ip.parse(own[1].replace(/-/g,'.'));
+    if(address)return put(address.type,start,start+host[1].length,field,address);
     if(ip.parse(host[1])||/^\d+$/.test(host[1])||/^localhost$/i.test(host[1]))return;
     return put('HOST',start,start+host[1].length,field);
    }
