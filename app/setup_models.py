@@ -6,6 +6,7 @@ import shutil
 import sys
 import subprocess
 import os
+import time
 
 os.chdir(Path(__file__).resolve().parent)
 def pip(*args):
@@ -28,8 +29,18 @@ def download(name,digest):
     p.parent.mkdir(parents=True,exist_ok=True)
     tmp=p.with_suffix(p.suffix+'.part')
     print('Downloading',p,flush=True)
-    with urllib.request.urlopen(url,timeout=180) as r,tmp.open('wb') as out:
-        shutil.copyfileobj(r,out,1024*1024)
+    for attempt in range(1,6):
+        try:
+            with urllib.request.urlopen(url,timeout=180) as r,tmp.open('wb') as out:
+                shutil.copyfileobj(r,out,1024*1024)
+                size=r.headers.get('Content-Length')
+            if size and tmp.stat().st_size!=int(size): raise OSError('Download was cut short')
+            break
+        except OSError as exc:
+            # Includes dropped connections and timeouts. Permanent errors fail at once.
+            if attempt==5 or getattr(exc,'code',500) in (401,403,404,410): raise
+            print('Connection problem, retrying in',5*attempt,'seconds:',exc,flush=True)
+            time.sleep(5*attempt)
     if sha(tmp)!=digest:
         tmp.unlink()
         raise RuntimeError('Model checksum mismatch for '+name)

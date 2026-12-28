@@ -25,7 +25,7 @@ def load():
         if english('John Smith lives in London.'):
             engines['spaCy'] = english
     except Exception as exc:
-        print('spaCy unavailable', exc)
+        print('spaCy unavailable:', str(exc)[:200])
     try:
         import torch
         torch.set_num_threads(min(4, os.cpu_count() or 1))
@@ -38,7 +38,7 @@ def load():
         if contextual('John Smith lives in London.'):
             engines['GLiNER'] = contextual
     except Exception as exc:
-        print('GLiNER unavailable',exc)
+        print('GLiNER unavailable:', str(exc)[:200])
     print('Ready engines', list(engines),flush=True)
 
 def scan(docs):
