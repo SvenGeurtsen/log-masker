@@ -37,9 +37,9 @@ def fetch(url,tmp,wait=5):
             # Only attempts without progress count, so a poor connection still finishes.
             grown=tmp.exists() and tmp.stat().st_size>have
             failures=1 if grown else failures+1
-            if failures==5 or code in (401,403,404,410): raise
-            print('Connection problem, continuing in',wait*failures,'seconds:',exc,flush=True)
-            time.sleep(wait*failures)
+            if failures==8 or code in (401,403,404,410): raise
+            print('Connection problem, continuing in',wait*min(failures,4),'seconds:',exc,flush=True)
+            time.sleep(wait*min(failures,4))
 
 def download(name,digest):
     p=Path(name)
