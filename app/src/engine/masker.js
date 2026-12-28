@@ -202,6 +202,8 @@ const LogMasker = (() => {
       // Even excluded structured detections protect their boundaries from ML.
       // Suppress ML overlap with log syntax, including predictions starting mid-token.
       const barriers=info.protect.concat(xdr.headers,xdr.technical,xdr.barriers,fieldBarriers);
+      // Names of XML elements and attributes.
+      if(/<\/?[A-Za-z]/.test(source))for(const m of source.matchAll(/<\/?[A-Za-z][\w:.-]*|(?<=<[^<>]{0,200}\s)[A-Za-z_][\w:.-]*(?==["'])/g))barriers.push([m.index,m.index+m[0].length]);
       for(const m of source.matchAll(/\bNT (?:AUTHORITY|SERVICE)\\+(?:SYSTEM|LOCAL SERVICE|NETWORK SERVICE|ANONYMOUS LOGON|\w+)|\b(?:HKLM|HKCU|HKCR|HKU|HKEY_[A-Z_]+)\b(?:\\+(?:Software|System)\b)?(?:\\+(?:Microsoft|Policies|Wow6432Node|CurrentControlSet|Windows(?: NT)?|CurrentVersion|Run(?:Once)?|Services)\b)*/gi))barriers.push([m.index,m.index+m[0].length]);
       for(const row of source.matchAll(/^[^\r\n]{1,2048}$/gm)){
         const names=row[0].split(',').map(x=>x.trim().replace(/^"|"$/g,''));
@@ -334,6 +336,8 @@ const LogMasker = (() => {
       const external=(policy.additional||[]).concat(outside).filter(c=>{
         const v=source.slice(c.start,c.end);
         if(!['PERSON','LOCATION','ORG'].includes(c.type)||v.length<2||v.length>110)return false;
+        // A model without a type for machines calls basalt-09 a person or a place.
+        if(/^[a-z]{4,14}-\d{2,3}$/.test(v)&&!Lexicon.certain(v.slice(0,v.indexOf('-')))&&!Roles.object(v)&&!Roles.port(v)&&!Roles.thing(v.slice(0,v.indexOf('-')))&&!Roles.labelled(source.slice(Math.max(0,c.start-48),c.start),source.slice(c.end,c.end+24))){c.type='HOST';return true}
         if(!/^[\p{L}][\p{L}\p{M} .&’'-]*[\p{L}.]$/u.test(v))return false;
         if(/^(?:microsoft(?: corporation)?|powershell|windows|local rpc|medium mandatory level|process start|source mac|source vlan|vlan|dns|tcp|udp|ssh|vpn|amsi|system|file|program files|allow|deny|trust|untrust|success|unknown)$/i.test(v))return false;
         if(/[\\/.$_]/.test(source[c.start-1]||'')||/^[\\/_=:]|^\.[a-z]/i.test(source.slice(c.end,c.end+2)))return false;
@@ -347,7 +351,7 @@ const LogMasker = (() => {
           // Ordinary words in front of a name: "Bij Vlierzoom Groep", "Status Mila Bos". Words
           // that also start a name, such as Van and De, stay.
           for(let m;m=/^(\p{Lu}[\p{L}-]*)[ ]+((?:van|voor|namens|bij|met|aan|from|for|by|at|with|to)[ ]+)?(?=\p{Lu}[\p{L}'’.-]*(?:[ ]|$))/u.exec(source.slice(candidate.start,candidate.end));){
-            if(/^(?:De|Den|Der|Van|Het|Ter|Ten|Te|El|Al|La|Le|Di|Da|Von|St|The|Sint|Mei|Jan|April|August)$/.test(m[1])||Lexicon.name(m[1])||!Lexicon.certain(m[1])&&!(m[2]&&Lexicon.compound(m[1])))break;
+            if(/^(?:De|Den|Der|Van|Het|Ter|Ten|Te|El|Al|La|Le|Di|Da|Von|St|The|Sint|Mei|Jan|April|May|June|August|Yara|Mark|Will|Grant|Rose|Art|Guy|Max|Dawn|Faith|Grace|Hope|Joy|Bill|Pat|Drew|Chase)$/.test(m[1])||Lexicon.name(m[1])||!Lexicon.certain(m[1])&&!(m[2]&&Lexicon.compound(m[1])))break;
             // "Management Consultants" has nothing but ordinary words.
             if(source.slice(candidate.start+m[0].length,candidate.end).split(/[ ]+/).every(w=>Lexicon.certain(w)))break;
             candidate.start+=m[0].length;

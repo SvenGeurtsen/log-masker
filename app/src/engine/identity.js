@@ -51,6 +51,8 @@ const IdentityRules = (() => {
     // Windows profile folders can contain spaces when another path part follows.
     ['USER',/\b[a-z]:\\+Users\\+([^\\/"'\r\n,;:*?<>|]{1,64}(?=\\)|[^\\/"'\s,;]+)/gi],
     ['USER',/\/(?:home|Users)\/([^\\/"'\s,;]+)/gi],
+    // A share with a folder per account.
+    ['USER',/\\(?:profiles|home|homes|users|userdata|redirected|roaming)\$?\\+([^\\/"'\s,;|]+)(?=\\)/gi],
     ['HOST',/(?:^|[\s"'=])\\{2,4}([\w.-]+)(?=\\)/g],
     ['SECRET',/\b(?:refresh_token|client_secret|id_token|passwd|pwd|session_token|x-auth-token)["']?\s*[:=]\s*("(?:[^"\\\r\n]|\\.)*"|'[^'\r\n]*'|[^\s,;"}']+)/gi],
     ['SECRET',/\b[a-z][a-z0-9+.-]{1,14}:\/\/((?:[^\s/@"]|"(?!\s*[,:}\]]))+@)/gi]

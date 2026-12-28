@@ -13,7 +13,7 @@ const Roles=(()=>{
  // Machines that carry a name of their own.
  const host=set(`host hostname computer computername machine machinename workstation werkstation workplace werkplek node nodename server servername endpoint device devicename
   toestel apparaat asset pc laptop desktop router switch firewall printer copier hypervisor vm vmname appliance sensor collector scanner terminal kiosk nas controller
-  ci box rig fqdn standby broker hypervisorhost netbios machineid hostid deviceid nodeid gateway accesspoint camera bastion jumphost mainframe afdrukserver printserver ap toegangspunt concentrator deurcontroller ups replica primaire kassa till zuil lezer kar cart boordunit beamer`);
+  ci box rig fqdn standby broker hypervisorhost netbios machineid hostid deviceid nodeid gateway accesspoint camera bastion jumphost mainframe afdrukserver printserver ap toegangspunt concentrator deurcontroller ups replica primaire kassa till zuil lezer paslezer regelaar kar cart boordunit beamer handset runner gw agentnode`);
  // One side of a connection or a copy. Often a machine, but also a program or a table.
  const side=set(`client source src destination dest dst target origin peer remote upstream downstream backend frontend station system systeem instance bron doel herkomst bestemming from to on
   sender receiver relay proxy unit emitter agent agents agenthost responder requesthost paal centrale via hop primary secondary primair secundair master slave leader follower`);
@@ -32,7 +32,7 @@ const Roles=(()=>{
   network netwerk nonce note notice notification number nummer nr opmerking offset onderdeel onderwerp operation order os output outcome uitslag
   pack package pakket packet page pagina panel parameter param params part partition patch path pad pattern payload percent period permission phase fase phone pid pipeline plan platform plugin policy beleid pool port poort position power prefix price priority prioriteit
   procedure process proces product produkt profile profiel program programma prompt property proto protocol dport sport spt dpt provider purpose
-  quality quantity quarter query queue wachtrij quota range rank rate ratio reason reden record recipe ref reference region regio register regelset registry release reply report rapport request requirement resource response result resultaat retention retry return revision ring risk role rol rollout root route rows rule rules ruleset run runtime
+  quality quantity quarter query queue wachtrij quota range rank rate ratio reason reden record recipe ref reference region regio register regelset registry release reply report rapport request requirement response result resultaat retention retry return revision ring risk role rol rollout root route rows rule rules ruleset run runtime
   sample scan schedule schema scheme scope score script sdk section sector secret segment sensorvalue sequence serial series service dienst servicename session sessie set setting severity shard share shift dienstrooster signal signature size snapshot socket software song speed stack stage standard state status step stap stream storage string style subnet suffix suite svc symbol syscall
   table tabel tag target_type task taak team technique template sjabloon tenant_type test text tekst theme thread threat ticket tier time tijd timeout timestamp title titel token tool ts topic total trace track trail transaction transport tree trigger trust ttl tunnel type besturingssysteem operatingsystem
   update upgrade url uri usage value waarde variable variant vendor verb verdict version versie view virus vlan volume vulnerability warning wave week weight widget window workflow workload worker year zone algorithmname`);
@@ -41,8 +41,8 @@ const Roles=(()=>{
  const number=set('id nr no num number nummer uuid guid key');
  const done=/^(?:.{3,}ed|made|run|sent|taken|written|built|begun|ge\w{3,}[dt]|ge\w{2,}en|\w{3,}(?:ge\w{2,}[dt]|ge\w{2,}en)|(?:ver|be|ont)\w{2,}[dtn]|beheerd|uitgevoerd|aangemaakt|behandeld)$/;
  // "Blocked by" and "sorted by" name a rule or a column.
- const technicalAct=/^(?:blocked|denied|allowed|caused|detected|matched|triggered|ordered|sorted|grouped|powered|filtered|limited|signed|encrypted|replaced|superseded|indexed|partitioned|veroorzaakt|geblokkeerd|gedetecteerd|gesorteerd|gegroepeerd|vervangen)$/;
- const nouns=['gebruikersaccount','accountnaam','account','username','gebruikersnaam','gebruiker','medewerker','beheerder','eigenaar','computer','machine','workstation','werkstation','werkplek','server','controller','gateway','router','switch','camera','scanner','sensor','terminal','systeem','system','apparaat','toestel','laptop','printer','host','node','device','user','login'];
+ const technicalAct=/^(?:blocked|denied|allowed|caused|detected|matched|ordered|sorted|grouped|powered|filtered|limited|signed|encrypted|replaced|superseded|indexed|partitioned|veroorzaakt|geblokkeerd|gedetecteerd|gesorteerd|gegroepeerd|vervangen)$/;
+ const nouns=['gebruikersaccount','accountnaam','account','username','gebruikersnaam','gebruiker','medewerker','beheerder','eigenaar','computer','machine','workstation','werkstation','werkplek','server','controller','gateway','router','switch','camera','scanner','sensor','terminal','regelaar','lezer','handset','systeem','system','apparaat','toestel','laptop','printer','host','node','device','user','login'];
  const any=x=>user.has(x)||host.has(x)||side.has(x)||person.has(x)||org.has(x)||thing.has(x)||shape.has(x)&&x.length>2||number.has(x);
  function split(key){
   const w=key.trim().replace(/([a-z\d])([A-Z])/g,'$1 $2').replace(/([A-Z]+)([A-Z][a-z])/g,'$1 $2').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g,'').split(/[^a-z\d]+/).filter(Boolean),out=[];
@@ -77,7 +77,8 @@ const Roles=(()=>{
   if(/^(?:by|door)$/.test(head))return !before||done.test(before)?technicalAct.test(before)?technical:is('USER'):null;
   if(/^(?:to|aan|for|voor)$/.test(head)&&done.test(before))return is('USER');
   if(/^(?:on|op)$/.test(head)&&/^(?:installed|run|running|deployed|hosted|executed|ran|mounted|seen|geinstalleerd|uitgevoerd|gezien)$/.test(before))return is('HOST');
-  if(/^(?:on|op)$/.test(head)&&done.test(before))return technical;
+  // "changed-on" holds a time or a machine. The value decides.
+  if(/^(?:on|op)$/.test(head)&&done.test(before))return is('HOST',false);
   if(/^(?:aangemeld|ingelogd)$/.test(head)||head==='in'&&/^(?:logged|signed)$/.test(before))return is('USER');
   if(/^(?:as|als)$/.test(head)&&before)return is('USER');
   if(head==='agent'&&before==='user'||/^(?:operating|file|besturings|ticket|payment)$/.test(before)&&/^(?:system|systeem)$/.test(head))return technical;
@@ -123,7 +124,7 @@ const Roles=(()=>{
  // A role, an environment and a number make a machine: web-prd-71.
  const environment=/^(?:[a-z]{2,8}[-_])?(?:web|www|app|api|db|sql|mq|cache|proxy|mail|mx|smtp|ftp|file|fs|print|auth|sso|ldap|dc|dns|vpn|gw|fw|lb|git|ci|build|log|mon|monitor|search|es|kafka|redis|backup|bkp|storage|nas|front|frontend|back|backend|portal|shop|crm|erp|hr|bi|etl|job|batch|srv|server|vm|node|host|k8s|jump|bastion)[-_]?(?:prd|prod|acc|acpt|tst|test|dev|uat|stg|staging|ota|dr|lab|qa)[-_]?\d{1,3}[a-z]?$|^(?:dev|tst|test|acc|prd|prod|uat|stg|qa)(?:_[a-z]{2,5}_|\.[a-z]{2,8}\.|-(?:web|app|api|db|sql|mail|file|fs|dc|print|prn|proxy|vpn|gw|fw|sw|mon|bkp|srv|term|ts|rds|ldap|dns|ntp|log|build|ci|nas|cache|mq)-)\d{1,3}$/i;
  function judge(v){
-  if(DeviceNames.strong(v)||environment.test(v)||/^(?:plc|hmi|scada|bms|cam|rtu|prt|prn|srv|sw|fw|ap|dc|fs)_[a-z]+_?\d/i.test(v)||/^(?:svc|sa|adm|admin|srv|beh|ext|usr)[-_.][a-z]/i.test(v))return false;
+  if(DeviceNames.strong(v)||DeviceNames.kind(v)==='account'||environment.test(v)||/^(?:plc|hmi|scada|bms|cam|rtu|prt|prn|srv|sw|fw|ap|dc|fs)_[a-z]+_?\d/i.test(v)||/^(?:svc|sa|adm|admin|srv|beh|ext|usr)[-_.][a-z]/i.test(v))return false;
   if(Products.known(v))return true;
   // A release (app-7.2.4-beta), a year (budget-2026) or a week (billrun-kw11).
   if(/^[a-z][a-z-]*-v?\d+\.\d+/i.test(v)||/[-_.](?:beta|alpha|rc|snapshot|final|preview)[.\d]*$/i.test(v)||/[-_](?:19|20)\d\d$/.test(v)||/[-_](?:kw|wk|w|q|h)[-_]?\d{1,2}$/i.test(v))return true;
@@ -158,7 +159,7 @@ const Roles=(()=>{
   achilles hector ajax odysseus penelope calypso circe nemesis nike pythia sibyl valhalla asgard midgard olympus elysium babylon atlantis`);
 
  // Network interfaces, terminals and disks. Every machine has the same ones.
- const port=/^(?:eth|ens|eno|enp|enx|em|wlan|wlp|wwan|tun|tap|utun|ppp|veth|bond|team|br|br-|virbr|vmbr|docker|cni|flannel|wg|ae|reth|mgmt|irb|vlan|vsys|vmnic|vmk|vswitch|lo|v?tty|ttys|ttyusb|ttyacm|pts|vty|com|lpt|usb|[svx]v?d[a-z]|dm-|md|loop|sr|nvme|zd|raid|datastore|igb|ixgbe|bge|bce|gp|io|cpu|ge-|xe-|et-|gi|te|fa|po|port-?|portchannel|port-channel|gigabitethernet|tengigabitethernet|fastethernet|ethernet|loopback|tunnel)[\da-f]*(?:[\d/.:np-]*)$/i;
+ const port=/^(?:eth|ens|eno|enp|enx|em|psu|fan|slot|wlan|wlp|wwan|tun|tap|utun|ppp|veth|bond|team|br|br-|virbr|vmbr|docker|cni|flannel|wg|ae|reth|mgmt|irb|vlan|vsys|vmnic|vmk|vswitch|lo|v?tty|ttys|ttyusb|ttyacm|pts|vty|com|lpt|usb|[svx]v?d[a-z]|dm-|md|loop|sr|nvme|zd|raid|datastore|igb|ixgbe|bge|bce|gp|io|cpu|ge-|xe-|et-|gi|te|fa|po|port-?|portchannel|port-channel|gigabitethernet|tengigabitethernet|fastethernet|ethernet|loopback|tunnel)[\da-f]*(?:[\d/.:np-]*)$/i;
 
  // Can this text be a name at all? Ordinary words need a place that asks for a name.
  const certain=w=>Lexicon.certain(w);
@@ -170,18 +171,18 @@ const Roles=(()=>{
   return /\d/.test(v)||/[-_]/.test(v)||!Lexicon.known(v)||theme.has(v.toLowerCase());
  }
  // Words directly in front of a value in running text.
- const machineCue='(?:[Hh]ost(?:name)?|[a-z]*(?:server|apparaat|toestel|computer|controller|terminal|station|unit|printer|scanner|lezer|camera)|AP|[Ss]erver|[Nn]ode|[Mm]achine|[Ww]orkstation|[Ww]erkstation|[Ww]erkplek|[Ll]aptop|[Cc]omputer|[Tt]oestel|[Aa]pparaat|[Dd]evice|[Ee]ndpoint|PC|pc|VM|vm|[Pp]rinter|[Ss]witch|[Rr]outer|[Ff]irewall|[Gg]ateway|[Tt]erminal|[Hh]ypervisor|[Dd]omain controller|[Dd]omeincontroller|[Ss]ysteem|[Ss]tandby|[Rr]eplica|[Bb]roker|[Rr]egelaar|[Cc]ontroller|[Ss]ensor)';
+ const machineCue='(?:[Hh]ost(?:name)?|[a-z]*(?:server|regelaar|apparaat|toestel|computer|controller|terminal|station|unit|printer|scanner|lezer|camera)|AP|[Ss]erver|[Nn]ode|[Mm]achine|[Ww]orkstation|[Ww]erkstation|[Ww]erkplek|[Ll]aptop|[Cc]omputer|[Tt]oestel|[Aa]pparaat|[Dd]evice|[Ee]ndpoint|PC|pc|VM|vm|[Pp]rinter|[Ss]witch|[Rr]outer|[Ff]irewall|[Gg]ateway|[Tt]erminal|[Hh]ypervisor|[Dd]omain controller|[Dd]omeincontroller|[Ss]ysteem|[Ss]tandby|[Rr]eplica|[Bb]roker|[Rr]egelaar|[Cc]ontroller|[Ss]ensor)';
  const accountCue='(?:[Aa]ccount|[Gg]ebruiker(?:saccount|snaam)?|[Uu]ser(?: ?[Nn]ame)?|[Ll]ogin|[Aa]cct|[Oo]perator|[Oo]wner|[Ee]igenaar|[Aa]dmin(?:istrator)?|[Bb]eheerder|[Aa]anmeldnaam|[Ii]nlognaam|[Uu]sername|[Cc]reds?|[Cc]redentials(?: (?:for|of|van|voor))?|[Tt]echnician|[Mm]onteur|[Kk]assier|[Cc]ashier|[Cc]hauffeur|[Aa]potheker|[Vv]erpleegkundige|[Dd]ocent|[Bb]ehandelaar|[Uu]nlock|[Dd]eblokkeer|[Oo]ntgrendel|[Aa]nalist|[Aa]nalyst)';
  // "beheerd door", "started by", "signed in as".
  const actorCue='(?:(?:[a-z]{3,}(?:ed|wn|en)|run|made|sent|set|built|opened|beheerd|ge\\w{3,}|(?:in|uit|aan|af|op|toe|over|door|weer)ge\\w{2,}|(?:ver|be|ont|her)\\w{3,}(?:d|t|en))[ ](?:by|door)|(?:logged|signed)(?:[ -](?:in|on))? as|connected as|(?:ingelogd|aangemeld|gestart|draait|uitgevoerd|verbonden|loopt) als|(?:authenticated|running|run|runs|started|executed) as|(?:[Uu]itvoering|[Ww]ijziging|[Aa]anvraag|[Aa]kkoord|[Gg]oedkeuring|[Mm]elding|[Vv]erzoek|[Aa]ctie|[Cc]hange|[Aa]pproval|[Rr]equest) (?:door|by)|(?:logged|signed)[- ]on|(?:sudo|su) (?:to|as|by)|on behalf of|(?:from|van) (?:the )?console by|for (?:invalid )?user|namens gebruiker)';
  // A sign-in or a state only fits a machine.
- const accessCue='(?:(?:[Ii]nlog\\w*|[Aa]anmeld\\w*|[Ii]ngelogd|[Aa]angemeld|[Vv]erbonden|[Vv]erbinding(?: gemaakt)?|(?:log|sign|logg|sign)(?:ed|ing)?[ -]?(?:in|on)|logged in|logon|login|[Cc]onnect(?:ed|ing|ion)?|reboot(?:ed)?|restart(?:ed)?|ssh|rdp|telnet|ping)[ ](?:on[ ]to|onto|into|to|on|op|met|with|naar|via|van|of)|\\b(?:ssh|ping|telnet|traceroute|nslookup|rdp))';
+ const accessCue='(?:(?:[Ii]nlog\\w*|[Aa]anmeld\\w*|[Ii]ngelogd|[Aa]angemeld|[Vv]erbonden|[Vv]erbinding(?: gemaakt)?|(?:log|sign|logg|sign)(?:ed|ing)?[ -]?(?:in|on)|logged in|logon|login|[Cc]onnect(?:ed|ing|ion)?|reboot(?:ed)?|restart(?:ed)?|ssh|rdp|telnet|ping)[ ](?:on[ ]to|onto|into|to|on|op|met|with|naar|via|van|of)|(?:reach|bereiken|bereikt|gekoppeld aan|koppelen aan|connected to|deployed to|pushed to|failover to|box called|machine called)|\\b(?:ssh|ping|telnet|traceroute|nslookup|rdp))';
  const state='(?:(?:is|was|staat|blijft|gaat|went|came|raakt|raakte|werd|wordt)(?: (?:weer|nu|now|again|back|still|nog|even))?[ ](?:offline|online|down|up|unreachable|reachable|onbereikbaar|bereikbaar|rebooted|restarted|rebooting|herstart|opnieuw gestart|uitgeschakeld|isolated|ge\u00efsoleerd|quarantined|unresponsive|patched|reimaged|gewist|besmet|infected|compromised|gecompromitteerd|encrypted|versleuteld|gestolen|stolen)|(?:reboots|rebooted|restarts|restarted|herstart|crashte|crashed|reageert|antwoordt|answers|responds|did not (?:answer|respond)|does not (?:answer|respond)))';
  // A word next to a name that says what it is: "policy video-qos-93", "nightly-sync-73 job".
  const label=set(`job jobs task tasks taak taken rule rules regel regels firewallregel firewallrule policy policies beleid profile profiles profiel profielen process processes proces processen service services dienst diensten daemon queue queues wachtrij wachtrijen
   template templates sjabloon package packages pakket pakketten release releases versie version versions build builds pipeline workflow channel kanaal topic module modules plugin script scripts signature group groups groep groepen role rol image driver library
   protocol cipher kernel firmware patch patches hotfix feature branch tag report rapport schema table tabel index key sleutel interface poort port vlan zone datastore volume disk schijf stage step phase fase wave ring batch set ruleset regelset list lijst filter
-  route map pool codec error fout code event alert melding class type category categorie component onderdeel container connector update upgrade upgrading updating bijwerken installatie installation install installing installed protocol thread worker acl certificate bundle artifact playbook baseline`);
+  route map pool codec error fout code event alert melding class type category categorie component onderdeel container connector update upgrade upgrading updating bijwerken installatie installation install installing installed protocol thread worker acl cluster certificate bundle artifact playbook baseline`);
  const heads=set(`job jobs task rule rules policy profile process service queue template package update patch release build pipeline workflow channel topic module plugin script signature group role image driver library kernel protocol cipher taak regel beleid profiel proces dienst wachtrij sjabloon pakket run connector container thread worker component playbook`);
  const near=new RegExp('([\\p{L}-]+)[\'"\u2018\u201c(]?[ ](?:(?:van|of|to|naar|the|de|het|is|now|nu)[ ])?[\'"\u2018\u201c(]?$','u');
  function labelled(before,after){
@@ -191,5 +192,5 @@ const Roles=(()=>{
   const a=/^['"\u2019\u201d)]?[ -]([\p{L}]+)/u.exec(after);
   return !!a&&heads.has(a[1].toLowerCase());
  }
- return {environment:v=>environment.test(v),labelled,machineCue,accountCue,actorCue,accessCue,state,port:v=>port.test(v),field,object,nameLike,theme:v=>theme.has(v.toLowerCase()),split,user:w=>user.has(w),host:w=>host.has(w),thing:w=>thing.has(w)||acts.has(w),pieces,word,certain};
+ return {environment:v=>environment.test(v),kindOfThing:key=>{const w=split(key).filter(x=>!shape.has(x)&&!number.has(x));return w.length>0&&label.has(w.at(-1))},labelled,machineCue,accountCue,actorCue,accessCue,state,port:v=>port.test(v),field,object,nameLike,theme:v=>theme.has(v.toLowerCase()),split,user:w=>user.has(w),host:w=>host.has(w),thing:w=>thing.has(w)||acts.has(w),pieces,word,certain};
 })();

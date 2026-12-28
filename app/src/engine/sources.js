@@ -109,6 +109,8 @@ const SourceRules=(()=>{
    if(both){value('PERSON',start,both[1],key);value('USER',start+v.lastIndexOf(both[2]),both[2],key);return}
    if(/^\p{Lu}[\p{L}'’.-]*(?: (?:(?:van|de|der|den|het|ter|ten|te|el|al|von|la|le|di|da) ){0,3}\p{Lu}[\p{L}'’.-]*){1,3}$/u.test(v)){if(!v.split(' ').some(w=>/^(?:team|afdeling|department|group|groep|desk|support|helpdesk|servicedesk|service|system|systeem)$/i.test(w)))value('PERSON',start,v,key);return}
    let name=v;if(/\s/.test(v)){if(!loose)return;name=/^\S+/.exec(v)[0].replace(/[,.:]$/,'');if(!Roles.nameLike(name)||/^\p{Lu}\p{Ll}+$/u.test(name))return}
+   // A job or a rule can start something too: triggered_by=nightly-sync.
+   if(Roles.object(name)&&/[-_.]/.test(name))return;
    if(name.length<2||/^[\d.,:%+-]+$/.test(name)||/[\/=<>{}"]/.test(name)||Lexicon.certain(name)&&!Lexicon.name(name)||/^[\da-f-]{24,}$/i.test(name)||/^(?:cron|scheduler|automatic|automatisch|manual|handmatig|auto|self|any|all|yes|no|ja|nee)$/i.test(name))return;
    value('USER',start,name,key);
   }
@@ -180,7 +182,7 @@ const SourceRules=(()=>{
    /\bsu(?:\[\d+\])?: \(to \S+\) ([\w.@$-]{1,64})/g,
    /\b(?:ALTER|CREATE|DROP) (?:ROLE|USER)(?: IF (?:NOT )?EXISTS)? ["'`]?([A-Za-z_][\w.$-]{1,62})/g,
     // Web server access log: client, identity, user, [date].
-   /^\S+ \S+ ([\w.@\\-]{2,64}) \[\d\d(?:\/\w{3}\/\d{4}:|\d\d-\d\d-\d\d)/gm,
+   /^\S+ \S+ ((?=\S*[A-Za-z])[\w.@\\-]{2,64}) \[\d\d(?:\/\w{3}\/\d{4}:|\d\d-\d\d-\d\d)/gm,
    // Cisco ASA and FTD.
    /%(?:ASA|FTD)-\d-\d+:[^\r\n\u2028]*?\b[Uu]ser(?:name)?\s*[<'"=]\s*([^>'"\s,]+)/g,
    /%(?:ASA|FTD)-\d-\d+:[^\r\n\u2028]*?\((?:LOCAL|\w+)\\([^)\s]+)\)/g
@@ -200,7 +202,7 @@ const SourceRules=(()=>{
   for(const re of [/^\d{1,3},\d\d\/\d\d\/\d\d,[^\r\n\u2028]*?,([\dA-F]{12})(?=,)/gmi,/\b(?:\w*mac\w*|hwaddr|ether|bssid)["']?\s*[:=]\s*["']?([\da-f]{12})\b/gi])
    for(const m of text.matchAll(re))put('MAC',at(m,1),m.index+m[0].length,'Hardware address');
   // Syslog sender: RFC 3164 with optional year, RFC 5424 and ISO timestamps.
-  for(const m of text.matchAll(/^(?:<\d{1,3}>)?(?:1 )?(?:(?:Jan|Feb|Mar|Apr|May|Jun|Jul|Aug|Sep|Oct|Nov|Dec) {1,2}\d{1,2}(?: \d{4})? \d\d:\d\d:\d\d(?:\.\d+)?|\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d(?:\.\d+)?(?:Z|[+-]\d\d:?\d\d)) ([a-z0-9][\w.-]{0,252})(?= (?:: ?%|[\w./()-]{1,48}(?:\[\d+\])?:|CEF:|LEEF:|(?<=^<\d{1,3}>1 \S+ \S+ )[\w./-]{1,48} (?:\d+|-) ))/gim))
+  for(const m of text.matchAll(/^(?:<\d{1,3}>)?(?:1 )?(?:(?:Jan|Feb|Mar|Apr|May|Jun|Jul|Aug|Sep|Oct|Nov|Dec) {1,2}\d{1,2}(?: \d{4})? \d\d:\d\d:\d\d(?:\.\d+)?|\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d(?:\.\d+)?(?:Z|[+-]\d\d:?\d\d)) ([a-z0-9][\w.-]{0,252})(?= (?:: ?%|%[A-Z][A-Z\d_]*-\d-|[\w./()-]{1,48}(?:\[\d+\])?:|CEF:|LEEF:|(?<=^<\d{1,3}>1 \S+ \S+ )[\w./-]{1,48} (?:\d+|-) ))/gim))
    if(!/^(?:info|warn\w*|error|debug|trace|fatal|notice)$/i.test(m[1]))value('HOST',at(m,1),m[1],'Syslog sender');
   rewritten(text,known,put);
   // Cisco devices: optional sequence number, name, time, then %FACILITY-SEVERITY-CODE.
