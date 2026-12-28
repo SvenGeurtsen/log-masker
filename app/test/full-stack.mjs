@@ -7,6 +7,8 @@ import {fileURLToPath} from 'node:url'
 import {engine} from './engine.mjs'
 const {CaseTools,ModelRun}=engine,here=fileURLToPath(new URL('.',import.meta.url)),home=process.argv[2]||fileURLToPath(new URL('..',import.meta.url))
 const limits=JSON.parse(fs.readFileSync(here+'quality.json','utf8')),py=home+(process.platform==='win32'?'/.venv/Scripts/python.exe':'/.venv/bin/python')
+// The test runner also starts this file when it searches for tests. Only a direct call needs the model.
+if(process.env.NODE_TEST_CONTEXT&&!fs.existsSync(py)){console.log('Skipped: the local model is not installed');process.exit(0)}
 const child=spawn(py,['-u','server.py','--no-browser'],{cwd:home,stdio:['ignore','pipe','ignore']})
 const broken=[],need=(ok,text)=>{if(!ok)broken.push(text)}
 try{
