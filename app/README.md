@@ -56,6 +56,7 @@ Onder **Wat is verwerkt** staat hoeveel regels elk model heeft gelezen.
 
 - Onbekende logformaten zijn het grootste risico, vooral accounts en systeemnamen zonder herkenbaar veld, en namen in chatberichten van onbekende apps.
 - Een korte systeemnaam in de kop van een regel, zoals `2026-12-04 00:00:00 srv51 dienst[12]:`, kan blijven staan. Je krijgt dan wel een waarschuwing.
+- Projecten boven 16 MiB of 64 bestanden gaan op de opdrachtregel in delen. Daarbij kan een waarde blijven staan die de app wel maskeert.
 - De eindcontrole mist een groot deel van wat de detectie ook mist. Geen waarschuwing betekent niet dat alles is gevonden.
 - GLiNER is traag op een gewone laptop. Bij veel verschillende tekst is de dekking na de tijdslimiet gedeeltelijk. De app toont dat.
 - Een naam in lopende tekst wordt niet gekoppeld aan een account. `Sanne Bakker` en `sbakker` krijgen elk een eigen label.

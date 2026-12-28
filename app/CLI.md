@@ -38,7 +38,7 @@ Het rapport noemt status, dekking per model, aantallen en waarschuwingen met doc
 
 `--model auto` werkt zonder GLiNER door en meldt dat als `model-unavailable`. Met `--model off` vraag je het niet aan. `--model-minutes 0` heft de tijdslimiet op.
 
-Projecten tot 16 MiB en 64 bestanden worden in één keer verwerkt, precies zoals in de app. Grotere projecten gaan in delen. Gevonden identiteiten worden tussen de delen gedeeld.
+Projecten tot 16 MiB en 64 bestanden worden in één keer verwerkt, precies zoals in de app. Grotere projecten gaan in delen. Gevonden identiteiten worden tussen de delen gedeeld. De uitkomst kan dan toch op enkele waarden afwijken van de app.
 
 ## Gewijzigd sinds v14.0
 
