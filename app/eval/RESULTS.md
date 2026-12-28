@@ -4,7 +4,7 @@
 
 ## v14.1 op onbekende bronnen
 
-**Dit is het cijfer om op te sturen.** De 20 bronnen zijn geschreven nadat de detectie van v14.1 was vastgelegd (commit `ec6932e`). De set is daarna bevroren, één keer gemeten en niet gebruikt om bij te stellen. 200 documenten, 2.830 gevoelige waarden, 1.400 waarden die leesbaar moeten blijven. Tussen haakjes staat het 95%-interval.
+**Dit is het cijfer om op te sturen.** De 20 bronnen zijn geschreven nadat de detectie van v14.1 was vastgelegd (commit `ec6932e`). De set is daarna bevroren en niet gebruikt om bij te stellen. Na de meting is nog een fout met JSON hersteld, zie hieronder. Een tweede meting op de uiteindelijke versie gaf exact dezelfde cijfers. 200 documenten, 2.830 gevoelige waarden, 1.400 waarden die leesbaar moeten blijven. Tussen haakjes staat het 95%-interval.
 
 | Maat, met GLiNER | v14.0 | v14.1 |
 | --- | --- | --- |
@@ -22,6 +22,18 @@ Zonder GLiNER, dus met alleen het HTML-bestand, is de recall 83,3% en blijft in 
 Bij een onbekend logformaat bleef dus in ruim de helft van de documenten minstens één waarde leesbaar. De meeste daarvan zijn organisatienamen in projectnamen, systeemnamen en accounts zonder herkenbaar veld, en namen in geëxporteerde chats.
 
 De bronnen: Kubernetes audit, Google Cloud audit, IIS, pfSense, SonicWall, Sophos, HAProxy, NPS/RADIUS, SentinelOne, Proofpoint, Salesforce, PostgreSQL, Citrix, GitLab, PowerShell-transcripts, Java-fouten, WhatsApp-export, Jira, mailwisselingen en Windows DNS.
+
+## Dezelfde logs, verpakt in JSON
+
+Veel systemen sturen een logregel door als tekst binnen JSON: `{"message":"...\nUser: ..."}`. Geen van de sets hierboven bevat die vorm. Een test met willekeurig beschadigde invoer liet zien dat Log Masker daar slecht mee omging. Daarom zijn de 200 documenten ook verpakt gemeten, zonder GLiNER.
+
+| Maat, zonder GLiNER | Gewone tekst, v14.1 | In JSON, v14.0 | In JSON, v14.1 |
+| --- | --- | --- | --- |
+| Recall | 83,3% | 53,2% | 82,3% |
+| Documenten met rest | 66,5% | 91,5% | 71,0% |
+| Geweigerde documenten van de 200 | 0 | 37 | 0 |
+
+De reparatie is ontwikkeld op de bekende set. De eerste meting van deze verpakte set gaf 77,4% en was mede de aanleiding om verder te zoeken. Dit is dus geen onafhankelijke meting.
 
 ## v14.1 op bekende sets
 
@@ -83,19 +95,21 @@ spaCy en GLiNER samen gaven in een eerdere vergelijking geen hogere recall dan G
 
 ## Snelheid
 
-Opdrachtregel zonder GLiNER, op een laptop met een Intel i7-9750H. Beide versies zijn na elkaar gemeten terwijl er ook andere metingen liepen, dus kijk naar het verschil en niet naar de absolute tijd.
+Zonder GLiNER, op een laptop met een Intel i7-9750H. Tenzij er browser staat, is het de opdrachtregel. Beide versies zijn om en om gemeten terwijl er een andere lange meting liep. Kijk dus naar het verschil en niet naar de absolute tijd.
 
-| Invoer | v14.0 | v14.1 |
-| --- | --- | --- |
-| 10.000 regels, sterk herhalend | 3,0 s | 2,1 s |
-| 100.000 regels, sterk herhalend | 23,1 s | 15,1 s |
-| 300.000 regels, sterk herhalend | 85,0 s | 86,1 s |
-| 100.000 regels JSON | 35,7 s | 20,1 s |
-| 10.000 regels, elke regel anders | 117,9 s | 123,1 s |
-| 300.000 regels, sterk herhalend, in de browser | 61,6 s, 1.652 MB | 65,2 s, 1.916 MB |
-| 10.000 regels, elke regel anders, in de browser | 123,0 s | 117,9 s |
+| Invoer | v14.0 | v14.1 | Piek v14.0 | Piek v14.1 |
+| --- | --- | --- | --- | --- |
+| 10.000 regels, sterk herhalend | 3,2 s | 2,6 s | 466 MB | 383 MB |
+| 100.000 regels, sterk herhalend | 26,5 s | 17,3 s | 836 MB | 916 MB |
+| 300.000 regels, sterk herhalend | 106,0 s | 114,4 s | 1133 MB | 1186 MB |
+| 100.000 regels CSV | 12,6 s | 11,8 s | 671 MB | 576 MB |
+| 100.000 regels JSON | 35,9 s | 19,7 s | 872 MB | 1157 MB |
+| 50.000 regels uit Docker, elk bericht in JSON | 21,9 s | 20,3 s | 767 MB | 921 MB |
+| 10.000 regels, elke regel anders | 166,5 s | 154,5 s | 372 MB | 329 MB |
+| 300.000 regels, sterk herhalend, in de browser | 58,5 s | 69,0 s | 1638 MB | 1934 MB |
+| 10.000 regels, elke regel anders, in de browser | 119,3 s | 107,4 s | 448 MB | 461 MB |
 
-De app bewaart nu de hele analyse, zodat keuzes niet opnieuw hoeven te scannen. Dat kost bij grote bestanden ongeveer 16% meer geheugen.
+De app bewaart nu de hele analyse, zodat keuzes niet opnieuw hoeven te scannen. Bij 300.000 regels in de browser kost dat meer geheugen en was v14.1 in alle drie de metingen trager dan v14.0.
 
 Tekst waarin elke regel anders is, blijft traag: ongeveer 12 ms per regel. GLiNER kost daar bovenop ongeveer 0,1 seconde per verschillende regel.
 

@@ -40,6 +40,7 @@ Onder **Wat is verwerkt** staat hoeveel regels elk model heeft gelezen.
 - **Vaste controle:** een wijziging in je selectie start geen nieuwe scan. Wat je zag, is wat je krijgt.
 - **Eerlijke status:** geen groen meer bij een onvolledige scan. Goedkeuren doe je per bestand.
 - **Lange regels:** worden in stukken gelezen in plaats van overgeslagen. Getest tot 20 MiB op één regel.
+- **Verpakte berichten:** een logregel die als tekst in JSON, CSV of XML zit, zoals in exports van Sentinel, Splunk en Docker, wordt uitgepakt en gelezen als het origineel.
 - **Eindcontrole:** kijkt met eigen kenmerken naar de eindtekst, in vier niveaus, met bestand en regelnummer.
 - **Logbronnen:** betere herkenning voor onder meer Veeam, Check Point, Zeek, CloudTrail, Teams, Exchange, ServiceNow, ESXi, MySQL en Squid.
 - **Context:** alarmnamen, acties, regio's en standaardmappen blijven leesbaar.
@@ -51,6 +52,7 @@ Onder **Wat is verwerkt** staat hoeveel regels elk model heeft gelezen.
 - Een korte systeemnaam in de kop van een regel, zoals `2026-12-04 00:00:00 srv51 dienst[12]:`, kan blijven staan. Je krijgt dan wel een waarschuwing.
 - Projecten boven 16 MiB of 64 bestanden gaan op de opdrachtregel in delen. Daarbij kan een waarde blijven staan die de app wel maskeert.
 - De eindcontrole mist een groot deel van wat de detectie ook mist. Geen waarschuwing betekent niet dat alles is gevonden.
+- De modellen lezen een verpakt bericht als één lange regel. De regels lezen het wel als origineel. Namen in zulke berichten worden daardoor iets vaker gemist.
 - GLiNER is traag op een gewone laptop. Bij veel verschillende tekst is de dekking na de tijdslimiet gedeeltelijk. De app toont dat.
 - Een naam in lopende tekst wordt niet gekoppeld aan een account. `Sanne Bakker` en `sbakker` krijgen elk een eigen label.
 - Labels zoals `[USER_001]` beginnen in elk project opnieuw. Gebruik antwoorden alleen in het project waar ze bij horen.
