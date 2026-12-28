@@ -269,7 +269,7 @@ const LogMasker = (() => {
           if(['INCIDENT','IDENTIFIER'].includes(c.type)&&!/\d/.test(v)&&(c.type==='INCIDENT'||words.every(w=>Lexicon.known(w))))return false;
         }
         if(c.type==='MONEY'&&!/(?:\p{Sc}|\b(?:EUR|USD|GBP|CAD|CHF|AUD|JPY)\b)/iu.test(v)&&!/(?:amount|price|totaal|total|bedrag|cost)[\s"':=]*$/i.test(before))return false;
-        if(c.type==='LICENSE'&&!/(?:licen[cs]e|registration|kenteken|plate|zaaknummer|case[ _-]?(?:id|number))[\s"':=#]*$/i.test(before)&&!(/[\p{L}]/u.test(v)&&/\d/.test(v)&&v.length>=5&&!/[:/_]/.test(v)&&!Roles.object(v)&&!Roles.port(v)))return false;
+        if(c.type==='LICENSE'&&!/(?:licen[cs]e|registration|kenteken|plate|zaaknummer|case[ _-]?(?:id|number))[\s"':=#]*$/i.test(before)&&!(/^(?=.*[A-Z])(?=.*\d)[A-Z\d]{1,3}-[A-Z\d]{2,3}-[A-Z\d]{1,2}$/.test(v)&&!Roles.object(v)))return false;
         if(!/[\p{L}\d]/u.test(v))return false;
         if(!/\p{L}/u.test(v)&&!['DATE','MONEY','LICENSE'].includes(c.type)&&!/(?:user|account|client|customer|incident|case|ticket|id)[\s"':=#]*$/i.test(before))return false;
         // Part of a word or of a compound name.

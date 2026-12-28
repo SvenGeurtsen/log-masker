@@ -160,7 +160,7 @@ const SourceRules=(()=>{
   tables(text,value,protect,judge,technical);
   Fields.each(text,f=>{
    const known=typeFor(f.key);
-   if(known){if(!f.loose||plausible(known,f.value))value(known,f.start,f.loose&&known==='HOST'?/^\s*\S+/.exec(f.value)[0]:f.value,f.key);return}
+   if(known){if(!f.loose||plausible(known,f.value)||/^s ?a ?m ?account|^user ?principal/i.test(f.key))value(known,f.start,f.loose&&known==='HOST'?/^\s*\S+/.exec(f.value)[0]:f.value,f.key);return}
    judge(f.key,f.start,f.value,f);
   });
   // Directory names. The last DC part is usually a public suffix or "local".
@@ -185,7 +185,7 @@ const SourceRules=(()=>{
    /\bsu(?:\[\d+\])?: \(to \S+\) ([\w.@$-]{1,64})/g,
    /\b(?:ALTER|CREATE|DROP) (?:ROLE|USER)(?: IF (?:NOT )?EXISTS)? ["'`]?([A-Za-z_][\w.$-]{1,62})/g,
     // Web server access log: client, identity, user, [date].
-   /^\S+ \S+ ((?=\S*[A-Za-z])[\w.@\\-]{2,64}) \[\d\d(?:\/\w{3}\/\d{4}:|\d\d-\d\d-\d\d)/gm,
+   /^\S+ \S+ ((?=\S*[A-Za-z])[\w.@\\-]{2,64}) \[(?=\d)[^\]\r\n]{0,24}\d:\d\d/gm,
    // Cisco ASA and FTD.
    /%(?:ASA|FTD)-\d-\d+:[^\r\n\u2028]*?\b[Uu]ser(?:name)?\s*[<'"=]\s*([^>'"\s,]+)/g,
    /%(?:ASA|FTD)-\d-\d+:[^\r\n\u2028]*?\((?:LOCAL|\w+)\\([^)\s]+)\)/g
@@ -208,6 +208,8 @@ const SourceRules=(()=>{
   for(const m of text.matchAll(/^(?:<\d{1,3}>)?(?:1 )?(?:(?:Jan|Feb|Mar|Apr|May|Jun|Jul|Aug|Sep|Oct|Nov|Dec) {1,2}\d{1,2}(?: \d{4})? \d\d:\d\d:\d\d(?:\.\d+)?|\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d(?:\.\d+)?(?:Z|[+-]\d\d:?\d\d)) ([a-z0-9][\w.-]{0,252})(?= (?:: ?%|%[A-Z][A-Z\d_]*-\d-|[\w./()-]{1,48}(?:\[\d+\])?:|CEF:|LEEF:|(?<=^<\d{1,3}>1 \S+ \S+ )[\w./-]{1,48} (?:\d+|-) ))/gim))
    if(!/^(?:info|warn\w*|error|debug|trace|fatal|notice)$/i.test(m[1]))value('HOST',at(m,1),m[1],'Syslog sender');
   rewritten(text,known,put);
+  // The word after a classic syslog time is the sender, whatever program follows.
+  for(const m of text.matchAll(/^(?:<\d{1,3}>)?(?:Jan|Feb|Mar|Apr|May|Jun|Jul|Aug|Sep|Oct|Nov|Dec) {1,2}\d{1,2} \d\d:\d\d:\d\d ([A-Za-z][\w.-]{1,62})(?= [\w%<[])/gm))if(!Lexicon.certain(m[1])&&!Products.known(m[1])&&!Roles.object(m[1])&&!Roles.thing(m[1]))value('HOST',at(m,1),m[1],'Syslog sender');
   // Cisco devices: optional sequence number, name, time, then %FACILITY-SEVERITY-CODE.
   for(const m of text.matchAll(/^(?:<\d{1,3}>)?(?:\d+: )?([A-Za-z][\w.-]{1,62})(?=: [*.]?(?:\w{3} {1,2}\d{1,2}|\d{4}-)[^%\r\n]{0,40}%[A-Z][A-Z\d_]*-\d-)/gm))value('HOST',at(m,1),m[1],'Syslog sender');
   // NetScaler: date, zone, name, packet engine. SonicWall: id=name sn=serial.

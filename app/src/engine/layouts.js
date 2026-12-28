@@ -125,6 +125,8 @@ const SourceLayouts=(()=>{
   if(lines.length>1||lines.length&&/^[^\r\n\u2028]*$/.test(text.trim()))for(const m of lines){const v=m[1]||m[2],start=m.index+m[0].length-v.length;
    if(!/^\p{Lu}\p{Ll}+$/u.test(v)&&!Lexicon.certain(v)&&!Roles.object(v)&&!Roles.port(v)&&!Products.known(v)&&shape(v)!=='host'&&(m[1]||/[\d._-]/.test(v)||!Lexicon.known(v)||lines.filter(x=>(x[1]||x[2])===v).length>1))value('USER',start,v,'Chat sender')}
   run('PERSON',/^\[\d{1,2}:\d\d(?::\d\d)?\][ \t]+(\p{Lu}\p{Ll}{1,20})(?=: \S)/gmu,'Chat sender',v=>!Lexicon.certain(v)&&(Lexicon.name(v)||!Lexicon.known(v)||chat));
+  // "Mila Bos [10:42]: hello".
+  run('PERSON',new RegExp('^('+name.replace('){1,3}','){0,3}')+')(?=[ ]\\[?\\d{1,2}:\\d\\d(?::\\d\\d)?\\]?:)','gmu'),'Chat sender',v=>!Lexicon.certain(v));
   // WhatsApp: date, time, name.
   run('PERSON',new RegExp('^\\[?\\d{1,2}[-/.]\\d{1,2}[-/.]\\d{2,4},? \\d{1,2}:\\d\\d(?::\\d\\d)?(?: [AP]M)?\\]?(?: -)? ('+name.replace('){1,3}','){0,3}')+')(?=: \\S)','gmu'),'Chat sender',v=>!Lexicon.certain(v));
   // first.last in running text, when neither part is a word that logs use.
@@ -176,7 +178,7 @@ const SourceLayouts=(()=>{
    const start=at(m,1),v=m[1];if(!label(v)&&!isFact(start)&&!(weak&&!DeviceNames.strong(v)&&Roles.labelled(text.slice(Math.max(0,start-48),start),text.slice(start+v.length,start+v.length+24)))&&(/\d/.test(v)||!Roles.field(v))&&test(v,text.slice(start+v.length,start+v.length+16)))value(type,start,v,field);
   }};
   const machine=(v,after)=>Roles.theme(v)||Roles.nameLike(v)&&(/[\d-]/.test(v)||/^[A-Z]{4,}$/.test(v)&&!Lexicon.known(v)&&!/VPN|SSL|TLS|LDAP|SAML|RDP|SSH|API|DNS|DHCP|HTTP|SQL|MFA|SSO/.test(v))&&!Roles.object(v)&&!Roles.port(v)||/^[a-z]+$/.test(v)&&!Lexicon.certain(v)&&(!Lexicon.known(v)||!Roles.thing(v))&&follows.test(after);
-  const account=(v,after)=>Lexicon.name(v)&&/^[a-z]/.test(v)||!Lexicon.certain(v)&&!Roles.object(v)&&!/^(?:ok|okay|incorrect|due|too|yet|via|same|both|via)$/i.test(v)&&(/[\d._-]/.test(v)||!Lexicon.known(v)&&(/^[a-z]/.test(v)||/^[A-Z]{5,8}$/.test(v))||/^[a-z]/.test(v)&&!/(?:ed|ing|ly|ect|ive|able|ful|less|ion|ment|ity|en)$/.test(v)&&follows.test(after));
+  const account=(v,after)=>Lexicon.name(v)&&/^[a-z]/.test(v)||!Lexicon.certain(v)&&(!Roles.object(v)||/^[a-z]+_[a-z]+$/.test(v))&&!/^(?:ok|okay|incorrect|due|too|yet|via|same|both|via)$/i.test(v)&&(/[\d._-]/.test(v)||!Lexicon.known(v)&&(/^[a-z]/.test(v)||/^[A-Z]{5,8}$/.test(v))||/^[a-z]/.test(v)&&!/(?:ed|ing|ly|ect|ive|able|ful|less|ion|ment|ity|en)$/.test(v)&&follows.test(after));
   places('HOST',Roles.machineCue,machine,'Device in text');
   places('USER',Roles.accountCue,account,'Account in text');
   places('USER',Roles.actorCue,v=>account(v,'x')&&(/[\d._-]/.test(v)||!Lexicon.known(v)&&!/(?:ing|ed)$/i.test(v)),'Account in text');
@@ -251,6 +253,11 @@ const SourceLayouts=(()=>{
     value(text[start+v.length]==='/'&&/^\/[\d.]+:\d+ /.test(text.slice(start+v.length,start+v.length+24))&&shape(v)!=='host'?'USER':'HOST',start,v,'Name next to an address')}
   // An environment, a role and a number: prd.fs.61.
   for(const m of text.matchAll(/(?<![\w.@\\/$%&-])(?:dev|tst|test|acc|prd|prod|uat|stg|qa)\.[a-z]{2,8}\.\d{1,3}(?![\w-]|\.\w)/gi))if(!isFact(m.index))value('HOST',m.index,m[0],'Device name');
+  // Serial numbers of HP that start with a digit.
+  for(const m of text.matchAll(/(?<![\w.@\\/$%&-])5C[DG][A-Z\d]{6,8}(?![\w-]|\.\w)/g))if(!isFact(m.index))value('HOST',m.index,m[0],'Device name');
+  // "job @ maple" and "VM maple on oak".
+  for(const m of text.matchAll(/(?<=[\w)\]] @ )([A-Za-z][\w-]*(?:\.[\w-]+)*)(?![\w=])/g))if(Roles.nameLike(m[1])&&!Roles.object(m[1])&&!Roles.port(m[1])&&!Lexicon.certain(m[1]))value('HOST',m.index,m[1],'Device in text');
+  for(const m of text.matchAll(/\b(?:VM|vm|guest) ([A-Za-z][\w-]*) on (?:host )?([A-Za-z][\w-]*)(?![\w=])/g))if(!Lexicon.certain(m[1])&&!Lexicon.certain(m[2])&&!Roles.thing(m[2])){value('HOST',m.index+m[0].indexOf(m[1],2),m[1],'Virtual machine');value('HOST',at(m,2),m[2],'Virtual machine')}
   // A machine with its site behind a dot: gw8.del.
   for(const m of text.matchAll(/(?<![\w.@\\/$%&=-])((?:gw|sw|fw|ap|dc|fs|db|app|web|mail|mx|dns|ns|ntp|vpn|proxy|lb|stor|nas|esx|hv|kube|node|edge|core|print|prt|srv|ci|build|log|mon|relay|bastion|jump)\d{1,3}\.[a-z]{2,4}\d?)(?=[\s)\]"',;:!?|]|\.(?:\s|$)|$)/g))if(!isFact(m.index)&&!/\.(?:exe|dll|log|txt|xml|json|csv|conf|cfg|sh|py|js|zip|gz|img|iso|vmdk|vhdx?|yml|tmp|bak|dat|service|pid)$/.test(m[1]))value('HOST',m.index,m[1],'Device name');
   // Names people give to devices: letters that are no word, joined to a number or a role.

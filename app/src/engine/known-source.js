@@ -15,7 +15,7 @@ const KnownSource=(()=>{
   if(role&&!role.technical)return false;
   if(plain(v))return !!role;
   // The name of a rule or a job is only explained in a field for rules and jobs.
-  return !!role&&/^\S+$/.test(v)&&(Roles.port(v)||Products.known(v)||Roles.object(v)&&Roles.kindOfThing(f.key));
+  return !!role&&/^[\w.:+-]+$/.test(v)&&(Roles.port(v)||Products.known(v)||Roles.object(v)&&Roles.kindOfThing(f.key));
  }
  // The first line that is not explained, or 0.
  function firstUnknown(text,depth=0){

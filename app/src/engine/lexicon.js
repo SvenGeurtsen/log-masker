@@ -37,6 +37,8 @@ const Lexicon=(()=>{
  };
  // Words that occur in every log. The broad English list also holds words that make a
  // good name, such as maple or falcon, so a word outside this set may be one.
- const certain=word=>{const w=base(word);return !names.has(w)&&(small.has(w)||dutch.has(w)||technical.has(w)||programs.has(w))};
+ // States of a job or a service.
+ const states=new Set('gereed healthy unhealthy degraded progress queued expired passed ready idle busy resolved closed reopened pending snoozed acknowledged escalated archived opgelost gesloten heropend geblokkeerd verlopen actief wachtrij requested whitelist'.split(' '));
+ const certain=word=>{const w=base(word);return !names.has(w)&&(small.has(w)||dutch.has(w)||technical.has(w)||programs.has(w)||states.has(w))};
  return {known,strict,certain,compound,name:w=>names.has(base(w))};
 })();

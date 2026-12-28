@@ -39,14 +39,14 @@ const Fields=(()=>{
    const line=row[0];
    if(line.length>200000||!/[=:]|>>/.test(line))continue;
    // Between semicolons or pipes a value may hold spaces: bedrijf=Vlier Foods;status=ok.
-   const wide=!/"/.test(line)&&(line.match(/[;|]\s*[\w.-]+=/g)||[]).length>1;
+   const wide=!/"/.test(line)&&(line.match(/(?:[;|]|>>)\s*[\w.-]+=/g)||[]).length>1;
    pair.lastIndex=0;
    for(let m;m=pair.exec(line);){
     let key=m[1],value=m[3]??m[4],loose=false,start;
     if(value===undefined){
      // An unquoted value ends at a separator. After a tight "=" it is one word.
      const tight=m[2]==='=',rest=m[5];loose=!tight;
-     value=tight?(wide?/^[^;|]+/:/^[^\s"',;|&\])}>]+/).exec(rest)?.[0].trimEnd()||'':/^[^|;\t\])}>"]*?(?=\s{2,}|\s*[|;\t\])}>"]|,\s|\s+[\w.-]+=|\s+[A-Z][\w/-]*(?: [A-Z][\w/-]*){0,3}:\s|\s*$)/.exec(rest)?.[0]??rest;
+     value=tight?(wide?/^(?:(?!>>)[^;|])+/:/^[^\s"',;|&\])}>]+/).exec(rest)?.[0].trimEnd()||'':/^[^|;\t\])}>"]*?(?=\s{2,}|\s*[|;\t\])}>"]|,\s|\s+[\w.-]+=|\s+[A-Z][\w/-]*(?: [A-Z][\w/-]*){0,3}:\s|\s*$)/.exec(rest)?.[0]??rest;
      start=row.index+m.index+m[0].length-rest.length;
      // "annotations: deployed-by: mbos": the value is a field of its own.
      if(!tight&&/^[\w.-]+(?: [\w.-]+){0,2}:\s/.test(rest)){pair.lastIndex=m.index+m[0].length-rest.length;continue}
