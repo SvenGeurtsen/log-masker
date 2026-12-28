@@ -14,7 +14,7 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parent
 OUT = ROOT / 'release'
 VERSION = (ROOT / 'VERSION').read_text().strip()
-COMMON = ['Log-Masker.html', 'VERSION', 'README.md', 'CLI.md', 'PRIVACY.md', 'SECURITY.md', 'eval/RESULTS.md', 'server.py', 'setup_models.py', 'requirements.lock',
+COMMON = ['Log-Masker.html', 'VERSION', 'README.md', 'INSTALL.md', 'CLI.md', 'PRIVACY.md', 'SECURITY.md', 'eval/RESULTS.md', 'server.py', 'setup_models.py', 'requirements.lock',
           'checksums.txt', 'cli.mjs', 'engine.mjs', 'build.mjs']
 MODEL = 'gliner-community/gliner_medium-v2.5'
 

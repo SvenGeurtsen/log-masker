@@ -13,14 +13,7 @@ Op logbronnen die Log Masker niet kent, bleef in onze laatste meting in ruim de 
 | **Volledig, Mac met Apple Silicon** | `bash Start-Log-Masker.command` | Ook het lokale model GLiNER. |
 | **Opdrachtregel** | Zie [CLI.md](CLI.md) | Grote bestanden en automatisering. |
 
-Voor de volledige versie:
-
-1. Installeer 64-bit Python 3.11 of 3.12.
-2. Pak het zipbestand uit in een map waar je mag schrijven.
-3. Start het script en kies de eerste keer Y. Reserveer 3 GB schijfruimte. De download kan enkele minuten duren.
-4. Laat het venster open terwijl je werkt. Stop met Ctrl+C.
-
-Na de installatie is geen internet meer nodig. Breekt een download af, start dan opnieuw: wat al klopt, wordt niet nog eens opgehaald.
+De volledige versie vraagt Python 3.11 of 3.12 en 3 GB schijfruimte. Zie [INSTALL.md](INSTALL.md). Na de installatie is geen internet meer nodig. Laat het venster open terwijl je werkt en stop met Ctrl+C.
 
 ## Werken met de app
 
