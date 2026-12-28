@@ -16,6 +16,31 @@ def sha(path):
     with path.open('rb') as f:
         return hashlib.file_digest(f,'sha256').hexdigest()
 
+def fetch(url,tmp,wait=5):
+    """Download to tmp and continue a broken download. The caller checks the hash."""
+    failures=0
+    while True:
+        have=tmp.stat().st_size if tmp.exists() else 0
+        try:
+            request=urllib.request.Request(url,headers={'Range':f'bytes={have}-'} if have else {})
+            with urllib.request.urlopen(request,timeout=180) as r:
+                start=have if r.status==206 else 0
+                with tmp.open('ab' if start else 'wb') as out:
+                    shutil.copyfileobj(r,out,1024*1024)
+                size=r.headers.get('Content-Length')
+            if size and tmp.stat().st_size!=start+int(size): raise OSError('Download was cut short')
+            return
+        except OSError as exc:
+            code=getattr(exc,'code',500)
+            if code==416: return  # Nothing left to read. The hash decides.
+            # Includes dropped connections and timeouts. Permanent errors fail at once.
+            # Only attempts without progress count, so a poor connection still finishes.
+            grown=tmp.exists() and tmp.stat().st_size>have
+            failures=1 if grown else failures+1
+            if failures==5 or code in (401,403,404,410): raise
+            print('Connection problem, continuing in',wait*failures,'seconds:',exc,flush=True)
+            time.sleep(wait*failures)
+
 def download(name,digest):
     p=Path(name)
     if p.is_file() and sha(p)==digest:
@@ -27,18 +52,7 @@ def download(name,digest):
     p.parent.mkdir(parents=True,exist_ok=True)
     tmp=p.with_suffix(p.suffix+'.part')
     print('Downloading',p,flush=True)
-    for attempt in range(1,6):
-        try:
-            with urllib.request.urlopen(url,timeout=180) as r,tmp.open('wb') as out:
-                shutil.copyfileobj(r,out,1024*1024)
-                size=r.headers.get('Content-Length')
-            if size and tmp.stat().st_size!=int(size): raise OSError('Download was cut short')
-            break
-        except OSError as exc:
-            # Includes dropped connections and timeouts. Permanent errors fail at once.
-            if attempt==5 or getattr(exc,'code',500) in (401,403,404,410): raise
-            print('Connection problem, retrying in',5*attempt,'seconds:',exc,flush=True)
-            time.sleep(5*attempt)
+    fetch(url,tmp)
     if sha(tmp)!=digest:
         tmp.unlink()
         raise RuntimeError('Model checksum mismatch for '+name)
