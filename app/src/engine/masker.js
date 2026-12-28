@@ -142,14 +142,10 @@ const LogMasker = (() => {
       if(m[0].length>253||/\.(?:exe|dll|log|xml|json|txt|csv|bat|cmd|conf|yaml|js|py|ps1|zip|gz|html|sys|bin|ini|sh|pdf)$/i.test(m[0])||!DomainNames.real(m[0])||inEventField(m.index,m.index+m[0].length))continue;
       info.hits.push({type:'DOMAIN',start:m.index,end:m.index+m[0].length,key:'FQDN'});
     }
-    // Rules only. The models read the line as a whole.
-    if(!(policy.depth>2))for(const part of LogFormats.nested(original)){
-      for(const s of scan(part.text,[],{...policy,hybrid:false,plan:null,coverage:null,depth:(policy.depth||0)+1})){
-        while(s.start<s.end&&/\s/.test(part.text[s.start]))s.start++;
-        while(s.end>s.start&&/\s/.test(part.text[s.end-1]))s.end--;
-        if(s.start<s.end)record({...s,start:part.from+s.start,end:part.from+s.end});
-      }
-    }
+    // Messages inside JSON, read as the original text. Rules only, the models read the line.
+    const inner=policy.depth>2||policy.plan?null:LogFormats.unpack(original);
+    if(inner)for(const s of scan(inner.text,[],{...policy,hybrid:false,coverage:null,depth:(policy.depth||0)+1}))
+      record({...s,start:inner.at[s.start],end:inner.at[s.end]});
     // Keep existing secrets, IP addresses, aliases and parsed fields authoritative.
     const existing=matches.slice().sort((a,b)=>a.start-b.start);
     let ei=0;

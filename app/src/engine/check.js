@@ -46,12 +46,13 @@ const OutputCheck=(()=>{
   // Known credentials that survived anywhere.
   for(const s of secrets)if(s.length>=6)for(let a=text.indexOf(s);a>=0;a=text.indexOf(s,a+s.length))
    if(!/[\p{L}\d]/u.test(text[a-1]||'')&&!/[\p{L}\d]/u.test(text[a+s.length]||''))flag('critical','Known credential',a,a+s.length);
-  const seen=[],verify=(part,from,depth)=>{
-   for(const f of OutputVerifier.scan(LogFormats.flat(part)))seen.push({...f,start:from+f.start,end:from+f.end});
-   // JSON stored as text inside JSON.
-   if(depth<3)for(const n of LogFormats.nested(part))verify(n.text,from+n.from,depth+1);
+  const seen=[],verify=(part,place,depth)=>{
+   for(const f of OutputVerifier.scan(LogFormats.flat(part)))seen.push({...f,start:place(f.start),end:place(f.end)});
+   // Messages inside JSON, read as the original text.
+   const inner=depth<3&&LogFormats.unpack(part);
+   if(inner)verify(inner.text,i=>place(inner.at[i]),depth+1);
   };
-  verify(finished,0,0);
+  verify(finished,i=>i,0);
   // One place gets one warning, so the most severe view of it goes first.
   seen.sort((a,b)=>severityOrder.indexOf(a.level)-severityOrder.indexOf(b.level)||a.start-b.start);
   for(const f of seen)flag(f.level,f.type,f.start,f.end,f.type);

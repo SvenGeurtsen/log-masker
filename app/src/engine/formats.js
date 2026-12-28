@@ -111,28 +111,47 @@ const LogFormats = (() => {
     return last?parts.join('')+source.slice(last):source;
   }
 
-  // JSON documents stored as text inside a JSON string, as log shippers write them. Each
-  // is returned with one level of escaping removed and blanks added, so that every
-  // character keeps its place: opening quotes get the blanks in front, closing ones behind.
-  function nested(source) {
-    if (!source.includes('\\"')) return [];
-    const found=[],inside=escapes(source);
-    for (const m of source.matchAll(/(?<!\\)"(?=\s*[{[]\s*(?:\\"|[{[]|\\[nrt]))/g)) {
-      const from=m.index+1;
-      if (found.length&&from<found.at(-1).to) continue;
-      const to=inside.quote(from,source.length);
-      if (to<0) continue;
-      const open=[];
-      const text=source.slice(from,to).replace(/(\\+)([^\\])/g,(all,run,c)=>{
-        const n=run.length,keep='\\'.repeat(n>>1);
-        if (n%2===0) return ' '.repeat(n-keep.length)+keep+c;
-        if (c!=='"') return 'nrtbf'.includes(c)?' '.repeat(n+1):all;
-        const pad=' '.repeat(n-keep.length);open[keep.length]=!open[keep.length];
-        return open[keep.length]?pad+keep+c:keep+c+pad;
-      });
-      if (text.length===to-from&&/"\s*:/.test(text)) found.push({from,to,text});
+  // The JSON strings that hold line breaks, tabs, quotes or other escapes, decoded and
+  // placed below each other. A message inside JSON then reads like the original log, also
+  // when it is a JSON document itself. at[i] is the place of character i in the source and
+  // at[i+1] the end of it. Returns null when there is nothing to decode.
+  function unpack(source) {
+    if (!/\\[nrt"u]/.test(source)) return null;
+    const ranges=[];let total=0;
+    const read=(from,to)=>{
+      let start=-1,escaped=false;
+      for (let i=from;i<to;i++) {
+        const c=source.charCodeAt(i);
+        if (c===92&&start>=0) { if ('nrt"u'.includes(source[i+1]||' ')) escaped=true;i++; }
+        else if (c===34) {
+          if (start<0) { start=i+1;escaped=false; }
+          else { if (escaped) { ranges.push([start,i]);total+=i-start+1; } start=-1; }
+        }
+      }
+    };
+    if (json(source)) read(0,source.length);
+    else for (let from=0;from<source.length;) {
+      let to=source.indexOf('\n',from);if (to<0) to=source.length;
+      const line=source.slice(from,to);
+      if (line.includes('\\')&&jsonLine(line)) read(from,to);
+      from=to+1;
     }
-    return found;
+    if (!ranges.length) return null;
+    const at=new Int32Array(total+1),parts=[],plain={n:'\n',r:'\r',t:'\t',b:' ',f:' '};let k=0;
+    for (const [from,to] of ranges) {
+      for (let i=from;i<to;) {
+        let next=source.indexOf('\\',i);if (next<0||next>to) next=to;
+        if (next>i) { parts.push(source.slice(i,next));while(i<next)at[k++]=i++; }
+        if (i>=to) break;
+        const c=source[i+1];at[k++]=i;
+        if (c==='u') { parts.push(String.fromCharCode(parseInt(source.slice(i+2,i+6),16)||32));i+=6; }
+        else { parts.push(plain[c]||c);i+=2; }
+      }
+      // The line end between two strings stands for the closing quote.
+      at[k++]=to;parts.push('\n');
+    }
+    at[k]=source.length;
+    return {text:parts.join(''),at};
   }
 
   // Escapes in JSON strings, such as \" and \u00e9. A mask may not start or end inside one.
@@ -166,7 +185,7 @@ const LogFormats = (() => {
     }};
   }
 
-  return {csv,validate,escapes,flat,nested};
+  return {csv,validate,escapes,flat,unpack};
 })();
 if (typeof module !== 'undefined') module.exports = LogFormats;
 

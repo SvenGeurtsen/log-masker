@@ -3,7 +3,7 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-IFZoYO0ktSZI7h3VnLqUkPTU6epn10QcgVpF35kSf6M=' 'sha256-1s0hefoRdSg+TjMafre8KZ5i3iROIk91nVWPH864VW8=' 'sha256-Hp5i0MBvBJ7KPVGM7IqH1xh0kyRtpC0E3sGUlsGebBY=' 'sha256-dUlQxabHQXk829/6E2JjdneJxPtKUqhzYeoPdMK6HF0=' 'sha256-yRpxrovcikfPYuX8tmsqYwiKn3U/8WH2JDk9Lcc8wsI=' 'sha256-HvGin83AjotSeWsV+2dNKpX+jF+LzMh4dhsYkqjn/hQ=' 'sha256-NeibtXFyzjUi7PWQ4ApIX+FDjNnwpNyEil1dI5gQIYw=' 'sha256-DGBCHxdGw4sYPJxbQgL8T6xEv/O87sRgfBW7tXgUveE=' 'sha256-LxGVXl3CE6OUefIy0KSmXNnspFdQJEiyd5SllIuGKTM=' 'sha256-gj6Vi6ZMChwaUB7Yi7PGH/pt1RPxACtkLTBO3JGGrwI='; style-src 'sha256-Y+gmjO2QBJa27zQ+sp1okNmhDZHKWytd40dYIa6NEBw='; connect-src 'self'; worker-src blob:; form-action 'none'; base-uri 'none'; object-src 'none'">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-IFZoYO0ktSZI7h3VnLqUkPTU6epn10QcgVpF35kSf6M=' 'sha256-1s0hefoRdSg+TjMafre8KZ5i3iROIk91nVWPH864VW8=' 'sha256-IXERVCAIBm9ANBTJsMica2ykaUfogOGRPh4Jh1to2gI=' 'sha256-dUlQxabHQXk829/6E2JjdneJxPtKUqhzYeoPdMK6HF0=' 'sha256-yRpxrovcikfPYuX8tmsqYwiKn3U/8WH2JDk9Lcc8wsI=' 'sha256-HvGin83AjotSeWsV+2dNKpX+jF+LzMh4dhsYkqjn/hQ=' 'sha256-NeibtXFyzjUi7PWQ4ApIX+FDjNnwpNyEil1dI5gQIYw=' 'sha256-cNjI4D56XReIHFKqygyQwKbuKM4YtZUHszm+qyOUfbQ=' 'sha256-4J6UH3R211G+f94iEBiaN9r/xBsoABMTJsiZN+PbzEc=' 'sha256-gj6Vi6ZMChwaUB7Yi7PGH/pt1RPxACtkLTBO3JGGrwI='; style-src 'sha256-Y+gmjO2QBJa27zQ+sp1okNmhDZHKWytd40dYIa6NEBw='; connect-src 'self'; worker-src blob:; form-action 'none'; base-uri 'none'; object-src 'none'">
   <title>Log Masker · v14.1.0</title>
   <style>
 * { box-sizing: border-box }
@@ -805,28 +805,47 @@ const LogFormats = (() => {
     return last?parts.join('')+source.slice(last):source;
   }
 
-  // JSON documents stored as text inside a JSON string, as log shippers write them. Each
-  // is returned with one level of escaping removed and blanks added, so that every
-  // character keeps its place: opening quotes get the blanks in front, closing ones behind.
-  function nested(source) {
-    if (!source.includes('\\"')) return [];
-    const found=[],inside=escapes(source);
-    for (const m of source.matchAll(/(?<!\\)"(?=\s*[{[]\s*(?:\\"|[{[]|\\[nrt]))/g)) {
-      const from=m.index+1;
-      if (found.length&&from<found.at(-1).to) continue;
-      const to=inside.quote(from,source.length);
-      if (to<0) continue;
-      const open=[];
-      const text=source.slice(from,to).replace(/(\\+)([^\\])/g,(all,run,c)=>{
-        const n=run.length,keep='\\'.repeat(n>>1);
-        if (n%2===0) return ' '.repeat(n-keep.length)+keep+c;
-        if (c!=='"') return 'nrtbf'.includes(c)?' '.repeat(n+1):all;
-        const pad=' '.repeat(n-keep.length);open[keep.length]=!open[keep.length];
-        return open[keep.length]?pad+keep+c:keep+c+pad;
-      });
-      if (text.length===to-from&&/"\s*:/.test(text)) found.push({from,to,text});
+  // The JSON strings that hold line breaks, tabs, quotes or other escapes, decoded and
+  // placed below each other. A message inside JSON then reads like the original log, also
+  // when it is a JSON document itself. at[i] is the place of character i in the source and
+  // at[i+1] the end of it. Returns null when there is nothing to decode.
+  function unpack(source) {
+    if (!/\\[nrt"u]/.test(source)) return null;
+    const ranges=[];let total=0;
+    const read=(from,to)=>{
+      let start=-1,escaped=false;
+      for (let i=from;i<to;i++) {
+        const c=source.charCodeAt(i);
+        if (c===92&&start>=0) { if ('nrt"u'.includes(source[i+1]||' ')) escaped=true;i++; }
+        else if (c===34) {
+          if (start<0) { start=i+1;escaped=false; }
+          else { if (escaped) { ranges.push([start,i]);total+=i-start+1; } start=-1; }
+        }
+      }
+    };
+    if (json(source)) read(0,source.length);
+    else for (let from=0;from<source.length;) {
+      let to=source.indexOf('\n',from);if (to<0) to=source.length;
+      const line=source.slice(from,to);
+      if (line.includes('\\')&&jsonLine(line)) read(from,to);
+      from=to+1;
     }
-    return found;
+    if (!ranges.length) return null;
+    const at=new Int32Array(total+1),parts=[],plain={n:'\n',r:'\r',t:'\t',b:' ',f:' '};let k=0;
+    for (const [from,to] of ranges) {
+      for (let i=from;i<to;) {
+        let next=source.indexOf('\\',i);if (next<0||next>to) next=to;
+        if (next>i) { parts.push(source.slice(i,next));while(i<next)at[k++]=i++; }
+        if (i>=to) break;
+        const c=source[i+1];at[k++]=i;
+        if (c==='u') { parts.push(String.fromCharCode(parseInt(source.slice(i+2,i+6),16)||32));i+=6; }
+        else { parts.push(plain[c]||c);i+=2; }
+      }
+      // The line end between two strings stands for the closing quote.
+      at[k++]=to;parts.push('\n');
+    }
+    at[k]=source.length;
+    return {text:parts.join(''),at};
   }
 
   // Escapes in JSON strings, such as \" and \u00e9. A mask may not start or end inside one.
@@ -860,7 +879,7 @@ const LogFormats = (() => {
     }};
   }
 
-  return {csv,validate,escapes,flat,nested};
+  return {csv,validate,escapes,flat,unpack};
 })();
 if (typeof module !== 'undefined') module.exports = LogFormats;
 
@@ -6877,14 +6896,10 @@ const LogMasker = (() => {
       if(m[0].length>253||/\.(?:exe|dll|log|xml|json|txt|csv|bat|cmd|conf|yaml|js|py|ps1|zip|gz|html|sys|bin|ini|sh|pdf)$/i.test(m[0])||!DomainNames.real(m[0])||inEventField(m.index,m.index+m[0].length))continue;
       info.hits.push({type:'DOMAIN',start:m.index,end:m.index+m[0].length,key:'FQDN'});
     }
-    // Rules only. The models read the line as a whole.
-    if(!(policy.depth>2))for(const part of LogFormats.nested(original)){
-      for(const s of scan(part.text,[],{...policy,hybrid:false,plan:null,coverage:null,depth:(policy.depth||0)+1})){
-        while(s.start<s.end&&/\s/.test(part.text[s.start]))s.start++;
-        while(s.end>s.start&&/\s/.test(part.text[s.end-1]))s.end--;
-        if(s.start<s.end)record({...s,start:part.from+s.start,end:part.from+s.end});
-      }
-    }
+    // Messages inside JSON, read as the original text. Rules only, the models read the line.
+    const inner=policy.depth>2||policy.plan?null:LogFormats.unpack(original);
+    if(inner)for(const s of scan(inner.text,[],{...policy,hybrid:false,coverage:null,depth:(policy.depth||0)+1}))
+      record({...s,start:inner.at[s.start],end:inner.at[s.end]});
     // Keep existing secrets, IP addresses, aliases and parsed fields authoritative.
     const existing=matches.slice().sort((a,b)=>a.start-b.start);
     let ei=0;
@@ -7534,12 +7549,13 @@ const OutputCheck=(()=>{
   // Known credentials that survived anywhere.
   for(const s of secrets)if(s.length>=6)for(let a=text.indexOf(s);a>=0;a=text.indexOf(s,a+s.length))
    if(!/[\p{L}\d]/u.test(text[a-1]||'')&&!/[\p{L}\d]/u.test(text[a+s.length]||''))flag('critical','Known credential',a,a+s.length);
-  const seen=[],verify=(part,from,depth)=>{
-   for(const f of OutputVerifier.scan(LogFormats.flat(part)))seen.push({...f,start:from+f.start,end:from+f.end});
-   // JSON stored as text inside JSON.
-   if(depth<3)for(const n of LogFormats.nested(part))verify(n.text,from+n.from,depth+1);
+  const seen=[],verify=(part,place,depth)=>{
+   for(const f of OutputVerifier.scan(LogFormats.flat(part)))seen.push({...f,start:place(f.start),end:place(f.end)});
+   // Messages inside JSON, read as the original text.
+   const inner=depth<3&&LogFormats.unpack(part);
+   if(inner)verify(inner.text,i=>place(inner.at[i]),depth+1);
   };
-  verify(finished,0,0);
+  verify(finished,i=>i,0);
   // One place gets one warning, so the most severe view of it goes first.
   seen.sort((a,b)=>severityOrder.indexOf(a.level)-severityOrder.indexOf(b.level)||a.start-b.start);
   for(const f of seen)flag(f.level,f.type,f.start,f.end,f.type);
