@@ -10,7 +10,7 @@ const LogMasker = (() => {
     ['SECRET', /\b(?:authorization|x-api-key|api[_-]?key|password|passwd|secret|access[_-]?token|token)\b["']?[ \t]*[:=][ \t]*("(?:\\[^\r\n]|[^"\\\r\n])*"|'(?:\\[^\r\n]|[^'\\\r\n])*'|(?:bearer|basic)[ \t]+[^\s,;"}]+|[^\s,;"}']+)/gi],
     ['MAC', /\b(?:(?:[\da-f]{2}[:-]){5}[\da-f]{2}|(?:[\da-f]{4}\.){2}[\da-f]{4})\b/gi],
     ['IPV6', /(?:(?<![\w:])|(?<=\b(?:src|dst|ip|host|hostname|addr|address|source|destination|client|server):))(?=[\da-f]{0,4}:)[\da-f:.]{2,45}(?![\w:])/gi],
-    ['USER', /\b(?:user(?:name)?|account|actor|principal)\b["']?[ \t]*[:=][ \t]*("(?:\\[^\r\n]|[^"\\\r\n])*"|'(?:\\[^\r\n]|[^'\\\r\n])*'|[^\s,;"}']+)/gi],
+    ['USER', /\b(?:user(?:name)?|account|actor|principal)\b["']?[ \t]*[:=][ \t]*("(?:\\[^\r\n]|[^"\\\r\n])*"|'(?:\\[^\r\n]|[^'\\\r\n])*'|\[?[^\s,;"}'\][]+)/gi],
     ['HOST', /\b(?:host(?:name)?|computer|device)\b["']?[ \t]*[:=][ \t]*("(?:\\[^\r\n]|[^"\\\r\n])*"|'(?:\\[^\r\n]|[^'\\\r\n])*'|[^\s,;"}']+)/gi],
     ['DOMAIN', /\b(?:https?|ldaps?|ftps?):\/\/(?:[^\s/@]{1,256}@)?((?:[a-z0-9-]{1,63}\.)+[a-z]{2,63})\b/gi],
     ['DOMAIN', /\b(?:domain|dns|qname|fqdn)\b["']?[ \t]*[:=][ \t]*["']?([\w.-]+)/gi],
@@ -51,6 +51,8 @@ const LogMasker = (() => {
       if (['USER','HOST','DOMAIN'].includes(type) && ip.parse(field)) return;
       if (type === 'USER' && /^[\w.%+-]+@[\w.-]+\.[a-z]{2,}$/i.test(field)) return;
       if (type === 'HOST') {
+        // A kind of device is no name.
+        if (/^(?:computer|mobile|tablet|phone|desktop|laptop|server|other|unknown|unmanaged|managed)$/i.test(field)) return;
         // A field name is only a hint. Preserve endpoint punctuation and ports.
         const endpoint = field.match(/^([^\s:/]+)(?::\d+)?(?:\/.*)?$/);
         if (endpoint) {
@@ -220,6 +222,12 @@ const LogMasker = (() => {
       }
       barriers.sort((a,b)=>a[0]-b[0]);
       let bi=0;
+      const machinePlace=new RegExp('(?:^|[^\\w-])(?:'+Roles.machineCue+'|'+Roles.accessCue+'|[Oo]n|[Oo]p|[Ff]rom|[Vv]an|[Vv]anaf|[Tt]o|[Nn]aar|[Vv]ia|[Aa]t)[ ]?[:(]?[ ]?["\'(]?$'),accountPlace=new RegExp('(?:^|[^\\w-])(?:'+Roles.accountCue+'|'+Roles.actorCue+'|by|door|as|als|voor|for)[ ]?[:(]?[ ]?["\'(]?$');
+      function placeOf(before){
+        const key=/([A-Za-z][\w.-]{1,40})["']?\s*[:=]\s*["']?$/.exec(before);
+        if(key){const r=Roles.field(key[1]);return !!r?.type}
+        return machinePlace.test(before)||accountPlace.test(before);
+      }
       function acceptML(c){
         while(bi<barriers.length&&barriers[bi][1]<=c.start)bi++;
         if(barriers[bi]?.[0]<c.end)return false;
@@ -232,13 +240,25 @@ const LogMasker = (() => {
         if(['PERSON','ORG','LOCATION','IDENTIFIER','INCIDENT','USER','HOST'].includes(c.type)){
           const words=v.match(/[\p{L}\p{N}]+(?:['’][\p{L}]+)?/gu)||[];
           if(!words.length||v.trim().length<2||/^[A-Z]{2}$/.test(v)||/^X-/.test(v))return false;
-          if(words.every(w=>w.length===1||/^\d+$/.test(w)||Lexicon.strict(w)))return false;
+          // A program with its process number: dhcpd[2809].
+          if(/^\[\d+\]/.test(after)&&/(?:^|\s)$/.test(before))return false;
+          // A rule, job, release or interface keeps its name, whatever a model says.
+          const one=/^[\w.-]+$/.test(v)&&/[\d_.-]/.test(v);
+          if(one&&(Roles.port(v)||Roles.object(v)||Roles.labelled(before,after)&&!placeOf(before)))return false;
+          // Capitals and field names in a log are words of the log.
+          if(['PERSON','ORG','LOCATION'].includes(c.type)&&words.length===1&&(/^[A-Z]{4,}$/.test(v)&&Lexicon.certain(v)||Roles.field(v)&&!placeOf(before)))return false;
+          if(words.every(w=>w.length===1||/^\d+$/.test(w)||Lexicon.strict(w))){
+            // Ordinary words need a place that asks for a machine or an account, and the form of a name.
+            const place=['HOST','USER'].includes(c.type)&&one&&Roles.nameLike(v)&&placeOf(before);
+            if(!place)return false;
+          }
+          if(['PERSON','LOCATION'].includes(c.type)&&/^[A-Z]{4,}$/.test(v))return false;
           const opening=!before.trim()||/(?:^|[.!?:\r\n\]])\s*$/.test(before);
           if(words.length===1&&opening&&c.engine==='v10'&&Lexicon.known(words[0]))return false;
           if(['INCIDENT','IDENTIFIER'].includes(c.type)&&!/\d/.test(v)&&(c.type==='INCIDENT'||words.every(w=>Lexicon.known(w))))return false;
         }
         if(c.type==='MONEY'&&!/(?:\p{Sc}|\b(?:EUR|USD|GBP|CAD|CHF|AUD|JPY)\b)/iu.test(v)&&!/(?:amount|price|totaal|total|bedrag|cost)[\s"':=]*$/i.test(before))return false;
-        if(c.type==='LICENSE'&&!/(?:licen[cs]e|registration|kenteken|plate|zaaknummer|case[ _-]?(?:id|number))[\s"':=#]*$/i.test(before)&&!(/[\p{L}]/u.test(v)&&/\d/.test(v)&&v.length>=5&&!v.includes(':')))return false;
+        if(c.type==='LICENSE'&&!/(?:licen[cs]e|registration|kenteken|plate|zaaknummer|case[ _-]?(?:id|number))[\s"':=#]*$/i.test(before)&&!(/[\p{L}]/u.test(v)&&/\d/.test(v)&&v.length>=5&&!/[:/_]/.test(v)&&!Roles.object(v)&&!Roles.port(v)))return false;
         if(!/[\p{L}\d]/u.test(v))return false;
         if(!/\p{L}/u.test(v)&&!['DATE','MONEY','LICENSE'].includes(c.type)&&!/(?:user|account|client|customer|incident|case|ticket|id)[\s"':=#]*$/i.test(before))return false;
         if(/[\p{L}\d_]$/u.test(before)&&/^[\p{L}\d_]/u.test(v)||/[\p{L}\d_]$/u.test(v)&&/^[\p{L}\d_]/u.test(after))return false;

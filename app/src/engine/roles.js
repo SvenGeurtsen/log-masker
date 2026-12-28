@@ -1,0 +1,167 @@
+// What the place of a value says about it. A field name is read by its build-up: the last
+// word tells what the value is, so lastLoggedOnUser holds an account and user_agent does
+// not. Vocabulary: Windows and Sysmon event fields, Elastic Common Schema, the CEF
+// dictionary, RADIUS (RFC 2865 and 2866), ServiceNow and Jira field names, and the general
+// Dutch and English words for a person, a device and a technical object.
+const Roles=(()=>{
+ const set=s=>new Set(s.trim().split(/\s+/));
+ // Someone who acts or owns.
+ const user=set(`user username userid login loginname logon logonname logname account accountname acct uid gebruiker gebruikersnaam gebruikersaccount aanmeldnaam inlognaam inlogcode
+  operator owner eigenaar custodian keeper assignee requester requestor aanvrager approver initiator actor principal caller author auteur editor submitter uploader analyst analist
+  admin administrator beheerder technician technicus monteur employee medewerker member lid holder houder cardholder kaarthouder badgeholder pashouder reviewer melder reporter
+  uitvoerder bediener subscriber abonnee impersonator samaccount samaccountname upn nickname sudoer steward engineer inspector supervisor uname usr`);
+ // Machines that carry a name of their own.
+ const host=set(`host hostname computer computername machine machinename workstation werkstation workplace werkplek node nodename server servername endpoint device devicename
+  toestel apparaat asset pc laptop desktop router switch firewall printer copier hypervisor vm vmname appliance sensor collector scanner terminal kiosk nas controller
+  ci box rig fqdn netbios machineid hostid deviceid nodeid gateway accesspoint camera bastion jumphost mainframe afdrukserver printserver`);
+ // One side of a connection or a copy. Often a machine, but also a program or a table.
+ const side=set(`client source src destination dest dst target origin peer remote upstream downstream backend frontend station system systeem instance bron doel herkomst bestemming from to on
+  sender receiver relay proxy unit emitter agenthost responder requesthost paal centrale`);
+ const person=set(`person persoon fullname displayname realname voornaam achternaam firstname lastname surname givenname manager contact contactpersoon naam`);
+ const org=set(`customer klant company bedrijf organisation organization organisatie opdrachtgever supplier leverancier debiteur werkgever employer klantnaam bedrijfsnaam`);
+ // Things a log names that belong to no person and are no machine.
+ const thing=set(`action actie activity algorithm alert analytics api app application applicatie toepassing area arg args argument arch architecture artifact artefact attachment attempt attribute
+  backup balance base batch body branch browser bucket buffer build bundle bytes cache campaign candidate capability case category categorie certificate change channel kanaal check checksum chapter cipher class classification
+  code codec color column command commandline comment commit component condition config configuration connection connector container content context cookie count counter country cpu criteria cron currency cursor curve cve
+  data database dataset date datum day db delay department afdeling dependency deployment depth description omschrijving detail details detection diff digest direction directory disk document door driver duration duur
+  edition encoding engine entry env environment omgeving epoch error event exception exchange exit exploit export expression extension
+  facility factor family feature feed fetch field file filename bestand filter fingerprint firmware fix flag flags flavor flow fold folder map font form format fout framework frequency function
+  gate generation geo golf grade grant gpu guid handle handler hash header health hook hotfix hour id identifier image impact import index indicator info ingress input interface interfaces interval invoice iteration
+  job jobs kernel key kind soort label lane language latency layer layout lease length lesson level lvl niveau library license licentie limit line regel link list lijst listener load location lock log logger logic loop
+  mask match matcher media memory message msg melding bericht metadata method methode metric migration milestone mime mode model module mod modus monitor month mount
+  network netwerk nonce note notice notification number nummer nr opmerking offset onderdeel onderwerp op operation order os output outcome uitslag
+  pack package pakket packet page pagina panel parameter param params part partition patch path pad pattern payload percent period permission phase fase phone pid pipeline plan platform plugin policy beleid pool port poort position power prefix price priority prioriteit
+  procedure process proces product produkt profile profiel program programma prompt property protocol provider purpose
+  quality quantity quarter query queue wachtrij quota range rank rate ratio reason reden record recipe ref reference region regio register regelset registry release reply report rapport request requirement resource response result resultaat retention retry return revision ring risk role rol rollout root route rows rule rules ruleset run runtime
+  sample scan schedule schema scheme scope score script sdk section sector secret segment sensorvalue sequence serial series service dienst servicename session sessie set setting severity shard share shift dienstrooster signal signature size snapshot socket software song speed stack stage standard state status step stap stream storage string style subnet suffix suite svc symbol syscall
+  table tabel tag target_type task taak team technique template sjabloon tenant_type test text tekst theme thread threat ticket tier time tijd timeout timestamp title titel token tool topic total trace track trail transaction transport tree trigger trust ttl tunnel type besturingssysteem operatingsystem
+  update upgrade url uri usage value waarde variable variant vendor verb verdict version versie view virus vlan volume vulnerability warning wave week weight widget window workflow workload worker year zone agent agents algorithmname`);
+ // Words that say how a value is written, not what it is.
+ const shape=set('name naam names label handle value waarde alias display full short long real original orig raw normalized normalised old new oud nieuw current previous prev huidig vorig friendly first last primary secondary main local code tag identifier ref reference string str text src dst 1 2 3 4');
+ const number=set('id nr no num number nummer uuid guid key');
+ const done=/^(?:.{3,}ed|made|run|sent|taken|written|built|begun|ge\w{3,}[dt]|ge\w{2,}en|\w{3,}(?:ge\w{2,}[dt]|ge\w{2,}en)|(?:ver|be|ont)\w{2,}[dtn]|beheerd|uitgevoerd|aangemaakt|behandeld)$/;
+ // "Blocked by" and "sorted by" name a rule or a column.
+ const technicalAct=/^(?:blocked|denied|allowed|caused|detected|matched|triggered|ordered|sorted|grouped|powered|filtered|limited|signed|encrypted|replaced|superseded|indexed|partitioned|veroorzaakt|geblokkeerd|gedetecteerd|gesorteerd|gegroepeerd|vervangen)$/;
+ const nouns=['gebruikersaccount','accountnaam','account','username','gebruikersnaam','gebruiker','medewerker','beheerder','eigenaar','computer','machine','workstation','werkstation','werkplek','server','systeem','system','apparaat','toestel','laptop','printer','host','node','device','user','login'];
+ function split(key){
+  const w=key.trim().replace(/([a-z\d])([A-Z])/g,'$1 $2').replace(/([A-Z]+)([A-Z][a-z])/g,'$1 $2').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g,'').split(/[^a-z\d]+/).filter(Boolean),out=[];
+  for(const x of w){
+   if(user.has(x)||host.has(x)||side.has(x)||person.has(x)||org.has(x)||thing.has(x)||shape.has(x)||number.has(x)){out.push(x);continue}
+   // assignedto, createdby, servernaam, bronsysteem.
+   const m=/^(\w{4,})(by|door|to|aan|name|naam|id|nr|nummer|code)$/.exec(x);
+   if(m&&(done.test(m[1])||user.has(m[1])||host.has(m[1])||side.has(m[1])||person.has(m[1])||org.has(m[1])||thing.has(m[1]))){out.push(m[1],m[2]);continue}
+   const n=nouns.find(k=>x.endsWith(k)&&x.length>=k.length+3);
+   if(n)out.push(x.slice(0,-n.length),n);else out.push(x);
+  }
+  return out;
+ }
+ const memory=new Map();
+ // {type, strong} for an identity, {technical:true} for a fact, null when unknown.
+ function field(key){
+  if(key.length>64)return null;
+  let r=memory.get(key);
+  if(r===undefined){r=decide(key);if(memory.size<20000)memory.set(key,r)}
+  return r;
+ }
+ const technical={technical:true},is=(type,strong=true)=>({type,strong});
+ function decide(key){
+  let w=split(key),numbered=false;
+  if(!w.length||w.length>7)return null;
+  // Keep the last word that says what the value is.
+  while(w.length>1&&(shape.has(w.at(-1))||number.has(w.at(-1)))){if(number.has(w.at(-1)))numbered=true;w=w.slice(0,-1)}
+  const head=w.at(-1),before=w.at(-2)||'';
+  if(/^(?:by|door)$/.test(head))return !before||done.test(before)?technicalAct.test(before)?technical:is('USER'):null;
+  if(/^(?:to|aan|for|voor)$/.test(head)&&done.test(before))return is('USER');
+  if(/^(?:on|op)$/.test(head)&&done.test(before))return technical;
+  if(/^(?:as|als)$/.test(head)&&before)return is('USER');
+  if(head==='agent'&&before==='user'||/^(?:operating|file|besturings|ticket|payment)$/.test(before)&&/^(?:system|systeem)$/.test(head))return technical;
+  // "Number: INC0012345" is the number of a ticket.
+  if(w.length===1&&(number.has(head)||shape.has(head)))return /^(?:nr|no|number|nummer)$/.test(head)?technical:null;
+  // An event source is a program. A log source is the system that sent the log.
+  if(/^(?:source|bron|target|origin)$/.test(head)&&/^(?:event|error|alert|threat|package|update|image|time|data|open|power|mount|build)$/.test(before))return technical;
+  if(head==='principal'&&numbered)return technical;
+  if(numbered&&/^(?:client|instance|source|target|system|session|contact|principal|object)$/.test(head))return technical;
+  if(/^(?:domain|domein|netbiosdomain|ntdomain|realm)$/.test(head)&&/^(?:user|account|login|logon|agent|nt|ad|windows|netbios|gebruiker|host|computer|machine|client|source|target|auth|dns|mail)$/.test(before))return is('DOMAIN');
+  if(user.has(head))return is('USER');
+  if(host.has(head))return is('HOST');
+  if(org.has(head))return is('ORG');
+  if(person.has(head)&&head!=='naam')return is('PERSON');
+  if(head==='naam'||head==='name')return null;
+  if(side.has(head))return is('HOST',false);
+  if(thing.has(head)||number.has(head)||/^(?:is|has|num|max|min|total|avg)$/.test(w[0])||/^(?:ms|sec|seconds|minutes|mb|kb|gb|pct|percentage|enabled|disabled|allowed|required|supported)$/.test(head))return technical;
+  return null;
+ }
+
+ // The last word of a compound tells what it is: update-ring-3 is a ring, fs-ams-3 no ring.
+ const product=/^(?:windows|win|wifi|bitlocker|defender|cis|stig|glibc|libc|systemd|bind|sqlite|curl|sudo|bash|zlib|libssl|ntp|ntpsec|chrony|cups|samba|krb|kerberos|grub|dbus|polkit|gnutls|git|httpd|haproxy|squid|postfix|dovecot|exim|sendmail|openldap|openvpn|openwrt|rsync|wireguard|strongswan|veeam|fw|fos|asa|ftd|chrome|firefox|edge|teams|outlook|ubuntu|debian|rhel|centos|rocky|alma|fedora|macos|ios|ipados|android|kernel|linux|office|exchange|sharepoint|dotnet|java|jdk|jre|node|nodejs|python|php|perl|ruby|go|rust|openssl|openssh|nginx|apache|tomcat|mysql|mariadb|postgres|postgresql|mssql|oracle|redis|kafka|docker|containerd|k8s|kubernetes|esxi|vsphere|vmware|panos|pan|fortios|junos|nxos|kb|ms|sha|md|aes|rsa|ecdsa|ecdhe|dhe|tls|ssl|smb|ldap|ntlm|http|ipv|cve|cwe|rfc|iso|iec|nen|utf|x|v|ver|rel|rev|rc|lts|utc|gmt|cet|cest|us|eu|ap|sa|ca|me|af|il|eth|ens|eno|enp|wlan|wlp|tun|tap|veth|bond|br|vlan|vsys|vmnic|vmk|lo|ge|xe|et|gi|te|fa|port|ethernet|tty|pts|com|lpt|usb|sda|sdb|nvme|cpu|gpu|dimm|raid|lun|disk)$/i;
+ const acts=set(`sync scrub cleanup vacuum reindex rebuild restore replication failover rollover rollup rotate rotation purge prune dump load loader reload copy move clean verify validate vacuuming compact compaction merge migration migrate deploy deployment publish push pull upload download
+  import export convert transform archive archiving offload onboarding offboarding refresh renew renewal reboot restart shutdown startup wakeup warmup heartbeat poll poller ping probe crawl crawler harvest audit report reports reporting
+  candidate panic screen surface attack storm flood spike burst outage incident request response reset timeout retry depth size count day days hour hours minute month quarter friday monday tuesday number point points
+  allow deny block permit bypass split strict default balanced hardened passive inbound outbound mode gen low medium high prod production staging test testing dev acceptance accept
+  dim fact staging landing raw curated stream events clicks orders letter letters backlog inbox outbox ingress egress retention
+  auth authentication authorization login logon signin sso mfa otp radius saml oauth handshake negotiation
+  travel phishing malware ransomware spam bruteforce scanning sweep beaconing exfiltration tunneling
+  baseline benchmark standard guideline control controls requirement edition preview nightly weekly daily hourly monthly yearly bookworm noble jammy focal backports`);
+ const pieces=v=>v.split(/[-_.\s/]+|(?<=[a-z])(?=[A-Z])|(?<=[A-Za-z])(?=\d)|(?<=\d)(?=[A-Za-z])/).filter(Boolean);
+ // Is a compound a name for a rule, job, release or protocol?
+ const compound=new Map();
+ function object(v){
+  let r=compound.get(v);
+  if(r===undefined){r=judge(v);if(compound.size<50000)compound.set(v,r)}
+  return r;
+ }
+ function judge(v){
+  // Protocols and ciphers: NTLMv2, TLSv1.3, EAP-TTLS, X25519.
+  if(/^(?:IKE|NTLM|TLS|DTLS|SSL|SMB|SNMP|LDAPS?|SAML|OAuth|OIDC|EAP|PEAP|HTTP|HTTPS|SSH|SFTP|FTP|RDP|NFS|DNS|DNSSEC|DKIM|SPF|DMARC|WPA|WEP|TKIP|CCMP|IPSEC|ESP|AH|GRE|BGP|OSPF|LACP|STP|QUIC|HMAC|CHACHA|POLY|CURVE|ED|X)(?:v?[\d._]*|[-_].*)$/i.test(v)&&!/-\d*[a-z]{3,}\d{2,}$/.test(v))return true;
+  const words=pieces(v).filter(p=>/[a-z]{2}/i.test(p)).map(p=>p.toLowerCase());
+  // One or two letters with a number is an employee or asset number.
+  if(!words.length)return !/^[a-z]{1,2}-?\d{4,}$/i.test(v);
+  const one=w=>thing.has(w)||acts.has(w)||w.endsWith('s')&&w.length>4&&(thing.has(w.slice(0,-1))||acts.has(w.slice(0,-1)));
+  if(product.test(words[0])&&!/^(?:node|port|disk|pan|go|me|br|te|et|fa|sa|ap|win|ca|br|ge)$/.test(words[0]))return true;
+  return words.length>1||/\d/.test(v)?one(words.at(-1))&&!machine.test(words.at(-1)):thing.has(words[0]);
+ }
+ const machine=/^(?:db|database|web|mail|app|api|proxy|print|printer|file|backup|monitor|storage|log|cache|build|test|dev|prod|office|pos|lab|cam|key|gate|door|box|core|edge|dist|access|sales|finance|hr)$/;
+
+ // Names that organizations like to give to machines and that are no everyday word in a log:
+ // mythology, planets and stars, as RFC 1178 describes.
+ const theme=set(`zeus hera apollo artemis athena ares hermes hades poseidon demeter dionysus hephaestus aphrodite hestia kronos cronos atlas prometheus helios selene eos nyx gaia uranus rhea themis hyperion iapetus
+  jupiter juno minerva mars venus mercury mercurius vulcan pluto neptune neptunus saturn saturnus ceres bacchus diana janus vesta odin thor loki freya freyja tyr baldur balder heimdall frigg njord bragi fenrir
+  osiris isis horus anubis thoth sekhmet bastet hathor ptah gandalf merlin arthur lancelot avalon camelot excalibur titan titania oberon triton nereid charon callisto europa ganymede phobos deimos miranda ariel umbriel
+  sirius vega rigel altair deneb antares arcturus polaris betelgeuse aldebaran orion andromeda cassiopeia pegasus perseus hercules phoenix hydra medusa minotaur cerberus sphinx griffin gryphon goliath pandora icarus daedalus
+  achilles hector ajax odysseus penelope calypso circe nemesis nike pythia sibyl valhalla asgard midgard olympus elysium babylon atlantis`);
+
+ // Network interfaces, terminals and disks. Every machine has the same ones.
+ const port=/^(?:eth|ens|eno|enp|wlan|wlp|tun|tap|veth|bond|br|vlan|vsys|vmnic|vmk|vswitch|lo|v?tty|pts|vty|com|lpt|sd[a-z]|nvme|raid|datastore|igb|ixgbe|bge|gp|io|cpu|ge-|xe-|et-|gi|te|fa|port|gigabitethernet|tengigabitethernet|fastethernet|ethernet|loopback|tunnel)[\da-f]*[\d/.:n-]*$/i;
+
+ // Can this text be a name at all? Ordinary words need a place that asks for a name.
+ const certain=w=>Lexicon.certain(w);
+ const word=v=>/^[\p{L}'’]+$/u.test(v);
+ // A letter and digit form, or a form with hyphens, that names no rule, job or release.
+ function nameLike(v){
+  if(v.length<3||v.length>63||!/[a-z]/i.test(v)||/^[\da-f]{8,}$/i.test(v)||/^0x/i.test(v)||/^v?\d+(?:[.\-_]\d+)*[a-z]?$/i.test(v))return false;
+  if(/\.(?:exe|dll|sys|ps1|cmd|bat|sh|py|js|log|txt|xml|json|csv|conf|cfg|ini|zip|gz|pdf|docx?|xlsx?|html?|php|jar|service|socket|timer)$/i.test(v))return false;
+  return /\d/.test(v)||/[-_]/.test(v)||!Lexicon.known(v)||theme.has(v.toLowerCase());
+ }
+ // Words directly in front of a value in running text.
+ const machineCue='(?:[Hh]ost(?:name)?|[Ss]erver|[Nn]ode|[Mm]achine|[Ww]orkstation|[Ww]erkstation|[Ww]erkplek|[Ll]aptop|[Cc]omputer|[Tt]oestel|[Aa]pparaat|[Dd]evice|[Ee]ndpoint|PC|pc|VM|vm|[Pp]rinter|[Ss]witch|[Rr]outer|[Ff]irewall|[Gg]ateway|[Tt]erminal|[Hh]ypervisor|[Dd]omain controller|[Dd]omeincontroller|[Ss]ysteem)';
+ const accountCue='(?:[Aa]ccount|[Gg]ebruiker(?:saccount|snaam)?|[Uu]ser(?: ?[Nn]ame)?|[Ll]ogin|[Aa]cct|[Oo]perator|[Oo]wner|[Ee]igenaar|[Aa]dmin(?:istrator)?|[Bb]eheerder|[Aa]anmeldnaam|[Ii]nlognaam|[Uu]sername|[Cc]reds?|[Cc]redentials(?: (?:for|of|van|voor))?|[Tt]echnician|[Mm]onteur|[Aa]nalist|[Aa]nalyst)';
+ // "beheerd door", "started by", "signed in as".
+ const actorCue='(?:(?:[a-z]{3,}(?:ed|wn|en)|run|made|sent|set|built|opened|beheerd|ge\\w{3,}|(?:in|uit|aan|af|op|toe|over|door|weer)ge\\w{2,}|(?:ver|be|ont|her)\\w{3,}(?:d|t|en))[ ](?:by|door)|(?:logged|signed)(?:[ -](?:in|on))? as|connected as|ingelogd als|aangemeld als|(?:authenticated|running|runs|executed) as|(?:sudo|su) (?:to|as|by)|on behalf of|for (?:invalid )?user|namens gebruiker)';
+ // A sign-in or a state only fits a machine.
+ const accessCue='(?:(?:[Ii]nlog\\w*|[Aa]anmeld\\w*|[Ii]ngelogd|[Aa]angemeld|[Vv]erbonden|[Vv]erbinding(?: gemaakt)?|(?:log|sign|logg|sign)(?:ed|ing)?[ -]?(?:in|on)|logged in|logon|login|[Cc]onnect(?:ed|ing|ion)?|reboot(?:ed)?|restart(?:ed)?|ssh|rdp|telnet|ping)[ ](?:on[ ]to|onto|into|to|on|op|met|with|naar|via|van|of)|\\b(?:ssh|ping|telnet|traceroute|nslookup|rdp))';
+ const state='(?:(?:is|was|staat|blijft|gaat|went|came|raakt|raakte|werd|wordt)(?: (?:weer|nu|now|again|back|still|nog|even))?[ ](?:offline|online|down|up|unreachable|reachable|onbereikbaar|bereikbaar|rebooted|restarted|rebooting|herstart|opnieuw gestart|uitgeschakeld|isolated|ge\u00efsoleerd|quarantined|unresponsive|patched|reimaged|gewist)|(?:reboots|rebooted|restarts|restarted|herstart|crashte|crashed|reageert|antwoordt|answers|responds|did not (?:answer|respond)|does not (?:answer|respond)))';
+ // A word next to a name that says what it is: "policy voice-qos-46", "nightly-sync-12 job".
+ const label=set(`job jobs task tasks taak taken rule rules regel regels firewallregel firewallrule policy policies beleid profile profiles profiel profielen process processes proces processen service services dienst diensten daemon queue queues wachtrij wachtrijen
+  template templates sjabloon package packages pakket pakketten release releases versie version versions build builds pipeline workflow channel kanaal topic module modules plugin script scripts signature group groups groep groepen role rol image driver library
+  protocol cipher kernel firmware patch patches hotfix feature branch tag report rapport schema table tabel index key sleutel interface poort port vlan zone datastore volume disk schijf stage step phase fase wave ring batch set ruleset regelset list lijst filter
+  route map pool codec error fout code event alert melding class type category categorie component onderdeel container connector update upgrade upgrading updating bijwerken installatie installation install installing installed protocol thread worker certificate bundle artifact playbook baseline`);
+ const heads=set(`job jobs task rule rules policy profile process service queue template package update patch release build pipeline workflow channel topic module plugin script signature group role image driver library kernel protocol cipher taak regel beleid profiel proces dienst wachtrij sjabloon pakket run connector container thread worker component playbook`);
+ const near=new RegExp('([\\p{L}-]+)[\'"\u2018\u201c(]?[ ](?:(?:van|of|to|naar|the|de|het|is|now|nu)[ ])?[\'"\u2018\u201c(]?$','u');
+ function labelled(before,after){
+  const b=near.exec(before.slice(-48)),last=b&&b[1].toLowerCase().split('-').at(-1);
+  if(last&&label.has(last))return true;
+  const a=/^['"\u2019\u201d)]?[ -]([\p{L}]+)/u.exec(after);
+  return !!a&&heads.has(a[1].toLowerCase());
+ }
+ return {labelled,machineCue,accountCue,actorCue,accessCue,state,port:v=>port.test(v),field,object,nameLike,theme:v=>theme.has(v.toLowerCase()),split,user:w=>user.has(w),host:w=>host.has(w),thing:w=>thing.has(w)||acts.has(w),pieces,word,certain};
+})();

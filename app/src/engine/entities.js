@@ -31,7 +31,8 @@ const Entities=(()=>{
    // FS01$ is the machine account of host FS01.
    if(['USER','PERSON','HOST'].includes(s.type)&&/^[\w-]{2,15}\$$/.test(v)){s.type='HOST';s.canon=v.slice(0,-1)}
   }));
-  // 2. Repeat known identities that appear without a field name.
+  // 2. Places and people that the project already knows, then repeated identities.
+  Positions.learn(docs,all,policy);
   spread(docs,all,policy,evidence);
   // 3. Join notations of one host or account when the match is unambiguous.
   const bare=new Set(),full=new Map(),users=new Set(),mail=new Map();

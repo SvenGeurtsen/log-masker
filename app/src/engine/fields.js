@@ -1,0 +1,72 @@
+// Reads named values in the notations that logs use, without judging them. Each visit
+// gets {key, value, start, loose}. loose: the end of the value is a guess, because the
+// notation has no closing mark. Offsets refer to the text as given.
+const Fields=(()=>{
+ const generic=/^(?:name|naam|id|handle|value|waarde|label|alias|code|login|display_?name|short_?name|host_?name)$/i;
+ function json(text,visit){
+  for(const m of text.matchAll(/"([^"\\\r\n]{1,64})"\s*:\s*(?:"((?:[^"\\]|\\.)*)"|\[((?:\s*"(?:[^"\\]|\\.)*"\s*,?){1,200})\s*\])/g)){
+   if(m[2]!==undefined){visit({key:m[1],value:m[2],start:m.index+m[0].length-1-m[2].length});continue}
+   const base=m.index+m[0].lastIndexOf(m[3]);
+   for(const x of m[3].matchAll(/"((?:[^"\\]|\\.)*)"/g))visit({key:m[1].replace(/(?<=[a-z]{3})s$/,''),value:x[1],start:base+x.index+1});
+  }
+  // {"requestedBy":{"handle":"x"}}: the outer name tells whose handle it is.
+  for(const m of text.matchAll(/"([^"\\\r\n]{2,48})"\s*:\s*\[?\s*\{([^{}[\]]{1,2000})/g))
+   for(const x of m[2].matchAll(/"(\w{2,14})"\s*:\s*"((?:[^"\\]|\\.)*)"/g))
+    if(generic.test(x[1]))visit({key:m[1].replace(/(?<=[a-z]{3})s$/,''),inner:x[1],value:x[2],start:m.index+m[0].length-m[2].length+x.index+x[0].length-1-x[2].length});
+ }
+ function xml(text,visit){
+  if(!/<\/?[A-Za-z]/.test(text))return;
+  for(const m of text.matchAll(/<([A-Za-z][\w:.-]{0,60})(\s[^<>]{0,400})?>([^<>]{1,200})(?=<\/\1\s*>)/g)){
+   const named=/\s(?:name|key|field|id)\s*=\s*["']([^"']{2,60})["']/i.exec(m[2]||'');
+   visit({key:named&&!/^(?:td|th|div|span|p)$/i.test(m[1])?named[1]:m[1],value:m[3],start:m.index+m[0].length-m[3].length});
+  }
+  for(const m of text.matchAll(/<([A-Za-z][\w:.-]{0,60})\s([^<>]{1,800})/g)){
+   const list=[...m[2].matchAll(/([A-Za-z_][\w:.-]{0,60})\s*=\s*(?:"([^"]*)"|'([^']*)')/g)],at=x=>m.index+m[0].length-m[2].length+x.index+x[0].length-1-(x[2]??x[3]).length;
+   const label=list.find(x=>/^(?:name|key|field)$/i.test(x[1])),content=list.find(x=>/^(?:value|val|content)$/i.test(x[1]));
+   for(const x of list){
+    const value=x[2]??x[3];
+    if(x===content&&label)visit({key:label[2]??label[3],value,start:at(x)});
+    else if(/^(?:name|id)$/i.test(x[1]))visit({key:m[1],inner:x[1],value,start:at(x)});
+    else visit({key:x[1],value,start:at(x)});
+   }
+  }
+ }
+ const word='[A-Za-z\\u00c0-\\u024f][\\w\\u00c0-\\u024f.-]{0,40}';
+ // key=value, key="value", key: value, key = value, key >> value. A key has up to four words.
+ const pair=new RegExp('(?<![\\w\\u00c0-\\u024f.%&?/\\\\"\'<-])('+word+'(?:[ ]'+word+'){0,3})(\\t*[ ]{0,24}(?:=|:|>>|=>)[ \\t]*)(?:"([^"\\r\\n\\u2028]*)"|\'([^\'\\r\\n\\u2028]*)\'|([^\\s"\'=:<>{}[\\]|;,][^\\r\\n\\u2028]*))','g');
+ function pairs(text,visit){
+  for(const row of text.matchAll(/[^\r\n\u2028]+/g)){
+   const line=row[0];
+   if(line.length>200000||!/[=:]|>>/.test(line))continue;
+   pair.lastIndex=0;
+   for(let m;m=pair.exec(line);){
+    let key=m[1],value=m[3]??m[4],loose=false,start;
+    if(value===undefined){
+     // An unquoted value ends at a separator. After a tight "=" it is one word.
+     const tight=m[2]==='=',rest=m[5];loose=!tight;
+     value=tight?/^[^\s"',;|&\])}>]+/.exec(rest)?.[0]||'':/^[^|;\t\])}>"]*?(?=\s{2,}|\s*[|;\t\])}>"]|,\s|\s+[\w.-]+=|\s+[A-Z][\w/-]*(?: [A-Z][\w/-]*){0,3}:\s|\s*$)/.exec(rest)?.[0]??rest;
+     start=row.index+m.index+m[0].length-rest.length;
+     // "Mila Bos (mbos)" belongs together.
+     if(!tight&&/\([\w.\\$-]+$/.test(value)&&rest[value.length]===')')value+=')';
+     pair.lastIndex=m.index+m[0].length-rest.length+Math.max(1,tight?value.length:/^\S+/.exec(rest)[0].length);
+    }else start=row.index+m.index+m[0].length-1-value.length;
+    if(m[2]==='=')key=key.split(' ').at(-1);
+    if(value.trim()&&!/^\/\//.test(value))visit({key,value,start,loose,tight:m[2]==='='});
+   }
+  }
+ }
+ // Columns that repeat their name in capitals: "LOGIN mbos   STATUS OK". And options of
+ // a command: --user mbos, -ComputerName maple.
+ function labelled(text,visit){
+  for(const row of text.matchAll(/[^\r\n\u2028]+/g)){
+   const line=row[0];if(line.length>4000)continue;
+   if(/\S {2,}\S/.test(line)){
+    const list=[...line.matchAll(/(?<=^|\s{2})([A-Z][A-Z_-]{2,24}) ((?:[^\s=:]\S*)(?: \S+)*?)(?=\s{2,}|\s*$)/g)];
+    if(list.length>1)for(const m of list)visit({key:m[1].toLowerCase(),value:m[2],start:row.index+m.index+m[0].length-m[2].length});
+   }
+   if(/\s-{1,2}[A-Za-z]/.test(line))for(const m of line.matchAll(/(?<=\s)-{1,2}([A-Za-z][\w-]{2,30})[ =]["']?([^\s"'-][^\s"']*)/g))visit({key:m[1],value:m[2],start:row.index+m.index+m[0].length-m[2].length,option:true});
+  }
+ }
+ function each(text,visit){json(text,visit);xml(text,visit);pairs(text,visit);labelled(text,visit)}
+ return {each};
+})();

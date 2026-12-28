@@ -33,7 +33,19 @@ const SourceRules=(()=>{
 
  // Fields that describe the event itself. Models tend to read these as names.
  const technicalKey=/^(?:event(?:type|name|source|category|action|id)?|operation|action(?:type)?|category|type|subtype|kind|provider|service(?:name)?|signature(?:_id)?|rule(?:_?id|_?name)?|severity|level|status|result|outcome|reason|protocol|app(?:lication|displayname|name)?|user_?agent|exe|process_?name|file_?name|terminal)$/i;
- function each(text,known,emit,protect,technical){
+ // Sorted ranges with a quick test for a position.
+ function ranges(){
+  const list=[];let sorted=true;
+  return {add(a,b){list.push([a,b]);sorted=false},has(at){
+   if(!sorted){list.sort((a,b)=>a[0]-b[0]);sorted=true}
+   let l=0,h=list.length;while(l<h){const m=(l+h)>>1;if(list[m][0]<=at)l=m+1;else h=m}
+   for(let i=l-1;i>=0&&i>l-8;i--)if(list[i][1]>at)return true;
+   return false;
+  }};
+ }
+ function each(text,known,emit,protect,event){
+  // Facts about the event. A name found by its form alone never overrules one.
+  const facts=ranges(),technical=(a,b)=>{facts.add(a,b);event(a,b)};
   const put=(type,start,end,field,extra)=>emit({type,start,end,field,sure:true,...extra});
   function value(type,start,raw,field){
    const v=raw.trim();start+=raw.indexOf(v);
@@ -56,6 +68,42 @@ const SourceRules=(()=>{
    put(type,start,start+v.length,field);
   }
   const at=(m,i)=>m.index+m[0].length-m[i].length;
+  // A field whose name tells the role of its value, without being in the lists above.
+  const open=/^(?:path|pad|url|uri|command|cmd|line|message|msg|melding|bericht|description|omschrijving|detail|details|text|tekst|query|note|comment|opmerking|title|titel|onderwerp|reason|reden|raw|body|content|data|arguments|args|statement|output|input|log|value|waarde|file|filename|bestand|document|folder|map|share|link|address|adres)$/;
+  function judge(key,start,raw,{loose=false,inner=''}={}){
+   const role=Roles.field(key);if(!role)return;
+   let v=raw.trim();start+=raw.indexOf(v);
+   if(!v||empty.test(v))return;
+   if(role.technical){if(!/\s/.test(v)&&!open.test(Roles.split(key).at(-1))&&!inner&&v.length<80)technical(start,start+v.length);return}
+   const {type,strong}=role;
+   if(type==='USER'||type==='PERSON')return people(start,v,key,loose);
+   if(type==='HOST'){
+    const m=/^[^\s,;()[\]]+/.exec(v);if(!m||!loose&&m[0].length<v.length&&!/^\s*[(,;[]/.test(v.slice(m[0].length)))return;
+    const name=m[0].replace(/[.:]+$/,'');
+    // Without a closing mark the rest may be a sentence or a full name.
+    if(loose&&m[0].length<v.length&&!/\d|-/.test(name))return;
+    if(machine(name,strong))value('HOST',start,name,key);return;
+   }
+   if(type==='DOMAIN'){if(/^[\w.-]{2,253}$/.test(v)&&!/^[\d.]+$/.test(v)&&!Lexicon.certain(v)&&(/^[A-Z][A-Z\d-]+$/.test(v)||DomainNames.real(v)))value('DOMAIN',start,v,key);return}
+   if(type==='ORG'&&/\p{L}{2}/u.test(v)&&!/^[\w-]*\d[\w-]*$/.test(v)&&v.length<60&&!v.split(/\s+/).every(w=>Lexicon.certain(w)))value('ORG',start,v,key);
+  }
+  // The name of a machine: any name in a field for machines, otherwise a form that can
+  // only be a name and does not end on a word for a rule, a job or a release.
+  function machine(v,strong){
+   if(v.length<2||/^[\d.,:%+-]+$/.test(v)||/[\/\\=<>{}"]/.test(v)||/^[\da-f-]{24,}$/i.test(v)||Lexicon.certain(v)||/^(?:localhost|any|all|self|other|yes|no|mobile|tablet|phone|browser|unmanaged|managed|multiple|various)$/i.test(v))return false;
+   if(Roles.port(v))return false;
+   return strong?!/^\d+$/.test(v):Roles.nameLike(v)&&!Roles.object(v);
+  }
+  // A field for a person holds an account, a full name, or both: "Mila Bos (mbos)".
+  function people(start,v,key,loose){
+   const both=/^(\p{Lu}[^()<>\[\]]{2,60}?)\s*[(<\[]([\w.\\$-]{2,64})[)>\]]$/u.exec(v);
+   if(both){value('PERSON',start,both[1],key);value('USER',start+v.lastIndexOf(both[2]),both[2],key);return}
+   if(/^\p{Lu}[\p{L}'’.-]*(?: (?:(?:van|de|der|den|het|ter|ten|te|el|al|von|la|le|di|da) ){0,3}\p{Lu}[\p{L}'’.-]*){1,3}$/u.test(v)){if(!v.split(' ').some(w=>/^(?:team|afdeling|department|group|groep|desk|support|helpdesk|servicedesk|service|system|systeem)$/i.test(w)))value('PERSON',start,v,key);return}
+   let name=v;if(/\s/.test(v)){if(!loose)return;name=/^\S+/.exec(v)[0].replace(/[,.:]$/,'');if(!Roles.nameLike(name)||/^\p{Lu}\p{Ll}+$/u.test(name))return}
+   if(name.length<2||/^[\d.,:%+-]+$/.test(name)||/[\/=<>{}"]/.test(name)||Lexicon.certain(name)&&!Lexicon.name(name)||/^[\da-f-]{24,}$/i.test(name)||/^(?:cron|scheduler|automatic|automatisch|manual|handmatig|auto|self|any|all|yes|no|ja|nee)$/i.test(name))return;
+   value('USER',start,name,key);
+  }
+  const plausible=(type,v)=>type==='HOST'?machine((/^\s*([^\s,;()[\]]+)/.exec(v)||[,''])[1],true):type==='USER'?/^\s*[\w.\\@$-]+\s*$/.test(v)&&!Lexicon.certain(v.trim()):v.trim().length>1&&!v.trim().split(/\s+/).every(w=>Lexicon.certain(w));
 
   for(const m of text.matchAll(/"([\w.-]{2,60})"\s*:\s*(?:"((?:[^"\\]|\\.)*)(?=")|(\d+))/g))
    if(technicalKey.test(m[1].split('.').at(-1))){const v=m[2]??m[3];if(v)technical(m.index+m[0].length-v.length,m.index+m[0].length)}
@@ -95,7 +143,12 @@ const SourceRules=(()=>{
     for(const m of line.matchAll(/(?<=^|[;"'\s])(Server|Data Source|Address|User Id|Uid)\s*=\s*([^;"']+)/gi))
      value(/^u/i.test(m[1])?'USER':'HOST',row.index+at(m,2),m[2],m[1]);
   }
-  tables(text,value,protect);
+  tables(text,value,protect,judge,technical);
+  Fields.each(text,f=>{
+   const known=typeFor(f.key);
+   if(known){if(!f.loose||plausible(known,f.value))value(known,f.start,f.loose&&known==='HOST'?/^\s*\S+/.exec(f.value)[0]:f.value,f.key);return}
+   judge(f.key,f.start,f.value,f);
+  });
   // Directory names. The last DC part is usually a public suffix or "local".
   if(/\bDC=/i.test(text))for(const row of text.matchAll(/[^\r\n\u2028]+/g)){
    const line=row[0];
@@ -116,6 +169,7 @@ const SourceRules=(()=>{
    /\b(?:Disconnected from|Connection closed by)(?: (?:authenticating|invalid))? user ([\w.@$-]{1,64}) /g,
    /\bsudo(?:\[\d+\])?:\s+([\w.@$-]{1,64})(?= : )/g,
    /\bsu(?:\[\d+\])?: \(to \S+\) ([\w.@$-]{1,64})/g,
+   /\b(?:ALTER|CREATE|DROP) (?:ROLE|USER)(?: IF (?:NOT )?EXISTS)? ["'`]?([A-Za-z_][\w.$-]{1,62})/g,
     // Web server access log: client, identity, user, [date].
    /^\S+ \S+ ([\w.@\\-]{2,64}) \[\d\d\/\w{3}\/\d{4}:/gm,
    // Cisco ASA and FTD.
@@ -127,7 +181,7 @@ const SourceRules=(()=>{
    if(/[\d._-]/.test(m[1])||!IC.isWord(m[1].toLowerCase())&&m[1]===m[1].toLowerCase())value('USER',at(m,1),m[1],'Account in text');
   // Device names such as LT-SALES-12. Standards and advisories use the same shape.
   for(const m of text.matchAll(/(?<![\w.\/\\@-])(?=[A-Z0-9-]*\d)[A-Z]{2,}[A-Z0-9]*(?:-[A-Z0-9]{2,}){1,4}(?![\w-]|\.\w)/g))
-   if(!/^(?:SHA|MD|AES|RSA|DES|HMAC|UTF|ISO|IEC|NEN|RFC|CVE|CWE|KB|MS\d|TLS|SSL|USB|HTTP|PAN|ASA|FTD|XDR|EDR|GPO|WIN|IPV|EVENT|ERROR|CODE|TA|COM|LPT|PORT|VLAN|ECDSA|ECDHE|DHE|TA\d|ID|NO|NR|COVID|WPA|HMACSHA|S|X)-/.test(m[0]))value('HOST',m.index,m[0],'Device name');
+   if(!/^(?:SHA|MD|AES|RSA|DES|HMAC|UTF|ISO|IEC|NEN|RFC|CVE|CWE|KB|MS\d|TLS|SSL|USB|HTTP|PAN|ASA|FTD|XDR|EDR|GPO|WIN|IPV|EVENT|ERROR|CODE|TA|COM|LPT|PORT|VLAN|ECDSA|ECDHE|DHE|TA\d|ID|NO|NR|COVID|WPA|HMACSHA|S|X)-/.test(m[0])&&!facts.has(m.index)&&!Roles.object(m[0]))value('HOST',m.index,m[0],'Device name');
   // GlobalProtect logs have a fixed column order.
   for(const row of text.matchAll(/^[^\r\n\u2028]*,GLOBALPROTECT,[^\r\n\u2028]*/gmi)){
    const cells=row[0].split(',');if(cells.length<15||cells[3].toUpperCase()!=='GLOBALPROTECT')continue;
@@ -140,11 +194,18 @@ const SourceRules=(()=>{
   for(const m of text.matchAll(/^(?:<\d{1,3}>)?(?:1 )?(?:(?:Jan|Feb|Mar|Apr|May|Jun|Jul|Aug|Sep|Oct|Nov|Dec) {1,2}\d{1,2}(?: \d{4})? \d\d:\d\d:\d\d(?:\.\d+)?|\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d(?:\.\d+)?(?:Z|[+-]\d\d:?\d\d)) ([a-z0-9][\w.-]{0,252})(?= (?:: ?%|[\w./()-]{1,48}(?:\[\d+\])?:|CEF:|LEEF:|(?<=^<\d{1,3}>1 \S+ \S+ )[\w./-]{1,48} (?:\d+|-) ))/gim))
    if(!/^(?:info|warn\w*|error|debug|trace|fatal|notice)$/i.test(m[1]))value('HOST',at(m,1),m[1],'Syslog sender');
   rewritten(text,known,put);
-  SourceLayouts.each(text,value,put,protect,technical);
+  // Cisco devices: optional sequence number, name, time, then %FACILITY-SEVERITY-CODE.
+  for(const m of text.matchAll(/^(?:<\d{1,3}>)?(?:\d+: )?([A-Za-z][\w.-]{1,62})(?=: [*.]?(?:\w{3} {1,2}\d{1,2}|\d{4}-)[^%\r\n]{0,40}%[A-Z][A-Z\d_]*-\d-)/gm))value('HOST',at(m,1),m[1],'Syslog sender');
+  // NetScaler: date, zone, name, packet engine. SonicWall: id=name sn=serial.
+  for(const re of [/ \d\d:\d\d:\d\d GMT ([A-Za-z][\w.-]{1,62})(?= \d+-PPE-\d)|:\d\d:\d\d:\d\d GMT ([A-Za-z][\w.-]{1,62})(?= \d+-PPE-\d)/g,/(?<![\w.-])id=([A-Za-z][\w.-]{1,62})(?= sn=[\dA-F]{8,})/g])
+   for(const m of text.matchAll(re)){const v=m[1]||m[2];value('HOST',m.index+m[0].length-v.length,v,'Appliance name')}
+  // IIS and similar: date, time, name, address.
+  for(const m of text.matchAll(/^\d{4}-\d\d-\d\d[ T]\d\d:\d\d:\d\d(?:[.,]\d+)?Z? ([A-Za-z][\w.-]{1,62})(?= (?:\d{1,3}\.){3}\d{1,3}\b)/gm))if(Roles.nameLike(m[1])&&!Roles.object(m[1])&&!Roles.port(m[1]))value('HOST',at(m,1),m[1],'Name next to an address');
+  SourceLayouts.each(text,value,put,protect,technical,facts.has);
  }
 
  // Delimited exports with a header row, including Dutch headers.
- function tables(text,value,protect){
+ function tables(text,value,protect,judge,technical){
   const extra={account:'USER',user:'USER',actor:'USER',host:'HOST',device:'HOST',domain:'DOMAIN',naam:'PERSON',plaats:'LOCATION',company:'ORG'};
   const split=(line,sep)=>{
    const out=[];
@@ -156,27 +217,38 @@ const SourceRules=(()=>{
    }
    return out;
   };
+  // Cells between pipes may have one at both ends. Columns may be lined up with spaces.
+  const cut=(line,sep)=>{
+   if(sep==='  ')return [...line.matchAll(/\S+(?: \S+)*/g)].map(x=>[x.index,x[0]]);
+   const row=split(line,sep);
+   return sep==='|'&&/^\s*\|.*\|\s*$/.test(line)?row.slice(1,-1):row;
+  };
   let header=null;
   for(const m of text.matchAll(/[^\r\n\u2028]+/g)){
    const line=m[0].replace(/^\uFEFF/,''),base=m.index+m[0].length-line.length;
    if(header){
-    const row=split(line,header.sep);
+    // The header returns above every page or part.
+    if(line.trim()===header.line){protect(base,base+line.length);continue}
+    if(/^[\s|:+-]*-{2,}[\s|:+-]*$/.test(line))continue;
+    const row=cut(line,header.sep);
     if(row.length===header.types.length){
-     row.forEach(([i,v],k)=>{if(header.types[k])value(header.types[k],base+i,v,header.names[k])});
+     row.forEach(([i,v],k)=>{if(header.types[k])value(header.types[k],base+i,v,header.names[k]);else judge(header.names[k],base+i,v)});
      continue;
     }
     header=null;
    }
-   for(const sep of [';','\t','|',',']){
+   for(const sep of [';','\t','|',',','  ']){
     if(!line.includes(sep))continue;
-    const row=split(line,sep),names=row.map(c=>c[1].trim());
+    const row=cut(line,sep),names=row.map(c=>c[1].trim());
     if(row.length<2||!names.every(n=>/^[\p{L}_][\p{L}\d_ ./()#-]{0,47}$/u.test(n))||new Set(names).size!==names.length)continue;
-    const kinds=names.map(n=>typeFor(n)||extra[plain(n)]||null);
+    // Columns that are lined up with spaces: only capitals or short names make a header.
+    if(sep==='  '&&(row.length<3&&!names.every(n=>n===n.toUpperCase())||names.some(n=>n.split(' ').length>3)))continue;
+    const kinds=names.map(n=>typeFor(n)||extra[plain(n)]||(Roles.field(n)?.type?'ROLE':null));
     // PAN-OS and Cortex exports have their own parsers with stricter checks.
     if(!kinds.some(Boolean)||(kinds.filter(Boolean).length<2&&names.length<3)||/(?:device|firewall)[ _]name|serial|initiat(?:ed|or) |behaviou?r|(?:^|,)"?(?:event_id|description)/i.test(line))continue;
     // A header repeats no value that looks like data.
     if(names.some(n=>/\d{3}|@/.test(n)))continue;
-    header={sep,types:kinds,names};protect(base,base+line.length);break;
+    header={sep,line:line.trim(),types:kinds.map(k=>k==='ROLE'?null:k),names};protect(base,base+line.length);break;
    }
   }
  }

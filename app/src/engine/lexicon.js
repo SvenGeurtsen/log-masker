@@ -29,5 +29,8 @@ const Lexicon=(()=>{
   const parts=word.split(/(?<=[a-z])(?=[A-Z])/);
   return parts.length>1&&parts.every(p=>{const x=p.toLowerCase();return small.has(x)||dutch.has(x)||technical.has(x)||programs.has(x)||IC.isWord(x)});
  };
- return {known,strict,name:w=>names.has(base(w))};
+ // Words that occur in every log. The broad English list also holds words that make a
+ // good name, such as maple or falcon, so a word outside this set may be one.
+ const certain=word=>{const w=base(word);return !names.has(w)&&(small.has(w)||dutch.has(w)||technical.has(w)||programs.has(w))};
+ return {known,strict,certain,name:w=>names.has(base(w))};
 })();
