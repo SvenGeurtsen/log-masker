@@ -1,0 +1,409 @@
+const LogMasker = (() => {
+  const ip = typeof module !== 'undefined' ? require('./core/ip.js') : AddressPolicy;
+  const formats = typeof module !== 'undefined' ? require('./core/formats.js') : LogFormats;
+  const soc = typeof module !== 'undefined' ? require('./core/soc.js') : SocFields;
+  const ner = typeof module !== 'undefined' ? require('./core/ner.js') : typeof ContextNER === 'undefined' ? null : ContextNER;
+  const customers = typeof module !== 'undefined' ? require('./core/customers.js') : CustomerNames;
+  const extended = typeof module !== 'undefined' ? require('./core/identity.js') : IdentityRules;
+  const rules = [
+    ['SECRET', /\b(?:bearer|basic)[ \t]+([a-z0-9._~+\/=-]+)/gi],
+    ['SECRET', /\b(?:authorization|x-api-key|api[_-]?key|password|passwd|secret|access[_-]?token|token)\b["']?[ \t]*[:=][ \t]*("(?:\\[^\r\n]|[^"\\\r\n])*"|'(?:\\[^\r\n]|[^'\\\r\n])*'|(?:bearer|basic)[ \t]+[^\s,;"}]+|[^\s,;"}']+)/gi],
+    ['MAC', /\b(?:(?:[\da-f]{2}[:-]){5}[\da-f]{2}|(?:[\da-f]{4}\.){2}[\da-f]{4})\b/gi],
+    ['IPV6', /(?:(?<![\w:])|(?<=\b(?:src|dst|ip|host|hostname|addr|address|source|destination|client|server):))(?=[\da-f]{0,4}:)[\da-f:.]{2,45}(?![\w:])/gi],
+    ['USER', /\b(?:user(?:name)?|account|actor|principal)\b["']?[ \t]*[:=][ \t]*("(?:\\[^\r\n]|[^"\\\r\n])*"|'(?:\\[^\r\n]|[^'\\\r\n])*'|[^\s,;"}']+)/gi],
+    ['HOST', /\b(?:host(?:name)?|computer|device)\b["']?[ \t]*[:=][ \t]*("(?:\\[^\r\n]|[^"\\\r\n])*"|'(?:\\[^\r\n]|[^'\\\r\n])*'|[^\s,;"}']+)/gi],
+    ['DOMAIN', /\b(?:https?|ldaps?|ftps?):\/\/(?:[^\s/@]{1,256}@)?((?:[a-z0-9-]{1,63}\.)+[a-z]{2,63})\b/gi],
+    ['DOMAIN', /\b(?:domain|dns|qname|fqdn)\b["']?[ \t]*[:=][ \t]*["']?([\w.-]+)/gi],
+    ['ORG', /\b(?:org|company|organization|organisation)\b["']?[ \t]*[:=][ \t]*("(?:\\[^\r\n]|[^"\\\r\n])*"|'(?:\\[^\r\n]|[^'\\\r\n])*'|[^\s,;"}']+)/gi],
+    ['PERSON', /\b(?:full_name|displayname|person)\b["']?[ \t]*[:=][ \t]*("(?:\\[^\r\n]|[^"\\\r\n])*"|'(?:\\[^\r\n]|[^'\\\r\n])*'|[^\s,;"}']+)/gi],
+    ['EMAIL', /(?<![\w.%+-])[\w.%+-]+@[\w.-]+\.[a-z]{2,}\b/gi],
+    ['IP', /(?<![\w.])(?:\d{1,3}\.){3}\d{1,3}(?!\w|\.\d)/g]
+  ];
+
+  const token = /\[[A-Z0-9]+_(?:IP)?\d{3,}\]/g;
+
+  function scan(source, extra, policy) {
+    const matches = [];
+    function record(match) {
+      if (matches.length >= (policy.workspace ? 200000 : 40000)) throw RangeError('Too many matches. Split the input.');
+      if (match.type!=='CUSTOM' && match.type!=='CLIENT') {
+        const v=source.slice(match.start,match.end);
+        if (extended.benign(v)) return;
+        // An unquoted object or array after a JSON key is structure, not a value.
+        if (/^[[{]/.test(v) && /"\s*:\s*$/.test(source.slice(Math.max(0,match.start-8),match.start))) return;
+        if (match.type==='SECRET' && /^authentication$/i.test(v)) return;
+        if (/^NT$/i.test(v) && /^NT (?:AUTHORITY|SERVICE)\\/i.test(source.slice(match.start,match.start+13))) return;
+        if (policy.secretValues?.has(v)) match={type:'SECRET',start:match.start,end:match.end};
+      }
+      matches.push(match);
+    }
+    function consider(type, start, end) {
+      const field = source.slice(start, end);
+      if (['USER','HOST','DOMAIN'].includes(type) && ip.parse(field)) return;
+      if (type === 'USER' && /^[\w.%+-]+@[\w.-]+\.[a-z]{2,}$/i.test(field)) return;
+      if (type === 'HOST') {
+        // A field name is only a hint. Preserve endpoint punctuation and ports.
+        const endpoint = field.match(/^([^\s:/]+)(?::\d+)?(?:\/.*)?$/);
+        if (endpoint) {
+          if (ip.parse(endpoint[1])) return;
+          end = start + endpoint[1].length;
+        } else if (ip.parse(field.replace(/^\[/, '').split(/[\]%/]/)[0])) return;
+      }
+      if (type === 'IPV6' || type === 'IP') {
+        const raw = field.replace(/\.$/, '');
+        const address = ip.parse(raw);
+        if (address) record({ ...address, start, end: start + raw.length });
+        return;
+      }
+      record({ type, start, end });
+    }
+    customers.each(source,policy.catalog,record);
+    if (policy.extended) extended.scan(source,policy.known,record);
+    SecretRules.each(source,record);
+    PersonalRules.each(source,record);
+    // A credential found anywhere in the project is redacted at every other position.
+    for (const value of policy.secretValues||[]) {
+      if (value.length<6) continue;
+      for (let at=source.indexOf(value);at>=0;at=source.indexOf(value,at+value.length))
+        if (!/[\p{L}\d]/u.test(source[at-1]||'') && !/[\p{L}\d]/u.test(source[at+value.length]||'')) record({type:'SECRET',start:at,end:at+value.length});
+    }
+    // Explicit vendor fields take precedence over guesses from surrounding prose.
+    for(const m of source.matchAll(/\b((?:tenant|company|customer|client|org(?:ani[sz]ation)?|klant)[ _-]?(?:name|naam|display[ _-]?name)|(?:firewall|fw|device|gateway)[ _-]?(?:name|hostname)|(?:device|firewall)[ _-]?serial(?:[ _-]?number)?)["']?[ \t]*[:=][ \t]*(?:"([^"\r\n]{2,96})"|'([^'\r\n]{2,96})'|([\p{L}\d][\p{L}\d_.-]{1,95}))/giu)){
+      const val=m[2]||m[3]||m[4],start=m.index+m[0].length-val.length-(m[4]?0:1);
+      const type=/serial/i.test(m[1])?'SERIAL':/^(?:firewall|device|fw|gateway)/i.test(m[1])?'FIREWALL':'ORG';
+      if(!/^(?:unknown|null|none|true|false|n\/a|default)$/i.test(val)&&!ip.parse(val)&&/^[\p{L}\d][\p{L}\d &’'()._-]+$/u.test(val)&&!(type==='ORG'&&/^\d+$/.test(val)))
+        record({type,start,end:start+val.length,field:m[1]});
+    }
+    if(/\b(?:device|firewall|gateway)[ _-]?(?:name|hostname)["']?\s*[:=]/i.test(source)){
+      for(const m of source.matchAll(/\bserial(?:[ _-]?(?:number|no))?["']?[ \t]*[:=][ \t]*["']?([a-z0-9-]{8,30})(?=["',;}\s]|$)/gi)){
+        const start=m.index+m[0].length-m[1].length;
+        if(/\b(?:device|firewall|gateway)[ _-]?(?:name|hostname)["']?\s*[:=]/i.test(source.slice(Math.max(0,start-400),start).split(/[\r\n]/).pop()))
+          record({type:'SERIAL',start,end:start+m[1].length,field:'Device serial'});
+      }
+    }
+    for(const m of source.matchAll(/\b(?:account|user|gebruiker)\s+([\w.%-]{2,64})(?=\s+(?:authenticated|logged (?:in|on|out)|signed in|failed to|heeft zich|is ingelogd)\b)/gi)){
+      const start=m.index+m[0].length-m[1].length;
+      if(!/^(?:name|status|login|account|user|authentication)$/i.test(m[1]))consider('USER',start,start+m[1].length);
+    }
+    const schema = soc.scan(source);
+    const xdr=XDR.scan(source);
+    for(const m of source.matchAll(/\b(?:password|passwd|api[_-]?key|client_secret|access_token|secret|token)\b[ \t]*[:=][ \t]*""([^"\r\n]+)""/gi)){
+      const end=m.index+m[0].length-2;
+      record({type:'SECRET',start:end-m[1].length,end});
+    }
+    for(const f of xdr.spans){
+      const v=source.slice(f.start,f.end);
+      if(!ip.parse(v))record(f);
+    }
+    for (const f of schema.identities) {
+      if(['firewall','serial'].includes(f.category))record({type:f.category.toUpperCase(),start:f.start,end:f.end,field:f.label});
+      else consider(f.category.toUpperCase(),f.start,f.end);
+    }
+    formats.csv(source,(t,a,b)=>{if(!xdr.inRow(a,b)||t==='SECRET')consider(t,a,b)});
+    for(const m of source.matchAll(/(?<![\w.-])(?:desktop-[a-z0-9]{4,20}|laptop-[a-z0-9]{4,20}|kiosk[-_]?\d{1,6})(?![\w.-])/gi))
+      if(!/(?:user(?:name)?|account|org|company|customer)["' \t]*[:=]["' \t]*$/i.test(source.slice(Math.max(0,m.index-40),m.index)))
+        consider('HOST',m.index,m.index+m[0].length);
+    if(policy.hybrid){
+      for(const m of source.matchAll(/\b(zaaknummer|case[ _-]?(?:id|number)|ticket[ _-]?(?:id|number)|incident[ _-]?(?:id|number)|licen[cs]e|kenteken|dob|birthdate|geboortedatum)["' \t:=#]+([\w./-]*\d[\w./-]*)/gi)){
+        const v=m[2].replace(/\.+$/,'');
+        if(!v||ip.parse(v))continue;
+        const start=m.index+m[0].length-m[2].length;
+        consider(/dob|birth|geboorte/i.test(m[1])?'DATE':/licen|kenteken/i.test(m[1])?'LICENSE':'INCIDENT',start,start+v.length);
+      }
+    }
+    for (const [type, pattern] of rules) {
+      for (const hit of source.matchAll(pattern)) {
+        const value = hit[1] ?? hit[0];
+        const quoted = /^["']/.test(value);
+        const trim = quoted ? 1 : 0;
+        if (value.length <= 2 * trim) continue;
+        const start = hit.index + hit[0].length - value.length + trim;
+        let end = start + value.length - 2 * trim;
+        consider(type, start, end);
+      }
+    }
+    const info=IC.inspect(source);
+    // Standalone FQDNs can start with technical words like vpn or dns.
+    for(const m of source.matchAll(/(?<![\w.@-])(?:[a-z\d](?:[a-z\d-]{0,61}[a-z\d])?\.){2,}[a-z]{2,63}(?![\w.-]|\.\w)/gi)){
+      if(m[0].length>253||/\.(?:exe|dll|log|xml|json|txt|csv|bat|cmd|conf|yaml|js|py|ps1|zip|gz|html|sys|bin|ini|sh|pdf)$/i.test(m[0]))continue;
+      info.hits.push({type:'DOMAIN',start:m.index,end:m.index+m[0].length,key:'FQDN'});
+    }
+    // Keep existing secrets, IP addresses, aliases and parsed fields authoritative.
+    const existing=matches.slice().sort((a,b)=>a.start-b.start);
+    let ei=0;
+    for(const h of info.hits.sort((a,b)=>a.start-b.start)){
+      while(ei<existing.length&&existing[ei].end<=h.start)ei++;
+      if(existing[ei]?.start<h.end)continue;
+      const v=source.slice(h.start,h.end);
+      if(!ip.parse(v))record({...h,field:h.key});
+    }
+    for (const value of new Set(extra)) {
+      if (!value.trim()) continue;
+      let at = 0;
+      while ((at = source.indexOf(value, at)) !== -1) {
+        record({ type: 'CUSTOM', start: at, end: at + value.length });
+        at += value.length;
+      }
+    }
+    for(let i=matches.length-1;i>=0;i--){
+      const m=matches[i];
+      if(m.type==='SECRET'||m.type==='CUSTOM'||m.type==='CLIENT')continue;
+      if(xdr.inHeader(m.start,m.end)||(['DOMAIN','IP','IPV6','GUID','INCIDENT','LICENSE'].includes(m.type)&&xdr.inTech(m.start,m.end)))matches.splice(i,1);
+    }
+    const index=matches.slice().sort((a,b)=>a.start-b.start),clues=[];
+    CompanyClues.each(source,policy.companies,m=>{if(!xdr.inHeader(m.start,m.end))clues.push(m)});
+    let clueIndex=0,clueEnd=-1;
+    for(const c of clues.sort((a,b)=>a.start-b.start||b.end-a.end)){
+      if(c.start<clueEnd)continue;
+      while(clueIndex<index.length&&index[clueIndex].end<=c.start)clueIndex++;
+      const h=index[clueIndex];
+      if(h&&h.start<c.end){
+        if(h.type==='ORG'&&h.start===c.start&&h.end===c.end){h.client=c.client;h.field=c.field}
+        continue;
+      }
+      record(c);clueEnd=c.end;
+    }
+    // A partial custom selection must never expose the tail of a detected secret.
+    matches.sort((a, b) => a.start - b.start || b.end - a.end);
+    if (policy.hybrid && ner) {
+      // Even excluded structured detections protect their boundaries from ML.
+      // Suppress ML overlap with log syntax, including predictions starting mid-token.
+      const barriers=info.protect.concat(xdr.headers,xdr.technical,xdr.barriers);
+      for(const m of source.matchAll(/\bNT (?:AUTHORITY|SERVICE)\\+(?:SYSTEM|LOCAL SERVICE|NETWORK SERVICE|ANONYMOUS LOGON|\w+)|\b(?:HKLM|HKCU|HKCR|HKU|HKEY_[A-Z_]+)\b(?:\\+(?:Software|System)\b)?(?:\\+(?:Microsoft|Policies|Wow6432Node|CurrentControlSet|Windows(?: NT)?|CurrentVersion|Run(?:Once)?|Services)\b)*/gi))barriers.push([m.index,m.index+m[0].length]);
+      for(const row of source.matchAll(/^[^\r\n]{1,2048}$/gm)){
+        const names=row[0].split(',').map(x=>x.trim().replace(/^"|"$/g,''));
+        if(names.length>=3&&names.every(x=>/^(?:timestamp|user name|initiated by|pid|tid|behaviou?r description|action type|description|initiator (?:path|cmd|sha256)|behaviou?r id|integrity level|cgo type|impersonated|injected code execution|user present|rpc (?:uuid|opnum)|device name|source address|destination address|receive time|action)$/i.test(x)))
+          barriers.push([row.index,row.index+row[0].length]);
+      }
+      const dateKey=/(?:birth(?:day|date)?|dob|geboortedatum|born)[\s"':=]{0,15}$/i;
+      for(const rule of [
+        /(?<!\d)(?:\d{4}[-/.]\d{1,2}[-/.]\d{1,2}|\d{1,2}[-/.]\d{1,2}[-/.]\d{4})(?:[T ]\d{1,2}:\d\d(?::\d\d)?(?:[.,]\d+)?(?:Z|[+-]\d\d:?\d\d)?)?(?!\d)/gi,
+        /(?<![\d:])(?:[01]?\d|2[0-3]):[0-5]\d(?::[0-5]\d)?(?:[.,]\d+)?(?:[ ]?(?:AM|PM|Z)|[+-]\d{2}:?\d{2})?(?![\d:])/gi,
+        /\b(?:Jan|Feb|Mar|Apr|May|Jun|Jul|Aug|Sep|Oct|Nov|Dec)[ \t]+\d{1,2}(?=[ \t]+\d{1,2}:\d{2})/gi,
+        /\b(?:(?:source|destination|src|dst|client|remote|local|target|device)[ _-]+)?(?:mac(?:[ _-]+address)?|ip(?:v[46])?(?:[ _-]+address)?|vlan(?:[ _-]+id)?|port|hostname|host[ _-]+name|user[ _-]+name|rssi|signal(?:[ _-]+strength)?|channel|timestamp|ssid|protocol|interface|bytes|packets|latency|duration)(?:[ \t:=#-]+\d+(?:\.\d+)?(?![\d.]))?\b/gi,
+        /(?<![\w.])[+-]?\d+(?:\.\d+)?[ \t]*(?:dBm?|ms|GHz|MHz|Mbps|Kbps|Gbps)\b/gi,
+        /\b(?:time|date|event|status|action|allow|deny|drop|tcp|udp|icmp|dns|dhcp|http|https|tls|ssl|vpn|wifi|ethernet|connected|disconnected|success|failed|unknown)\b/gi
+      ]){
+        for(const m of source.matchAll(rule)){
+          if(dateKey.test(source.slice(Math.max(0,m.index-40),m.index)))continue;
+          barriers.push([m.index,m.index+m[0].length]);
+        }
+      }
+      barriers.sort((a,b)=>a[0]-b[0]);
+      let bi=0;
+      function acceptML(c){
+        while(bi<barriers.length&&barriers[bi][1]<=c.start)bi++;
+        if(barriers[bi]?.[0]<c.end)return false;
+        const v=source.slice(c.start,c.end),before=source.slice(Math.max(0,c.start-64),c.start),after=source.slice(c.end,c.end+32);
+        if(/\bC\s*=\s*$/i.test(before)&&/^[A-Z]{2}$/.test(v))return false;
+        if(/^(?:pan-os|logon type|authentication|noerror|nxdomain|servfail|refused|rpc|vsys\d+|powershell|windowspowershell|pwsh|cmd|mandatory|integrity level|(?:low|medium|high|system) mandatory level|local rpc|process start|process end|amsi event)$/i.test(v)||/\b(?:mandatory level|process start|process termination|source vlan|source mac)\b/i.test(v))return false;
+        if(c.type==='DATE'&&!dateKey.test(before))return false;
+        if(c.type==='MONEY'&&!/(?:\p{Sc}|\b(?:EUR|USD|GBP|CAD|CHF|AUD|JPY)\b)/iu.test(v)&&!/(?:amount|price|totaal|total|bedrag|cost)[\s"':=]*$/i.test(before))return false;
+        if(c.type==='LICENSE'&&!/(?:licen[cs]e|registration|kenteken|plate|zaaknummer|case[ _-]?(?:id|number))[\s"':=#]*$/i.test(before)&&!(/[\p{L}]/u.test(v)&&/\d/.test(v)&&v.length>=5&&!v.includes(':')))return false;
+        if(!/[\p{L}\d]/u.test(v))return false;
+        if(!/\p{L}/u.test(v)&&!['DATE','MONEY','LICENSE'].includes(c.type)&&!/(?:user|account|client|customer|incident|case|ticket|id)[\s"':=#]*$/i.test(before))return false;
+        if(/[\p{L}\d_]$/u.test(before)&&/^[\p{L}\d_]/u.test(v)||/[\p{L}\d_]$/u.test(v)&&/^[\p{L}\d_]/u.test(after))return false;
+        if(/^(?:source|destination|client|device|address|signal|time|host|log|event|user|name|date|id|dBm|network|server|router|switch|kernel|timestamp|message)$/i.test(v.trim()))return false;
+        if(c.type==='ORG'&&/^[\w.-]+$/.test(v)&&!/(?:company|org|organization|klant|customer)[\s"':=]*$/i.test(before)&&(/^\s*[|\t,;]/.test(after)||/[|\t,;]\s*$/.test(before)))c.type='IDENTIFIER';
+        return true;
+      }
+      const fixed = matches.slice();
+      let cursor = 0;
+      // Both models decode independent lines. Keep absolute offsets for review and restore.
+      const context=[],neural=[],cache=policy.mlCache||new Map();
+      let nextUpdate=0;
+      for(const row of source.matchAll(/[^\r\n]+/g)){
+        const line=row[0];
+        let found=cache.get(line);
+        if(!found){
+          found=[ner.detect(line).filter(c=>c.score>=(policy.threshold??.45)),V10.detect(line)];
+          const used=cache.chars||0;if(used+line.length<2097152&&cache.size<16384){cache.set(line,found);cache.chars=used+line.length}
+        }
+        for(let i=0;i<2;i++)for(const c of found[i]){
+          (i?neural:context).push({...c,start:c.start+row.index,end:c.end+row.index});
+        }
+        if(row.index>=nextUpdate){policy.reportML?.(row.index/source.length);nextUpdate=row.index+Math.max(8192,source.length/100)}
+      }
+      const external=(policy.additional||[]).filter(c=>{
+        const v=source.slice(c.start,c.end);
+        if(!['PERSON','LOCATION','ORG'].includes(c.type)||v.length<2||v.length>110)return false;
+        if(!/^[\p{L}][\p{L}\p{M} .&’'-]*[\p{L}.]$/u.test(v))return false;
+        if(/^(?:microsoft(?: corporation)?|powershell|windows|local rpc|medium mandatory level|process start|source mac|source vlan|vlan|dns|tcp|udp|ssh|vpn|amsi|system|file|program files|allow|deny|trust|untrust|success|unknown)$/i.test(v))return false;
+        if(/[\\/.$_]/.test(source[c.start-1]||'')||/^[\\/_=:]|^\.[a-z]/i.test(source.slice(c.end,c.end+2)))return false;
+        return true;
+      });
+      const all=[...context,...neural,...external].sort((a,b)=>a.start-b.start||b.end-a.end||b.score-a.score);
+      const ready=[];for (const candidate of all) {
+        if(['ORG','PERSON','LOCATION'].includes(candidate.type)){
+          const prefix=source.slice(candidate.start,candidate.end).match(/^(?:klant|customer|organisatie|company)\s+(?=[A-Z])/uim);
+          if(prefix&&prefix.index===0)candidate.start+=prefix[0].length;
+          if(/^van (?:Stichting|Vereniging|Gemeente|Bedrijf)\b/u.test(source.slice(candidate.start,candidate.end)))candidate.start+=4;
+        }
+        while (cursor<fixed.length && fixed[cursor].end<=candidate.start) cursor++;
+        if (cursor<fixed.length && fixed[cursor].start<candidate.end) continue;
+        if (!acceptML(candidate)||policy.rejected?.has(candidate.start)) continue;
+        if (candidate.score >= (policy.threshold ?? 0.45)) ready.push(candidate);
+      }
+      for(const c of IC.combine(source,ready,info))record(c);
+      matches.sort((a,b)=>a.start-b.start);
+    }
+    const spans = [];
+    const protectedFields = schema.protectedSpans.sort((a,b) => a.start-b.start);
+    let at = 0;
+    let addressEnd = -1;
+    for (const match of matches) {
+      while (at < protectedFields.length && protectedFields[at].end <= match.start) at++;
+      const evidence = protectedFields[at];
+      if (evidence && evidence.start < match.end && match.type !== 'SECRET' && !match.hex) continue;
+      // A MAC-like fragment inside an IPv6 literal must respect IP policy.
+      if (match.type === 'MAC' && match.end <= addressEnd) continue;
+      if (match.hex) addressEnd = Math.max(addressEnd, match.end);
+      if (policy[match.scope || match.type] === false) continue;
+      const previous = spans.at(-1);
+      if (previous && match.start < previous.end) {
+        if (match.end > previous.end) delete previous.hex;
+        previous.end = Math.max(previous.end, match.end);
+        if (match.type === 'SECRET') previous.type = 'SECRET';
+        else if(previous.type!=='SECRET'&&['FIREWALL','SERIAL'].includes(match.type)&&previous.start===match.start&&previous.end===match.end&&!previous.hex){previous.type=match.type;previous.field=match.field}
+      } else spans.push(match);
+    }
+    return spans;
+  }
+
+  // True for an unquoted scalar after a JSON key. Its label needs quotes to stay valid.
+  const jsonNumber=(source,start)=>/^-?\d/.test(source.slice(start,start+2)) && /"\s*:\s*$/.test(source.slice(Math.max(0,start-48),start));
+
+  function mask(source, extra = [], policy = {}) {
+    if (source.length > (policy.workspace ? 8388608 : 1048576) || extra.length > 100 || extra.join('').length > 16384) {
+      throw RangeError('Use up to 1 MiB of text and 100 terms (16 KiB total).');
+    }
+    const state=policy.workspace || {};
+    const reserved = state.reserved || new Set(source.match(token));
+    const counters = state.counters || new Map();
+    const labels = state.labels || new Map();
+    const mapping = new Map();
+    const counts = {};
+    const networks = state.networks || new Map();
+    const originals = new Map();
+    mapping.originals = originals;
+    let offset = 0;
+    const chunks = [];
+    let spansProcessed=0;
+    const spans = scan(source, extra, policy).filter(s=>s.type==='SECRET'||!policy.omit?.has(s.start));
+    for (const span of spans) {
+      const { type, start, end, hex } = span;
+      const value = source.slice(start, end);
+      if (policy.strict && type==='SECRET') {
+        span.label='[REDACTED]';
+        counts.SECRET=(counts.SECRET||0)+1;
+        span.quoted=jsonNumber(source,start);
+        chunks.push(source.slice(offset,start),span.quoted?'"'+span.label+'"':span.label);
+        offset=end;
+        continue;
+      }
+      const canonical = span.client || hex || (type==='MAC' ? value.toLowerCase().replace(/[^\da-f]/g,'') : ['USER','HOST','FIREWALL','DOMAIN','MAC','GUID','SID'].includes(type) ? value.toLowerCase() : value);
+      const key = type + '/' + canonical;
+      let prefix = type + '_';
+      if (policy.subnet && hex) {
+        const bits = hex.length * 4;
+        const length = bits === 32 ? (policy.prefix4 ?? 24) : (policy.prefix6 ?? 64);
+        if (!Number.isInteger(length) || length < 0 || length > bits) throw RangeError('Invalid prefix length.');
+        const group = bits + '/' + (BigInt('0x' + hex) >> BigInt(bits - length));
+        if (!networks.has(group)) networks.set(group, networks.size + 1);
+        prefix = 'NET' + String(networks.get(group)).padStart(3, '0') + '_IP';
+      }
+      if (!labels.has(key)) {
+        let n = counters.get(prefix) || 0;
+        let label;
+        do {
+          label = '[' + prefix + String(++n).padStart(3, '0') + ']';
+        } while (reserved.has(label));
+        counters.set(prefix, n);
+        labels.set(key, label);
+
+      }
+      span.label = labels.get(key);
+      if (!mapping.has(span.label)) {
+        mapping.set(span.label, value);
+        originals.set(span.label, []);
+      }
+      originals.get(span.label).push(value);
+      counts[type] = (counts[type] || 0) + 1;
+      // A numeric address in JSON needs a quoted placeholder. Exact restore
+      // removes only the quotes inserted by this operation.
+      const quote=span.quoted=jsonNumber(source,start);
+      if (quote) {
+        mapping.quoted ??= new Set();
+        mapping.quoted.add(spansProcessed);
+      }
+      chunks.push(source.slice(offset, start), quote ? '"'+span.label+'"' : span.label);
+      spansProcessed++;
+      offset = end;
+    }
+    chunks.push(source.slice(offset));
+    const text = chunks.join('');
+    formats.validate(source, text);
+    const audit = soc.scan(text);
+    const review = [...new Set([...( /\b(?:amsi_event|script_engine\s*:|script_block\s*:)/i.test(source)?['Review embedded script literals for sensitive values before sharing']:[]),...audit.issues.map(x => x.label),
+      ...audit.identities.filter(x => !mapping.has(x.value)).map(x => x.label)])];
+    return { text, mapping, counts, spans, review };
+  }
+
+  function restore(text, mapping) {
+    if (mapping.quoted?.size) {
+      let i=0;
+      text=text.replace(/"?(\[[A-Z0-9]+_(?:IP)?\d{3,}\])"?/g,(all,k)=>mapping.has(k)&&mapping.quoted.has(i++) ? k : all);
+    }
+    const positions = new Map();
+    return text.replace(token, label => {
+      if (!mapping.originals?.has(label)) return mapping.get(label) ?? label;
+      const i = positions.get(label) || 0;
+      positions.set(label, i+1);
+      return mapping.originals.get(label)[i] ?? label;
+    });
+  }
+
+  function pack({ text, mapping }) {
+    return JSON.stringify({ format: 'log-masker/2', text, quoted:[...(mapping.quoted||[])], pairs: [...mapping.originals] });
+  }
+
+  function unpack(text, json) {
+    const data = JSON.parse(json);
+    const current = data.format === 'log-masker/2';
+    if ((!current && data.format !== 'log-masker/1') || data.text !== text || !Array.isArray(data.pairs)) {
+      throw Error('Mapping mismatch');
+    }
+    const mapping = new Map();
+    const occurrences = new Map();
+    if (current) {
+      mapping.originals = new Map();
+      for (const [label] of text.matchAll(token)) occurrences.set(label, (occurrences.get(label)||0)+1);
+    }
+    for (const pair of data.pairs) {
+      if (!Array.isArray(pair) || pair.length !== 2) throw Error('Invalid entry');
+      const [key, value] = pair;
+      if (typeof key !== 'string' || !/^\[[A-Z0-9]+_(?:IP)?\d{3,}\]$/.test(key) ||
+          mapping.has(key)) throw Error('Invalid pair');
+      if (current) {
+        if (!Array.isArray(value) || value.length !== occurrences.get(key) ||
+            value.some(v => typeof v !== 'string')) throw Error('Invalid occurrences');
+        mapping.originals.set(key, value);
+        mapping.set(key, value[0]);
+      } else {
+        if (typeof value !== 'string') throw Error('Invalid legacy value');
+        mapping.set(key, value);
+      }
+    }
+    if (current) { mapping.quoted = new Set(data.quoted||[]); return restore(text, mapping); }
+    let size = text.length;
+    for (const [label] of text.matchAll(token)) {
+      size += mapping.get(label)?.length || 0;
+      if (size > 16 * 1024 * 1024) throw Error('Restored document too large');
+    }
+    return restore(text, mapping);
+  }
+
+  return { mask, restore, pack, unpack, parseIP:ip.parse };
+})();
+if (typeof module !== 'undefined') module.exports = LogMasker;
+

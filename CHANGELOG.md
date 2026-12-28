@@ -15,3 +15,5 @@
 | v0.7.1 | Merge overlapping matches and bound large inputs without partial exports |
 | v0.7.2 | Run tests and package the offline page in GitHub Actions |
 | v1.0.0 | Document the review workflow, recovery steps and operational limits |
+| v11 | Add the standalone app with embedded, spaCy and GLiNER models |
+| v12 | Restore the source modules, redact unnamed credentials, verify output separately and encrypt mappings |

@@ -1,0 +1,5 @@
+* text=auto eol=lf
+*.bat text eol=crlf
+src/engine/weights.js -diff linguist-generated
+src/engine/cnn.js -diff linguist-generated
+src/engine/field-catalog.js linguist-generated

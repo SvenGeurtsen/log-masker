@@ -1,0 +1,115 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src {{scriptHashes}}; style-src {{styleHash}}; connect-src 'self'; worker-src blob:; form-action 'none'; base-uri 'none'; object-src 'none'">
+  <title>Log Masker · v{{version}}</title>
+  <style>{{style}}</style>
+</head>
+<body>
+  <header><div class="wrap bar">
+    <strong class="brand"><svg width="35" height="35" viewBox="0 0 36 36" aria-hidden="true"><rect width="36" height="36" rx="10" fill="#132f37"/><path d="M7 11h21M7 18h13M7 25h18" stroke="#72e4b7" stroke-width="3"/><path d="M23 18h6" stroke="white" stroke-width="3"/></svg> Log Masker</strong>
+    <div class="actions"><span class="local">Offline</span>
+      <span id="mlBadge" role="status" aria-live="polite">Checking ML…</span></div>
+  </div></header>
+  <main class="wrap">
+    <div class="bar intro">
+      <div><h1>Mask sensitive data</h1>
+        <p>Consistent labels across files. Automatic post-check after every run.</p>
+      </div>
+      <div class="actions">
+        <input type="file" id="files" accept=".txt,.log,.json,.jsonl,.csv" hidden multiple>
+        <button id="open">Add files</button>
+        <button id="sample">Load example</button>
+        <button id="clear">Clear all</button>
+      </div>
+    </div>
+    <section id="ipControls" aria-labelledby="ipTitle">
+      <h2 id="ipTitle">IP masking</h2>
+    </section>
+    <div class="bar options">
+      <div class="actions"><label for="docs">Project</label><select id="docs" aria-label="File"></select><button id="blank">+ New log</button><button id="remove">Remove</button></div>
+      <small>Shared labels · 64 files · 8 MiB total</small>
+    </div>
+    <details id="settings">
+      <summary>More masking settings <span id="policyStatus"></span></summary>
+      <p>Keep categories checked to replace them. Explicit custom terms and credentials can overlap excluded categories.</p>
+      <fieldset id="categories"><legend>Mask these values</legend></fieldset>
+      <fieldset>
+        <legend>Network relationships</legend>
+        <label><input id="subnet" type="checkbox"> Preserve subnet groups in labels</label>
+        <div class="actions" id="prefixes" hidden>
+          <label>IPv4 / <input id="prefix4" type="number" min="0" max="32" value="24" required></label>
+          <label>IPv6 / <input id="prefix6" type="number" min="0" max="128" value="64" required></label>
+          <small>Reveals which masked endpoints share a subnet.</small>
+        </div>
+      </fieldset>
+      <button id="defaults">Restore defaults</button>
+    </details>
+    <details id="clients"><summary>Customer names &amp; aliases <span id="clientCount"></span></summary>
+      <p>One customer per line. Aliases also match parts of CamelCase filenames. Separate aliases with | to share a label. Matching ignores case and respects word boundaries. Use distinctive names. Check the preview for accidental matches.</p>
+      <div class="actions"><input id="clientFiles" type="file" accept=".txt,text/plain" hidden multiple>
+        <button id="clientOpen">Add customer lists (.txt)</button><button id="clientClear">Clear list</button><small id="clientNote" role="status">UTF-8 · 200 aliases · 8,192 characters</small></div>
+      <textarea id="clientNames" aria-label="Customer names and aliases" autocomplete="off" spellcheck="false" placeholder="Q7X | Q7X Systems | Q-7.X&#10;Example North"></textarea>
+      <small>Applies to all files, even when ML is unavailable. Keep the original .txt private and reload it for each new session.</small>
+    </details>
+    <div id="warning" role="status" hidden></div>
+    <div id="busy" hidden class="bar"><progress id="progress" max="100"></progress><span id="phase" role="status"></span><button id="cancel">Cancel</button></div>
+    <div class="grid">
+      <section>
+        <div class="bar panelHead"><h2><span>01</span> Original log</h2><small id="lines"></small></div>
+        <textarea id="source" aria-label="Original log" autocomplete="off" spellcheck="false" placeholder="Paste log entries here or load the example…"></textarea>
+        <div class="bar foot">
+          <button id="select" title="Select text in the original log first">+ Mask selection</button>
+          <button id="run" class="primary">Analyze &nbsp; →</button>
+        </div>
+      </section>
+      <section>
+        <div class="bar panelHead"><h2><span>02</span> <b id="heading">Masked log</b></h2><small id="total"></small></div>
+        <pre id="result" tabindex="0" aria-label="Result"></pre>
+        <div class="bar foot">
+          <button id="restore" disabled>Restore</button>
+          <div class="actions">
+            <button id="copy" disabled>Copy</button>
+            <button id="save" disabled>Download ↓</button>
+          </div>
+        </div>
+      </section>
+    </div>
+    <div class="bar info">
+      <div id="counts"></div>
+      <div id="message" role="status"></div>
+    </div>
+    <section id="checks" hidden>
+      <div class="bar"><h2><span>03</span> Output review · Always on</h2><small id="status"></small></div>
+      <p id="note"></p>
+      <div id="groups"></div>
+      <label id="agreeBox" hidden><input type="checkbox" id="agree"> I reviewed this file and accept the remaining visible values.</label>
+    </section>
+    <details id="ai"><summary>Restore an AI response</summary>
+      <p>Paste a response from this project only. Modified labels can refer to ordinary words. Confirm the matches before using the private preview.</p>
+      <textarea id="reply" aria-label="AI response" spellcheck="false" autocomplete="off" placeholder="User-001 connected to [HOST_001]"></textarea>
+      <div class="actions"><button id="preview" disabled>Preview original identities</button><small id="stats"></small></div>
+      <pre id="privateText" hidden></pre>
+    </details>
+    <details id="manual"><summary>Custom terms <span id="termsCount"></span></summary>
+      <p>Enter one exact, case-sensitive value per line. Select Analyze to apply changes.</p>
+      <textarea id="terms" autocomplete="off" aria-label="Custom terms" spellcheck="false"></textarea>
+    </details>
+    <details id="private"><summary>Private mapping</summary>
+      <p>The mapping is encrypted with your passphrase and reverses the masking. Detected credentials stay redacted.</p>
+      <input type="file" id="mapping" hidden accept=".lmmap,.json">
+      <div class="actions"><input id="mapPass" type="password" aria-label="Mapping passphrase" autocomplete="new-password"><button id="export" disabled>Save private mapping</button><button id="import">Load mapping and restore</button></div>
+    </details>
+    <details id="resume"><summary>Continue a project later</summary>
+      <p>Save a password-protected label dictionary to reuse identities with new files. It contains sensitive values. Original files, manual terms and settings are not included. Load into an empty project and use the same policy.</p>
+      <div class="actions"><input id="pass" type="password" placeholder="Passphrase (12+ characters)" aria-label="Passphrase" autocomplete="new-password">
+      <button id="lock" disabled>Save protected labels</button><button id="unlock">Load protected labels</button><input id="vault" type="file" hidden accept=".lmcase"></div><p id="vaultStatus" role="status"></p>
+    </details>
+    <footer><span>Log Masker v{{version}} · Local processing</span><span>Reloading clears this session.</span></footer>
+  </main>
+  {{engine}}
+  <script>{{app}}</script>
+</body>
+</html>
