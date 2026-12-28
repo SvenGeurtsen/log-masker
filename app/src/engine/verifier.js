@@ -73,8 +73,28 @@ const OutputVerifier=(()=>{
   for(const m of text.matchAll(/(?<![\w.@\\/$%&=?-])[A-Za-z][\w-]*\$?(?![\w@\\]|\.\w|-\w)|(?<=[=:"'(\s/\\])[A-Za-z][\w-]*\d(?=["')\s,;/\\]|$)/g)){
    if(text[m.index-1]==='['&&/^[A-Z0-9]+_(?:IP)?\d{3,}$/.test(m[0]))continue;
    const kind=shaped(m[0]),end=m.index+m[0].length;
-   if(!kind||Roles.object(m[0])||Roles.port(m[0])||fact(m.index)||/^\s*(?:=|"\s*:)/.test(text.slice(end,end+8))||Roles.labelled(text.slice(Math.max(0,m.index-48),m.index),text.slice(end,end+24)))continue;
+   // An account prefix says enough, also in a field about something else.
+   if(!kind||!/^(?:svc|adm|sa|ext)[-_.][a-z]/i.test(m[0])&&(Roles.object(m[0])||Roles.port(m[0])||fact(m.index))||/^\s*(?:=|"\s*:)/.test(text.slice(end,end+8))||Roles.labelled(text.slice(Math.max(0,m.index-48),m.index),text.slice(end,end+24)))continue;
    add('medium',kind==='host'?'Possible device name':'Possible account name',m.index,end);
+  }
+  // Two capitalised words with a number, such as GraniteEdge2, and a role with a number.
+  for(const m of text.matchAll(/(?<![\w.@\\/$%&=:#-])(?:(?:[A-Z][a-z]{2,}){2,3}\d{1,3}|(?:bkp|backup|mail|web|db|app|term|vpn|srv|file|print|prn|rds|sql|mon|ldap|proxy|kiosk|kassa|balie|cam|nas|host|server)-?\d{1,3})(?![\w@\\-]|\.\w)/g))if(!fact(m.index)&&!Products.known(m[0])&&!Roles.object(m[0])&&!Roles.labelled(text.slice(Math.max(0,m.index-48),m.index),text.slice(m.index+m[0].length,m.index+m[0].length+24)))add('medium','Possible device name',m.index,m.index+m[0].length);
+  // "* mbos: account re-enabled": who or what a line of a list is about.
+  for(const m of text.matchAll(/^[ \t]*(?:[-*\u2022][ ]+)?([A-Za-z][\w.-]{2,40})(?=: [^\s\d[])/gm)){const v=m[1];if(!Lexicon.certain(v)&&!Roles.field(v)&&!Roles.object(v)&&!Products.known(v)&&!Roles.port(v)&&(Lexicon.name(v)&&/^[a-z]/.test(v)||/\d/.test(v)&&/[a-z]{2}/i.test(v)||/^[a-z]{4,}$/.test(v)&&!Lexicon.known(v)))add('medium',/\d/.test(v)?'Possible device name':'Possible account name',m.index+m[0].length-v.length,m.index+m[0].length)}
+  // An ordinary word right after "op" or "on" with nothing behind it: "staat klaar op larch."
+  for(const m of text.matchAll(/(?<![\w-])(?:op|vanaf|on|from|onto) ([a-z]{4,20})(?=[.,;:)]|\s*[\r\n\u2028]|\s*$| \()/g)){const v=m[1];if(!Lexicon.certain(v)&&!Roles.thing(v)&&!Roles.field(v)&&!Products.known(v)&&!/^(?:hold|demand|purpose|behalf|track|board|duty|premise|premises|vacation|leave|sight|schedule|average|paper|afstand|locatie|slot|zijn|haar|deze|mijn|onze|afroep|aanvraag|scratch|home|abroad|above|below|there|here|where|afwijkingen|orde|kantoor|vakantie|verzoek)$|(?:ing|day|dag|heid|ning|tie|ment)$/.test(v))add('medium','Possible device name',m.index+m[0].length-v.length,m.index+m[0].length)}
+  // "thimble heeft nog een vraag": someone who does something at the start of a sentence.
+  for(const m of text.matchAll(/(?<=^|[.!?:] |, |\n)([a-z][a-z.\d_-]{3,30})(?= (?:heeft|belde|belt|meldt|meldde|vraagt|vroeg|wil|zegt|zei|called|says|said|asked|reported|reports|wants|has not|hasn't|executes)\b)/g)){const v=m[1];if(!Lexicon.certain(v)&&!Roles.thing(v)&&!Roles.object(v)&&!Products.known(v))add('medium','Possible account name',m.index,m.index+v.length)}
+  // Short codes that mix letters and digits, such as uf7-j6r and s8ys5o.
+  for(const m of text.matchAll(/(?<![\w.@\\/$%&=:#-])(?:[a-z]{1,3}\d{1,2}-[a-z]\d[a-z\d]|[a-f]\d{5}|(?=[a-z\d]*[g-z])[a-z]\d[a-z]{1,2}\d[a-z\d]{1,3})(?![\w@\\-]|\.\w)/g))if(!fact(m.index)&&!Products.known(m[0])&&!Roles.port(m[0]))add('medium',m[0].includes('-')?'Possible device name':'Possible account name',m.index,m.index+m[0].length);
+  // One word that no dictionary holds, in a line of ordinary words.
+  for(const row of text.matchAll(/[^\r\n\u2028]+/g)){
+   if(row[0].length>2000)continue;
+   const words=[...row[0].matchAll(/(?<![\w[\]=:"'./\\@-])[A-Za-z][a-z]*(?:['\u2019][a-z]+)?(?![\w\]=:"/\\@-]|\.\w)/g)];
+   // Only English has a word list that is large enough.
+   if(words.length<6||words.filter(w=>/^(?:the|is|was|to|and|of|on|for|has|that|with|from|not|in|by|are|will)$/i.test(w[0])).length<2||words.some(w=>/^(?:de|het|een|van|niet|wordt|en|op|voor|bij|naar|met)$/i.test(w[0])))continue;
+   const odd=words.filter(w=>/^[a-z]{5,}$/.test(w[0])&&!Lexicon.known(w[0])&&!Products.known(w[0])&&!Roles.thing(w[0])&&!/(?:ing|ed|ate|ates|ion|ions|ize|ise|able|ible|ment|ness|ly|ous|ive|ism|stream|ware|name|time|word|down|less|ful|ity|ance|ence|ers?|ors?|links?|sets?|points?|keys?|files?|logs?)$/.test(w[0]));
+   if(odd.length&&odd.length<=words.length/8)for(const w of odd)add('medium','Possible account name',row.index+w.index,row.index+w.index+w[0].length);
   }
   // Places that ask for a name. An ordinary word may be one there, so only the words that
   // every log uses are left out, and names that say they are a rule, a job or a release.

@@ -254,6 +254,9 @@ const LogMasker = (() => {
             if(!place)return false;
           }
           if(['PERSON','LOCATION'].includes(c.type)&&/^[A-Z]{4,}$/.test(v))return false;
+          // "Rol gewijzigd" is a label with a verb. Names have capitals and particles.
+          if(['PERSON','ORG','LOCATION'].includes(c.type)&&/^\p{Lu}/u.test(v)&&/ \p{Ll}[\p{L}]*$/u.test(v)&&!/ (?:van|de|der|den|en|and|of|the|bv|nv)$/.test(v))return false;
+          if(words.length===1&&(/^(?:af|toe|op|aan|uit|in|over|door|bij|mee|na|om|voor|weg|terug)ge\w+(?:d|t|en)$/i.test(v)||c.type==='IDENTIFIER'&&/^[A-Z]{4,}$/.test(v)&&Lexicon.known(v)))return false;
           if(['PERSON','ORG','LOCATION'].includes(c.type)&&(words.length===1&&Lexicon.compound(v)||words.every(w=>Lexicon.certain(w)||Products.certain(w))))return false;
           const opening=!before.trim()||/(?:^|[.!?:\r\n\]])\s*$/.test(before);
           if(words.length===1&&opening&&c.engine==='v10'&&Lexicon.known(words[0]))return false;
@@ -340,7 +343,7 @@ const LogMasker = (() => {
           // Ordinary words in front of a name: "Bij Vlierzoom Groep", "Status Mila Bos". Words
           // that also start a name, such as Van and De, stay.
           for(let m;m=/^(\p{Lu}[\p{L}-]*)[ ]+(?:(?:van|voor|namens|bij|met|aan|from|for|by|at|with|to)[ ]+)?(?=\p{Lu}[\p{L}'’.-]*(?:[ ]|$))/u.exec(source.slice(candidate.start,candidate.end));){
-            if(/^(?:De|Den|Der|Van|Het|Ter|Ten|Te|El|Al|La|Le|Di|Da|Von|St|The|Sint)$/.test(m[1])||Lexicon.name(m[1])||!Lexicon.certain(m[1])&&!Lexicon.compound(m[1]))break;
+            if(/^(?:De|Den|Der|Van|Het|Ter|Ten|Te|El|Al|La|Le|Di|Da|Von|St|The|Sint|Mei|Jan|April|August)$/.test(m[1])||Lexicon.name(m[1])||!Lexicon.certain(m[1])&&!Lexicon.compound(m[1]))break;
             // "Management Consultants" has nothing but ordinary words.
             if(source.slice(candidate.start+m[0].length,candidate.end).split(/[ ]+/).every(w=>Lexicon.certain(w)))break;
             candidate.start+=m[0].length;

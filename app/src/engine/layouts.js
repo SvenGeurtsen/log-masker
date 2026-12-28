@@ -87,7 +87,7 @@ const SourceLayouts=(()=>{
   for(const m of text.matchAll(/"(?:accountId|recipientAccountId|account_id|aws_account_id)"\s*:\s*"?(\d{12})(?!\d)/g))put('ACCOUNT',at(m,1),m.index+m[0].length,'Cloud account');
   for(const m of text.matchAll(/"(?:bucketName|bucket_?name|storageAccount(?:Name)?|vaultName|clusterName|dBInstanceIdentifier)"\s*:\s*"([^"]{3,80})(?=")/gi))value('IDENTIFIER',at(m,1),m[1],'Cloud resource');
   run('HOST',/\/(?:virtualMachines|servers|clusters|managedClusters|virtualMachineScaleSets)\/([^/"\s]+)/gi,'Cloud resource');
-  run('IDENTIFIER',/\/(?:resourceGroups|storageAccounts|vaults|sites|workspaces|registries)\/([^/"\s]{4,})/gi,'Cloud resource',unusual);
+  run('IDENTIFIER',/\/(?:resourceGroups|storageAccounts|vaults|sites|workspaces|registries)\/([^/"\s,;]{4,})/gi,'Cloud resource',v=>unusual(v)&&!Roles.object(v));
 
   // Entity lists of Sentinel and similar products: the type decides what a name means.
   for(const m of text.matchAll(/\{[^{}]{0,400}"Type"\s*:\s*"(account|host)"[^{}]{0,400}\}/gi))
@@ -120,7 +120,7 @@ const SourceLayouts=(()=>{
   run('PERSON',new RegExp('^\\[\\d{1,2}:\\d\\d(?::\\d\\d)?(?: [AP]M)?\\][ \\t]+('+name+')(?=[ \\t]*(?::|$))','gmu'),'Chat sender');
   const chat=(text.match(/^\[\d{1,2}:\d\d(?::\d\d)?\][ \t]+\p{Lu}\p{Ll}{1,20}: \S/gmu)||[]).length>1;
   // The same export with accounts: "[10:42] mbos: hello" and "[10:42] <mbos> hello".
-  const talk=/^\[?\d{1,2}:\d\d(?::\d\d)?\]?[ \t]+(?:<[ @+]?([A-Za-z][\w.-]{1,31})(?=> )|([A-Za-z][\w.-]{1,31})(?=: \S))/gm,lines=[...text.matchAll(talk)];
+  const talk=/^(?:\[?\d{1,2}:\d\d(?::\d\d)?\]?[ \t]+(?=\S)|(?=<))(?:<[ @+]?([A-Za-z][\w.-]{1,31})(?=> )|([A-Za-z][\w.-]{1,31})(?=: \S))/gm,lines=[...text.matchAll(talk)];
   if(lines.length>1||lines.length&&/^[^\r\n\u2028]*$/.test(text.trim()))for(const m of lines){const v=m[1]||m[2],start=m.index+m[0].length-v.length;
    if(!/^\p{Lu}\p{Ll}+$/u.test(v)&&!Lexicon.certain(v)&&!Roles.object(v)&&!Roles.port(v)&&!Products.known(v)&&shape(v)!=='host'&&(m[1]||/[\d._-]/.test(v)||!Lexicon.known(v)||lines.filter(x=>(x[1]||x[2])===v).length>1))value('USER',start,v,'Chat sender')}
   run('PERSON',/^\[\d{1,2}:\d\d(?::\d\d)?\][ \t]+(\p{Lu}\p{Ll}{1,20})(?=: \S)/gmu,'Chat sender',v=>!Lexicon.certain(v)&&(Lexicon.name(v)||!Lexicon.known(v)||chat));
@@ -128,7 +128,7 @@ const SourceLayouts=(()=>{
   run('PERSON',new RegExp('^\\[?\\d{1,2}[-/.]\\d{1,2}[-/.]\\d{2,4},? \\d{1,2}:\\d\\d(?::\\d\\d)?(?: [AP]M)?\\]?(?: -)? ('+name.replace('){1,3}','){0,3}')+')(?=: \\S)','gmu'),'Chat sender',v=>!Lexicon.certain(v));
   // first.last in running text, when neither part is a word that logs use.
   for(const m of text.matchAll(/(?<=^|[\s("'])([a-z]{3,})\.([a-z]{3,}(?:-[a-z]{3,})?)(?=[\s)"',;:!?]|\.(?:\s|$)|$)/gm))
-   if(!isFact(m.index)&&!Lexicon.known(m[2])&&!Lexicon.certain(m[1])&&!Roles.thing(m[1])&&!DomainNames.real(m[0])&&!/^(?:exe|dll|sys|log|txt|xml|json|csv|conf|cfg|ini|zip|pdf|html?|php|jar|socket|timer|sock|yaml|yml|toml|lock|pid|tmp|bak|dat|msi|iso|img|vmdk|vhdx?|pem|crt|cer|pfx)$/.test(m[2]))value('USER',m.index,m[0],'Account name');
+   if(!isFact(m.index)&&!Roles.object(m[0])&&!Lexicon.known(m[2])&&!Lexicon.certain(m[1])&&!Roles.thing(m[1])&&!DomainNames.real(m[0])&&!/^(?:exe|dll|sys|log|txt|xml|json|csv|conf|cfg|ini|zip|pdf|html?|php|jar|socket|timer|sock|yaml|yml|toml|lock|pid|tmp|bak|dat|msi|iso|img|vmdk|vhdx?|pem|crt|cer|pfx)$/.test(m[2]))value('USER',m.index,m[0],'Account name');
   run('PERSON',new RegExp('^('+name+')(?=[ \\t]+(?:\\d{1,2}[-/]\\d{1,2}(?:[-/]\\d{2,4})?[ \\t]+)?\\d{1,2}:\\d\\d(?: [AP]M)?[ \\t]*$)','gmu'),'Chat sender');
 
   // Ticket fields on their own line.
@@ -144,6 +144,8 @@ const SourceLayouts=(()=>{
    while(skip<words.length-1&&(Lexicon.certain(words[0+skip])||/^(?:Offerte|Factuur|Invoice|Quote|Order|Namens|Klant|Customer|Voor|Bij|Van|For|From|At|The|De|Het|Naam|Name)$/i.test(words[skip])))skip++;
    const cutoff=words.slice(0,skip).join(' ').length+(skip?1:0);if(skip===words.length-1&&Lexicon.certain(words[skip])||/^(?:Stichting|Namens)$/.test(words[skip])||m[2]==='Stichting'&&words.length-skip<2)continue;value('ORG',m.index+cutoff,m[0].slice(cutoff).replace(/(?<=\p{L}{3})\.$/u,''),'Legal form');
   }
+  // "Zainab Halloran: no, that one": two words that no log uses, then a message.
+  for(const m of text.matchAll(/^(\p{Lu}\p{Ll}{2,14}) ((?:(?:van|de|der|den|ter|ten|el|al|von|la) ){0,2}\p{Lu}[\p{L}'\u2019-]{2,20})(?=: \p{Ll})/gmu))if(!Lexicon.known(m[1])&&!Lexicon.known(m[2].split(' ').at(-1)))value('PERSON',m.index,m[0],'Chat sender');
   // A common first name followed by a surname that is no ordinary word.
   const full=/(?<![\p{L}\d_.@\\/'\u2019-])(\p{Lu}\p{Ll}{2,14})[ ]((?:(?:van|de|der|den|het|ter|ten|te|el|al|von|la|le|di|da)[ ]){0,3}\p{Lu}\p{Ll}[\p{L}'\u2019-]+)(?![\p{L}\d_@\\/]|\.\w)/gu;
   for(let m;m=full.exec(text);){
@@ -170,16 +172,16 @@ const SourceLayouts=(()=>{
   // a job or a release has a last word that says so.
   const token='["\'`(\u2018\u201c]?([A-Za-z][\\w-]*(?:\\.[\\w-]+)*[\\w$])(?![\\w\\\\]|\\.\\w|\\s*=)',follows=/^["'`)\u2019\u201d]?(?:\s*(?:[.,;:!?)\]|\r\n\u2028]|$)|\s+(?:is|was|has|had|does|did|can|cannot|could|will|would|from|logged|failed|went|got|keeps?|heeft|had|kan|kon|werd|wordt|gaat|blijft|geeft|vanaf|sinds|staat|draait|meldt|reageert|using|tried|tries|opened|changed|reports?|stopped|started|disconnected|connected|rejected|denied|expired|expires|verloopt|geweigerd|geblokkeerd)\b)/;
   const places=(type,cue,test,field,weak)=>{for(const m of text.matchAll(new RegExp('(?<![\\w-])'+cue+'(?:[ ]?[:(][ ]*|[ ](?:(?:named|called|genaamd|met naam|the|de|het)[ ])?)'+token,'g'))){
-   const start=at(m,1),v=m[1];if(!label(v)&&!isFact(start)&&!(weak&&Roles.labelled(text.slice(Math.max(0,start-48),start),text.slice(start+v.length,start+v.length+24)))&&(/\d/.test(v)||!Roles.field(v))&&test(v,text.slice(start+v.length,start+v.length+16)))value(type,start,v,field);
+   const start=at(m,1),v=m[1];if(!label(v)&&!isFact(start)&&!(weak&&!DeviceNames.strong(v)&&Roles.labelled(text.slice(Math.max(0,start-48),start),text.slice(start+v.length,start+v.length+24)))&&(/\d/.test(v)||!Roles.field(v))&&test(v,text.slice(start+v.length,start+v.length+16)))value(type,start,v,field);
   }};
-  const machine=(v,after)=>Roles.theme(v)||Roles.nameLike(v)&&(/[\d-]/.test(v)||/^[A-Z]{4,}$/.test(v)&&!Lexicon.known(v)&&!/VPN|SSL|TLS|LDAP|SAML|RDP|SSH|API|DNS|DHCP|HTTP|SQL|MFA|SSO/.test(v))&&!Roles.object(v)&&!Roles.port(v)||/^[a-z]+$/.test(v)&&!Lexicon.certain(v)&&!Lexicon.known(v)&&follows.test(after);
-  const account=(v,after)=>!Lexicon.certain(v)&&!Roles.object(v)&&!/^(?:ok|okay|incorrect|due|too|yet|via|same|both|via)$/i.test(v)&&(/[\d._-]/.test(v)||!Lexicon.known(v)&&(/^[a-z]/.test(v)||/^[A-Z]{5,8}$/.test(v))||/^[a-z]/.test(v)&&!/(?:ed|ing|ly|ect|ive|able|ful|less|ion|ment|ity|en)$/.test(v)&&follows.test(after));
+  const machine=(v,after)=>Roles.theme(v)||Roles.nameLike(v)&&(/[\d-]/.test(v)||/^[A-Z]{4,}$/.test(v)&&!Lexicon.known(v)&&!/VPN|SSL|TLS|LDAP|SAML|RDP|SSH|API|DNS|DHCP|HTTP|SQL|MFA|SSO/.test(v))&&!Roles.object(v)&&!Roles.port(v)||/^[a-z]+$/.test(v)&&!Lexicon.certain(v)&&(!Lexicon.known(v)||!Roles.thing(v))&&follows.test(after);
+  const account=(v,after)=>Lexicon.name(v)&&/^[a-z]/.test(v)||!Lexicon.certain(v)&&!Roles.object(v)&&!/^(?:ok|okay|incorrect|due|too|yet|via|same|both|via)$/i.test(v)&&(/[\d._-]/.test(v)||!Lexicon.known(v)&&(/^[a-z]/.test(v)||/^[A-Z]{5,8}$/.test(v))||/^[a-z]/.test(v)&&!/(?:ed|ing|ly|ect|ive|able|ful|less|ion|ment|ity|en)$/.test(v)&&follows.test(after));
   places('HOST',Roles.machineCue,machine,'Device in text');
   places('USER',Roles.accountCue,account,'Account in text');
   places('USER',Roles.actorCue,v=>account(v,'x')&&(/[\d._-]/.test(v)||!Lexicon.known(v)&&!/(?:ing|ed)$/i.test(v)),'Account in text');
   places('HOST',Roles.accessCue,v=>machine(v,'x')||/^[a-z]{4,}$/.test(v)&&!Lexicon.known(v),'Device in text',true);
   // "on maple-12", "vanaf maple-12": the form has to be that of a name.
-  places('HOST','\\b(?:[Oo]n|[Oo]p|[Ff]rom|[Vv]anaf|[Tt]o|[Nn]aar|[Aa]t|[Vv]an|[Oo]f)',v=>/[\d-]/.test(v)&&/[a-z]{2}/i.test(v)&&Roles.nameLike(v)&&!Roles.object(v)&&!Roles.port(v)&&(/\d/.test(v)||!Roles.pieces(v).every(p=>Lexicon.known(p))),'Device in text',true);
+  places('HOST','\\b(?:[Oo]n|[Oo]p|[Ff]rom|[Vv]anaf|[Tt]o|[Nn]aar|[Aa]an|[Aa]t|[Vv]an|[Oo]f)',v=>/[\d-]/.test(v)&&/[a-z]{2}/i.test(v)&&Roles.nameLike(v)&&!Roles.object(v)&&!Roles.port(v)&&(/\d/.test(v)||!Roles.pieces(v).every(p=>Lexicon.known(p))),'Device in text',true);
   for(const m of text.matchAll(new RegExp('(?<![\\w.@\\\\/$%&=:-])([A-Za-z][\\w-]*(?:\\.[\\w-]+)*)(?=[ ]'+Roles.state+'\\b)','g')))if(!isFact(m.index)&&!Roles.object(m[1])&&!Roles.port(m[1])&&(Roles.theme(m[1])||!Lexicon.known(m[1])&&Roles.nameLike(m[1])&&!/^\p{Lu}\p{Ll}+$/u.test(m[1])))value('HOST',m.index,m[1],'Device in text');
   // A copy or a connection between two machines.
   for(const m of text.matchAll(/(?<![\w.@\\/$%&=:-])([A-Za-z][\w-]*(?:\.[\w-]+)*)(\s*(?:-{1,2}>|=>|==>|<->|<-)\s*)([A-Za-z][\w-]*(?:\.[\w-]+)*)(?![\w\\(]|\s*=)/g)){
@@ -188,6 +190,21 @@ const SourceLayouts=(()=>{
   }
   // "uitgevoerd door mbos op maple": after an account comes the machine.
   for(const m of text.matchAll(new RegExp('(?<![\\w-])'+Roles.actorCue+'[ ][\\w.$\\\\-]{2,64}[ ](?:op|on|at|from|vanaf|via)[ ]([A-Za-z][\\w-]*(?:\\.[\\w-]+)*)(?![\\w\\\\]|\\s*=\\S)','g')))if(!Lexicon.certain(m[1])&&!Roles.object(m[1])&&!Roles.port(m[1])&&!isFact(at(m,1)))value('HOST',at(m,1),m[1],'Device in text');
+  // An account with the address it came from.
+  for(const m of text.matchAll(/\b(?:by|door) ([A-Za-z][\w.$-]{1,62})(?=,? (?:from|vanaf|via|at) (?:\[?IP|\d{1,3}\.\d))/g))if(!Lexicon.certain(m[1])&&!Roles.object(m[1]))value('USER',at(m,1),m[1],'Account in text');
+  // "by mbos12", "door p.visser": the form has to be that of an account.
+  places('USER','\\b(?:[Bb]y|[Dd]oor)',v=>/[\d._]/.test(v)&&!Roles.object(v)&&!Products.known(v)&&(DeviceNames.kind(v)==='account'||/^[a-z]+[._][a-z]+$/.test(v)&&!Roles.pieces(v).every(p=>Lexicon.known(p))||/^[a-z]{1,3}\d{3,6}$/i.test(v)),'Account in text',true);
+  places('USER',Roles.accountCue+'[ ](?:is|was|stays|remains|blijft|wordt|heet|werd)',v=>/^[a-z]/.test(v)&&!Lexicon.certain(v)&&!Roles.object(v)&&(/[\d._-]/.test(v)||!Lexicon.known(v)||Lexicon.name(v)),'Account in text');
+  // Actions on a machine: "please do not reboot maple25".
+  places('HOST','\\b(?:[Rr]eboot|[Bb]ounce|[Ii]solate|[Ii]soleer|[Rr]eimage|[Ww]ipe|[Hh]erinstalleer)',v=>/[\d-]/.test(v)&&Roles.nameLike(v)&&!Roles.object(v)&&!Roles.port(v),'Device in text');
+  // System crontab: five time fields, the account, the command. The output of who.
+  for(const m of text.matchAll(/^(?:[\d*\/,-]+[ \t]+){5}([a-z_][\w.-]{1,31})(?=[ \t]+(?:\/|test |\[|cd |sh |bash |python|php|node ))/gm))value('USER',at(m,1),m[1],'Crontab');
+  for(const m of text.matchAll(/^([A-Za-z_][\w.-]{0,31})(?=[ \t]+(?:pts\/\d+|tty\d+|console|:\d+)[ \t]+(?:\d{4}-\d\d|\w{3} ))/gm))value('USER',m.index,m[1],'Session list');
+  for(const m of text.matchAll(/\bsu(?:\[\d+\])?: \(to ([\w.@$-]{1,64})(?=\))/g))value('USER',at(m,1),m[1],'Authentication message');
+  for(const m of text.matchAll(/[$#] hostname(?: -[sf])?[ \t]*\r?\n([A-Za-z][\w.-]{1,62})(?=\r?\n|$)/g))value('HOST',at(m,1),m[1],'Command output');
+  // IIS: name and site, or port, account and client.
+  for(const m of text.matchAll(/(?<=[ ])([A-Za-z][\w.-]{1,62})(?= W3SVC\d+ )|(?<= W3SVC\d+ )([A-Za-z][\w.-]{1,62})(?= (?:\d{1,3}\.){3})/g))value('HOST',m.index,m[0],'Web server');
+  for(const m of text.matchAll(/ - \d{2,5} ([A-Za-z][\w.\\@-]{1,62})(?= (?:\d{1,3}\.){3}\d)/g))value('USER',at(m,1),m[1],'Web server');
   // Ansible: "ok: [maple]" and "maple : ok=2 changed=0". FreeRADIUS: "Login OK: [mbos]
   // (from client maple port 1". Kubernetes events: "kubelet, maple".
   for(const m of text.matchAll(/^(?:ok|changed|failed|fatal|skipping|unreachable|rescued|ignored): \[([\w.-]+)(?=(?: -> [\w.-]+)?\])/gm))value('HOST',at(m,1),m[1],'Ansible');
@@ -215,10 +232,12 @@ const SourceLayouts=(()=>{
    for(const m of text.matchAll(new RegExp(re,'g'))){const start=at(m,1),v=m[1];if(isFact(start)||Roles.object(v)||Roles.port(v)||!(Roles.theme(v)||Roles.nameLike(v)&&(/[\d-]/.test(v)||!Lexicon.known(v))))continue;
     // OpenVPN writes "account/address:port", other programs write "machine/address".
     value(text[start+v.length]==='/'&&/^\/[\d.]+:\d+ /.test(text.slice(start+v.length,start+v.length+24))&&shape(v)!=='host'?'USER':'HOST',start,v,'Name next to an address')}
+  // An environment, a role and a number: prd.fs.19.
+  for(const m of text.matchAll(/(?<![\w.@\\/$%&-])(?:dev|tst|test|acc|prd|prod|uat|stg|qa)\.[a-z]{2,8}\.\d{1,3}(?![\w-]|\.\w)/gi))if(!isFact(m.index))value('HOST',m.index,m[0],'Device name');
   // A machine with its site behind a dot: gw5.ams.
   for(const m of text.matchAll(/(?<![\w.@\\/$%&=-])((?:gw|sw|fw|ap|dc|fs|db|app|web|mail|mx|dns|ns|ntp|vpn|proxy|lb|stor|nas|esx|hv|kube|node|edge|core|print|prt|srv|ci|build|log|mon|relay|bastion|jump)\d{1,3}\.[a-z]{2,4}\d?)(?=[\s)\]"',;:!?|]|\.(?:\s|$)|$)/g))if(!isFact(m.index)&&!/\.(?:exe|dll|log|txt|xml|json|csv|conf|cfg|sh|py|js|zip|gz|img|iso|vmdk|vhdx?|yml|tmp|bak|dat|service|pid)$/.test(m[1]))value('HOST',m.index,m[1],'Device name');
   // Names people give to devices: letters that are no word, joined to a number or a role.
-  for(const m of text.matchAll(/(?<![\w.@\\/$%&=?:-])[A-Za-z][\w-]{3,39}(?![\w@\\]|\.\w|-\w|\s*[=:]|["']\s*:)/g)){if(isFact(m.index)||Roles.labelled(text.slice(Math.max(0,m.index-48),m.index),text.slice(m.index+m[0].length,m.index+m[0].length+24)))continue;const k=shape(m[0]);if(k==='host')value('HOST',m.index,m[0],'Device name');else if(k==='account')value('USER',m.index,m[0],'Account name')}
+  for(const m of text.matchAll(/(?<![\w.@\\/$%&=?:-])[A-Za-z][\w-]{3,39}(?![\w@\\]|\.\w|-\w|\s*[=:]|["']\s*:)/g)){if(isFact(m.index)||!DeviceNames.strong(m[0])&&Roles.labelled(text.slice(Math.max(0,m.index-48),m.index),text.slice(m.index+m[0].length,m.index+m[0].length+24)))continue;const k=shape(m[0]);if(k==='host')value('HOST',m.index,m[0],'Device name');else if(k==='account')value('USER',m.index,m[0],'Account name')}
 
   // Domain names of two or more parts with a real ending. Program and file names differ.
   const site=/(?<![\w@./\\-])((?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.)+(?:com|net|org|info|biz|eu|nl|be|de|fr|uk|ie|lu|es|pt|it|at|ch|dk|se|no|fi|pl|cz|us|ca|au|nz|amsterdam|frl|gov|edu|local|lan|corp|internal|intern|intra|example|test))(?![\w.-]*\w|\s?\(|["']\s*:)/g;

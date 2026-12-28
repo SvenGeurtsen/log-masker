@@ -24,6 +24,9 @@ const SecretRules=(()=>{
  const captured=[
   /\bhooks\.slack\.com\/services\/([A-Za-z0-9/_-]{12,})/gi,
   /[?&;](?:sig|signature|x-amz-signature|x-amz-security-token|code|client_secret|id_token|access_token|refresh_token|token|api_?key|password|pwd)=([^\s&;#"'<>]+)/gi,
+  // "wachtwoord Zomer54! is", "the key for x is Zomer54!": letters, digits and a sign, or
+  // a long random string.
+  /\b(?:wachtwoord|password|passphrase|passcode|pincode|sleutel|key|token|secret)(?: (?:for|voor|van|of|to) [\w.@-]{2,64})?(?: (?:is|was|wordt|werd|to|naar))? ["'`]?((?=[^\s"'`]*\d)(?=[^\s"'`]*[A-Za-z])(?:(?=[^\s"'`]*[!@#$%^&*?+=])[^\s"'`,;]{8,64}|(?=[^\s"'`]*[a-z])(?=[^\s"'`]*[A-Z])[A-Za-z\d]{20,64}))(?=["'`,;.]?(?:\s|$))/g,
   // SQL: CREATE USER x IDENTIFIED BY 'y', ALTER ROLE x WITH PASSWORD 'y'.
   /\b(?:PASSWORD|IDENTIFIED BY)\s+'([^'\r\n]{3,})(?=')/gi,
   /\b(?:AccountKey|SharedAccessKey|SharedAccessSignature)=([^\s;"']+)/gi,

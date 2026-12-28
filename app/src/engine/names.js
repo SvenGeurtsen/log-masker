@@ -3,15 +3,28 @@
 // a role or a number joined to letters that form no ordinary word.
 const DeviceNames=(()=>{
  const role=/^(?:pc|laptop|lt|nb|ws|wks|srv|svr|server|dc|fs|sql|db|vm|nas|sw|fw|ap|rt|esx|prn|kiosk|desktop)$/i;
+ // A role anywhere in a name of short parts: ZWL-MGT-13, core-ap-4.
+ const inner=/^(?:pc|lt|nb|ws|wks|srv|svr|dc|fs|sql|db|vm|nas|sw|fw|ap|rt|rtr|esx|hv|prn|prt|print|bkp|mgt|mgmt|mon|file|mail|mx|web|app|api|rds|ts|term|vpn|gw|prx|proxy|lb|dns|dhcp|ldap|log|core|edge|acc|dist|cam|plc|kvm|ups|kiosk|pos|tab|wap|wlc|san|nvr)\d*$/i;
  const plain=/^(?:sha|md|aes|rsa|win|ipv?|https?|tls|ssl|utf|iso|base|eth|ens|eno|tun|tap|wlan|vlan|vsys|port|x|v|k|m|ms|kb|mb|gb|cve|cwe|ta|t|id|uid|gid|pid|tid|log|level|ver|build|rev|page|line|step|phase|stage|type|class|event|case|inc|req|chg|prb|ritm|sctask|ticket|rule|sid|cpu|disk|part|usb|com|lpt|ntlmv|smbv|oauth|datastore|ethernet|vmnic|vmk|loopback|bond|utc|gmt|sprint|week|day|kwartaal|q|versie|version|regel|stap|fase|punt|optie|bijlage|figuur|tabel|poort|dienst|shift|tier|cat|p|s|c|a|b)$/i;
  const camel=w=>w.split(/(?<=[a-z])(?=[A-Z])/);
  const ordinary=w=>!w||plain.test(w)||Lexicon.known(w)||camel(w).length>1&&camel(w).every(x=>x.length<3||plain.test(x)||Lexicon.known(x));
+ // Without a role the parts have to look like codes. kyc-review-04 and WORD-12 name a rule
+ // or a standard at least as often, so those only get a warning.
+ const fits=(parts,last)=>{
+  const words=parts.slice(0,-1).map(p=>p.replace(/\d+$/,''));
+  if(parts.some(p=>inner.test(p)||role.test(p.replace(/\d+$/,''))))return true;
+  if(words.some(p=>p.length>4))return false;
+  return parts.length>2||!!last[1]||words[0].length<=2&&last[2].length>=4||words[0].length===3&&last[2].length>=5;
+ };
  function kind(token){
   const t=token.replace(/\$$/,'');
   if(t.length<4||t.length>40||/^[\da-f]+$/i.test(t)&&!/^(?:5CD|C02)/.test(t)||!/[A-Za-z]/.test(t))return null;
   // Device names cannot contain an underscore. Service accounts often do.
   // Industrial and building systems do: PLC_HAL2_09. So do names with an environment.
-  if(/^(?:PLC|HMI|SCADA|BMS|CAM|RTU|DCS|KVM|UPS|PDU|IOT|DVR|NVR|PRT|PRN|SRV|SW|FW|AP|DC|FS)_[A-Z]+\d*(?:_\d{1,3})?$/i.test(t)&&/\d/.test(t)||Roles.environment(t))return 'host';
+  if(/^(?:PLC|HMI|SCADA|BMS|CAM|RTU|DCS|KVM|UPS|PDU|IOT|DVR|NVR|PRT|PRN|SRV|SW|FW|AP|DC|FS)_[A-Z]+\d*(?:_\d{1,3}[A-Z]?)?$/i.test(t)&&/\d/.test(t)||Roles.environment(t))return 'host';
+  // surname_initial, and host-68042.
+  const own=/^([a-z]{4,})_[a-z]$/.exec(t);if(own&&!ordinary(own[1])&&!Lexicon.known(own[1]))return 'account';
+  if(/^(?:host|srv|svr|server|vm|pc|laptop|desktop|kassa|term|terminal)-?\d{3,6}$/i.test(t))return 'host';
   if(t.includes('_'))return /^(?:svc|sa|adm|srv)_[a-z][\w.]*$/i.test(t)?'account':null;
   // Phones and laptops get the name of their owner: Mirjams-iPad, MacBook-van-Bram.
   if(/^(?:[A-Z]\p{L}+s?-(?:iPhone|iPad|MacBook(?:-Pro|-Air)?|MBP|iMac|Galaxy|Pixel|Surface|ThinkPad|Laptop|PC)|(?:iPhone|iPad|MacBook|MBP|iMac|Galaxy|Pixel|Surface|ThinkPad|LAPTOP|Laptop|DESKTOP|Desktop|PC)(?:-(?:van|of|von|de))?-\p{Lu}\p{L}+)$/u.test(t)&&!/-(?:Pro|Air|Mini|Plus|Max|Ultra|Studio|Go|Tab|Book|Management|Manager|Policy|Profile|Image|Client|Standard|Default|Security)$/i.test(t))return 'host';
@@ -30,7 +43,7 @@ const DeviceNames=(()=>{
    if((role.test(parts[0])||role.test(parts.at(-1)))&&!(parts.length===2&&/^(?:server|desktop)$/i.test(parts[0])&&ordinary(parts[1])))return parts.every(p=>/^(?:sql|db|server|desktop|vm|ap)$/i.test(p))?null:'host';
    const last=/^([a-z]*)(\d{1,6})$/i.exec(parts.at(-1));
    // Letters-code-number, such as AMS-LT0231. Standards and events use ordinary words.
-   if(last&&!parts.slice(0,-1).every(p=>ordinary(p.replace(/\d+$/,'')))&&(!last[1]||!plain.test(last[1])||role.test(last[1]))&&/^[A-Z0-9_-]+$|^[a-z0-9_-]+$/.test(t))return 'host';
+   if(last&&fits(parts,last)&&!parts.slice(0,-1).every(p=>ordinary(p.replace(/\d+$/,'')))&&(!last[1]||!plain.test(last[1])||role.test(last[1]))&&/^[A-Z0-9_-]+$|^[a-z0-9_-]+$/.test(t))return 'host';
    return null;
   }
   if(/^[a-z]\d{5,8}$/i.test(t))return 'account';
@@ -40,7 +53,9 @@ const DeviceNames=(()=>{
   const tail=/(?:dc|fs|srv|svr|ws|lt|pc|db|sql|vm|nas|web|app|mail|mx|exch|esx|fw|sw|prn)$/i.exec(m[1]);
   return tail&&m[1].length-tail[0].length>=2||/^vm/i.test(m[1])||/^[A-Z]+$/.test(m[1])?'host':null;
  }
- return {kind};
+ // Forms that need no support from the words around them.
+ const personal=/^(?:[A-Z]\p{L}+s?-(?:iPhone|iPad|MacBook|MBP|iMac|Laptop|PC)|(?:iPhone|iPad|MacBook|MBP|iMac|Laptop|LAPTOP|DESKTOP|PC)-(?:(?:van|of|von|de)-)?\p{Lu}\p{L}+)$/u;
+ return {kind,strong:t=>kind(t)==='host'&&(personal.test(t)||Roles.environment(t)||/^(?:WIN|DESKTOP|LAPTOP)-[A-Z\d]{6,11}$/.test(t)||/^(?:NB|WS|LT|PC)\d{4,6}$/i.test(t))};
 })();
 
 // Endings of real domain names. Program names and namespaces share the dotted form.

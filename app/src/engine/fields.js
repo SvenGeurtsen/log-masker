@@ -46,6 +46,8 @@ const Fields=(()=>{
      const tight=m[2]==='=',rest=m[5];loose=!tight;
      value=tight?/^[^\s"',;|&\])}>]+/.exec(rest)?.[0]||'':/^[^|;\t\])}>"]*?(?=\s{2,}|\s*[|;\t\])}>"]|,\s|\s+[\w.-]+=|\s+[A-Z][\w/-]*(?: [A-Z][\w/-]*){0,3}:\s|\s*$)/.exec(rest)?.[0]??rest;
      start=row.index+m.index+m[0].length-rest.length;
+     // "annotations: deployed-by: mbos": the value is a field of its own.
+     if(!tight&&/^[\w.-]+(?: [\w.-]+){0,2}:\s/.test(rest)){pair.lastIndex=m.index+m[0].length-rest.length;continue}
      // "Mila Bos (mbos)" belongs together.
      if(!tight&&/\([\w.\\$-]+$/.test(value)&&rest[value.length]===')')value+=')';
      pair.lastIndex=m.index+m[0].length-rest.length+Math.max(1,tight?value.length:/^\S+/.exec(rest)[0].length);

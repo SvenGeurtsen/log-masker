@@ -86,7 +86,7 @@ const SourceRules=(()=>{
    if(type==='USER'||type==='PERSON')return people(start,v,key,loose);
    if(type==='HOST'){
     const m=/^[^\s,;()[\]]+/.exec(v);if(!m||!loose&&m[0].length<v.length&&!/^\s*[(,;[]/.test(v.slice(m[0].length)))return;
-    const name=m[0].replace(/[.:]+$/,'');
+    const name=m[0].replace(/:\d{1,5}$/,'').replace(/[.:]+$/,'');
     // Without a closing mark the rest may be a sentence or a full name.
     if(loose&&m[0].length<v.length&&!/\d|-/.test(name)&&!/^\s*[([]/.test(v.slice(m[0].length)))return;
     if(machine(name,strong))value('HOST',start,name,key);return;
@@ -178,7 +178,7 @@ const SourceRules=(()=>{
    /\bsu(?:\[\d+\])?: \(to \S+\) ([\w.@$-]{1,64})/g,
    /\b(?:ALTER|CREATE|DROP) (?:ROLE|USER)(?: IF (?:NOT )?EXISTS)? ["'`]?([A-Za-z_][\w.$-]{1,62})/g,
     // Web server access log: client, identity, user, [date].
-   /^\S+ \S+ ([\w.@\\-]{2,64}) \[\d\d\/\w{3}\/\d{4}:/gm,
+   /^\S+ \S+ ([\w.@\\-]{2,64}) \[\d\d(?:\/\w{3}\/\d{4}:|\d\d-\d\d-\d\d)/gm,
    // Cisco ASA and FTD.
    /%(?:ASA|FTD)-\d-\d+:[^\r\n\u2028]*?\b[Uu]ser(?:name)?\s*[<'"=]\s*([^>'"\s,]+)/g,
    /%(?:ASA|FTD)-\d-\d+:[^\r\n\u2028]*?\((?:LOCAL|\w+)\\([^)\s]+)\)/g
@@ -188,7 +188,7 @@ const SourceRules=(()=>{
    if(/[\d._-]/.test(m[1])||!IC.isWord(m[1].toLowerCase())&&m[1]===m[1].toLowerCase())value('USER',at(m,1),m[1],'Account in text');
   // Device names such as LT-SALES-12. Standards and advisories use the same shape.
   for(const m of text.matchAll(/(?<![\w.\/\\@-])(?=[A-Z0-9-]*\d)[A-Z]{2,}[A-Z0-9]*(?:-[A-Z0-9]{2,}){1,4}(?![\w-]|\.\w)/g))
-   if(!/^(?:SHA|MD|AES|RSA|DES|HMAC|UTF|ISO|IEC|NEN|RFC|CVE|CWE|KB|MS\d|TLS|SSL|USB|HTTP|PAN|ASA|FTD|XDR|EDR|GPO|WIN|IPV|EVENT|ERROR|CODE|TA|COM|LPT|PORT|VLAN|ECDSA|ECDHE|DHE|TA\d|ID|NO|NR|COVID|WPA|HMACSHA|S|X)-/.test(m[0])&&!facts.has(m.index)&&!Roles.object(m[0]))value('HOST',m.index,m[0],'Device name');
+   if(!/^(?:SHA|MD|AES|RSA|DES|HMAC|UTF|ISO|IEC|NEN|RFC|CVE|CWE|KB|MS\d|TLS|SSL|USB|HTTP|PAN|ASA|FTD|XDR|EDR|GPO|WIN|IPV|EVENT|ERROR|CODE|TA|COM|LPT|PORT|VLAN|ECDSA|ECDHE|DHE|TA\d|ID|NO|NR|COVID|WPA|HMACSHA|S|X)-/.test(m[0])&&!facts.has(m.index)&&!Roles.object(m[0])&&(DeviceNames.kind(m[0])==='host'||/^(?:[A-Z]{2,5}-)+(?:[A-Z]{1,4}\d{2,}|\d*[A-Z]\d[A-Z\d]*)$/.test(m[0])))value('HOST',m.index,m[0],'Device name');
   // GlobalProtect logs have a fixed column order.
   for(const row of text.matchAll(/^[^\r\n\u2028]*,GLOBALPROTECT,[^\r\n\u2028]*/gmi)){
    const cells=row[0].split(',');if(cells.length<15||cells[3].toUpperCase()!=='GLOBALPROTECT')continue;
