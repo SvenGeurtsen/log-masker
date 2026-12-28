@@ -45,6 +45,11 @@
           <small>Reveals which masked endpoints share a subnet.</small>
         </div>
       </fieldset>
+      <fieldset>
+        <legend>Local model</legend>
+        <label for="budget">Time limit for GLiNER <select id="budget"><option value="3">3 minutes</option><option value="10" selected>10 minutes</option><option value="30">30 minutes</option><option value="0">No limit</option></select></label>
+        <small>You can always continue earlier. The result shows how much was read.</small>
+      </fieldset>
       <button id="defaults">Restore defaults</button>
     </details>
     <details id="kept"><summary>Values to keep visible <span id="keepCount"></span></summary>
@@ -87,7 +92,7 @@
       <div id="message" role="status"></div>
     </div>
     <section id="checks" hidden>
-      <div class="bar"><h2><span>03</span> Output review · Always on</h2><small id="status"></small></div>
+      <div class="bar"><h2><span>03</span> Output review</h2><small id="status"></small></div>
       <p id="note"></p>
       <div id="groups"></div>
       <label id="agreeBox" hidden><input type="checkbox" id="agree"> I reviewed this file and accept the remaining visible values.</label>

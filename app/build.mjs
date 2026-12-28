@@ -10,7 +10,7 @@ export const engineCode=()=>groups.map(g=>g.map(f=>read('engine/'+f+'.js')).join
 export function build(){
   const hash=s=>"'sha256-"+createHash('sha256').update(s).digest('base64')+"'"
   const scripts=groups.map(g=>g.map(f=>read('engine/'+f+'.js')).join(''))
-  const app=read('ui/i18n.js').replace('{{nl}}',()=>JSON.stringify(JSON.parse(read('ui/nl.json'))))+read('ui/app.js'),style=read('ui/style.css')
+  const app=read('ui/i18n.js').replace('{{nl}}',()=>JSON.stringify(JSON.parse(read('ui/nl.json'))))+['app','runner','status-view','start'].map(f=>read('ui/'+f+'.js')).join(''),style=read('ui/style.css')
   for(const s of [...scripts,app])if(/<\/script/i.test(s))throw Error('Script source closes its own element')
   const parts={version:fs.readFileSync(new URL('./VERSION',import.meta.url),'utf8').trim(),style,app,styleHash:hash(style),scriptHashes:[...scripts,app].map(hash).join(' '),
     engine:scripts.map(s=>'<script data-engine>'+s+'</script>').join('\n  ')}

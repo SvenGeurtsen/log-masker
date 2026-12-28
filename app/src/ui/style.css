@@ -291,3 +291,15 @@ header .bar{gap:16px}
 .resultMode #profileRow{display:none}
 #language{min-width:44px}
 .plainNote{margin:10px 20px 0;color:#ffdba3;font-size:13px}
+#dashboard #checks[data-level=ready]{--signal:#82bbff;background:linear-gradient(110deg,#142238,#101923 62%)}
+#dashboard #checks[data-level=approved]{--signal:var(--mint)}
+#mlBadge.browser{color:#a6d0ff;background:#152947;border-color:#30537d}
+#outDesc{max-width:80ch}
+#processed{margin:10px 0 0;background:none;border:0;border-top:1px solid #ffffff17;padding:10px 0 0;border-radius:0}
+#processed summary{font:500 13px system-ui;color:#b1c6df}
+#coverageTable{display:grid;grid-template-columns:repeat(auto-fit,minmax(210px,1fr));gap:8px 22px;margin:14px 0 4px}
+#coverageTable div{display:flex;justify-content:space-between;gap:12px;border-bottom:1px solid #ffffff14;padding-bottom:5px;font-size:13px}
+#coverageTable dt{color:#a9bdd4}#coverageTable dd{margin:0;text-align:right;font-weight:600}
+#fileNav{padding:4px 0 14px;font-size:14px}
+#groups strong.sev-critical{color:#ff8997}#groups strong.sev-high{color:#ffca76}#groups strong.sev-medium{color:#cfe0f3}#groups strong.sev-info{color:#a9bdd4;font-weight:500}
+#budget{padding:7px 10px}

@@ -8,7 +8,7 @@ const terms = el('terms');
 const say = text => { const m=el('message');m.classList.remove('failed');m.setAttribute('role','status');m.textContent = text; };
 // Errors that stop the work. Announced immediately and shown prominently.
 const fail = text => { say('');const m=el('message');m.classList.add('failed');m.setAttribute('role','alert');m.textContent = text;m.scrollIntoView({block:'nearest'}); };
-let docs=[''], names=[''], active=0, batch=null, seed=null, job=null, revision=0;
+let docs=[''], names=[''], active=0, batch=null, seed=null, revision=0;
 const current=()=>batch?.results[active];
 const maxBytes=64*1024*1024;
 // A text box cannot hold a large log. Show the start and keep the full text in memory.
@@ -21,7 +21,7 @@ function showInput(){
 const categories = {
   PRIVATE:'Private IPs', PUBLIC:'Public IPs', SPECIAL:'Special-purpose IPs',
   EVENT:'XDR event IDs', INSTANCE:'XDR correlation IDs', SID:'Windows SIDs', GUID:'GUIDs & UUIDs', CUSTOMER:'Customer IDs', USER:'Usernames', HOST:'Hostnames', FIREWALL:'Firewall names', SERIAL:'Firewall serials', DOMAIN:'Domains', EMAIL:'Email addresses',
-  MAC:'MAC addresses', ORG:'Organizations', PERSON:'People', IDENTIFIER:'Unclassified IDs', LOCATION:'Locations', DATE:'Birth dates', MONEY:'Amounts', LICENSE:'Licences', BSN:'Citizen service numbers (BSN)', IBAN:'Bank accounts (IBAN)', PHONE:'Phone numbers', ADDRESS:'Addresses & postcodes', CARD:'Payment cards', INCIDENT:'Case numbers', CUSTOM:'Custom terms'
+  MAC:'MAC addresses', ORG:'Organizations', PERSON:'People', IDENTIFIER:'Unclassified IDs', LOCATION:'Locations', DATE:'Birth dates', MONEY:'Amounts', LICENSE:'Licences', BSN:'Citizen service numbers (BSN)', IBAN:'Bank accounts (IBAN)', PHONE:'Phone numbers', ADDRESS:'Addresses & postcodes', CARD:'Payment cards', ACCOUNT:'Cloud account numbers', INCIDENT:'Case numbers', CUSTOM:'Custom terms'
 };
 const scopeHints = {
   PRIVATE:'RFC 1918 · IPv6 ULA',
@@ -106,64 +106,6 @@ function download(text, filename) {
   link.click();
   setTimeout(() => URL.revokeObjectURL(link.href), 5000);
 }
-let ml=false,rejections=[],startup=null;
-let advanced=[],partialScan=false;
-const localService=location.protocol==='http:'&&location.hostname==='127.0.0.1';
-function setML(on){
- ml=on;
- const badge=el('mlBadge');
- const complete=on&&advanced.length===1&&!partialScan;
- badge.className=complete?'on':on?'limited':'off';
- badge.textContent=complete?'ML Connected':on?'ML Limited':'ML Disconnected';
- badge.title=on?['Embedded models',...advanced].join(' · ')+(partialScan?' · Partial advanced scan':''):'Rules only';
- el('modelLine').textContent=on?'Embedded ✓   ·   GLiNER '+(advanced.includes('GLiNER')?'✓':'unavailable')+(partialScan?'   ·   Advanced coverage incomplete. Check remaining values.':''):'Only field rules available. Check the output carefully.';
-}
-function workerSource(){
- return [...document.querySelectorAll('script[data-engine]')].map(s=>s.textContent).join('\n')+'\n'+probe.toString()+'\n';
-}
-function testLocalML(){
- let url;
- try{
-  url=URL.createObjectURL(new Blob([workerSource()+'try{probe();postMessage(true)}catch{postMessage(false)}'],{type:'text/javascript'}));
-  const w=new Worker(url);startup=w;
-  const finish=ok=>{if(startup===w){startup=null;setML(ok)}w.terminate();URL.revokeObjectURL(url)};
-  w.onmessage=e=>finish(e.data===true);w.onerror=()=>finish(false);
- }catch{if(url)URL.revokeObjectURL(url);setML(false)}
-}
-function probe() {
-  if(!V10.detect('Jan de Vries werkt bij Noordlicht BV in Utrecht.').some(c=>c.type==='PERSON'&&Number.isFinite(c.score)))throw Error('v10 probe failed');
-  const hits=ContextNER.detect('Login by alex from ws-soc-01 for Example Labs');
-  if(!hits.some(x=>x.type==='USER'&&Number.isFinite(x.score))) throw Error('Probe failed');
-}
-function workerMain() {
-  let planned=null;
-  self.onmessage=({data:{docs,terms,options,seed,hits,plan}})=>{
-    if(plan){
-      try{planned=CaseTools.plan(docs,terms,options);postMessage({lines:planned.map(p=>p.line)})}
-      catch{planned=null;postMessage({lines:[]})}
-      return;
-    }
-    if(planned&&hits)options.answers=CaseTools.answered(planned,hits);
-    function run() {
-      if(options.hybrid){try{probe()}catch{throw Error('Local ML failed')}}
-      return CaseTools.process(docs,terms,options,(value,phase)=>postMessage({value,phase}),seed);
-    }
-    let mlFailed=false;
-    try {
-      try {postMessage({batch:run()});}
-      catch(e) {
-        mlFailed=e.message==='Local ML failed'||/Hybrid mode|Split log for v10|Local model missing|Hybrid limit/.test(e.message);
-        if(!options.hybrid||options.omit||(!mlFailed&&e instanceof RangeError))throw e;
-        options.hybrid=false;
-        postMessage({batch:run(),fallback:true});
-      }
-    } catch(e) {postMessage({mlFailed,error:e instanceof RangeError?e.message:'Could not process this input. No output generated.'});}
-  };
-}
-function stop() {
-  if(job){job.abort?.abort();job.worker.terminate();URL.revokeObjectURL(job.url);job=null;}
-  el('busy').hidden=true;
-}
 function clearPreview(){
   el('stats').textContent=el('privateText').textContent='';
   el('privateText').hidden=true;
@@ -178,14 +120,14 @@ function empty(){resetBoard();phase(1);
   clearPreview();
 }
 function reset(keep=false){if(!keep){el("filters").replaceChildren();el("collapse").onclick=null;rv=null;shown=[];el("sections").replaceChildren();el("query").value="";context();el("apply").onclick=null;}
-  revision++;stop();batch=null;empty();
-  if(keep!==true)rejections=[];
+  // Any change of input or settings ends the review. The next one needs a new analysis.
+  revision++;stop();closeSession();batch=null;approved.clear();empty();
   el('termsCount').textContent=terms.value?'('+terms.value.split('\n').filter(Boolean).length+')':'';
   el('lines').textContent=docs[active]? (docs[active].match(/\n/g)?.length||0)+1+' lines':'';
   list();say('');
 }
 function list(){
-  el('docs').replaceChildren(...docs.map((_,i)=>new Option((docs[i]===demoLog?'Sample':names[i]||Language.tr('File '+(i+1)))+(batch?' · '+((batch.results[i].findings.length||batch.results[i].vendorReview.length||batch.results[i].learned.length)?'Review':'Checked'):''),String(i))));
+  el('docs').replaceChildren(...docs.map((_,i)=>new Option((docs[i]===demoLog?'Sample':names[i]||Language.tr('File '+(i+1)))+(batch?' · '+Language.tr(approved.has(i)?'Approved':batch.results[i].status.state==='blocked'?'Blocked':'To review'):''),String(i))));
   el('docs').value=String(active);
 }
 function change(){
@@ -263,7 +205,7 @@ input.addEventListener('beforeinput',e=>{if(input.value===demoLog&&e.inputType==
 el('open').onclick=()=>el('files').click();
 el('files').onchange=async e=>{
   const files=[...e.target.files];e.target.value='';if(!files.length)return;
-  if(files.length>64||files.reduce((n,f)=>n+f.size,0)>maxBytes)return say('Choose up to 64 UTF-8 files, 64 MiB total.');
+  if(files.length>64||files.reduce((n,f)=>n+f.size,0)>maxBytes)return fail('Choose up to 64 UTF-8 files, 64 MiB total.');
   const id=revision;
   try {
     const parts=[];
@@ -281,87 +223,11 @@ function manual(s) {
   el('CUSTOM').checked=true;el('manual').open=true;updatePolicy();list();
 }
 el('select').onclick=()=>manual(input.value.slice(input.selectionStart,input.selectionEnd));
-// Send distinct lines in small batches. The user can stop waiting and continue
-// with the answers so far. A slow computer then still gives a result.
-const modelBudget=180000;
-async function askModel(lines,worker){
-  const hits=[],abort=job.abort=new AbortController(),end=Date.now()+modelBudget;
-  let enough=false;
-  el('enough').hidden=false;el('enough').onclick=()=>{enough=true;el('enough').hidden=true};
-  try{
-    while(hits.length<lines.length&&!enough&&Date.now()<end){
-      // The server accepts 64 lines and 1 MiB per request. Longer lines stay with the embedded model.
-      const part=[];let size=0;
-      while(hits.length+part.length<lines.length&&part.length<32){
-        const next=lines[hits.length+part.length],line=next.length>65536?'':next;
-        if(part.length&&size+line.length>65536)break;
-        part.push(line);size+=line.length;
-      }
-      el('phase').textContent='Local model · '+hits.length+' of '+lines.length+' distinct lines';el('progress').value=100*hits.length/lines.length;
-      const r=await fetch('/scan',{method:'POST',headers:{'Content-Type':'application/json','X-Log-Masker':'2'},body:JSON.stringify(part),signal:abort.signal,redirect:'error',cache:'no-store'});
-      if(!r.ok)throw Error();
-      const result=await r.json();
-      if(job?.worker!==worker)return null;
-      advanced=result.engines;if(!result.engines.length)break;
-      hits.push(...result.hits);
-    }
-  }catch{if(job?.worker!==worker)return null}
-  finally{el('enough').hidden=true}
-  partialScan=hits.length<lines.length;
-  return hits;
-}
-async function run(keep=false,omit=null){
-  reset(keep);list();if(!docs.some(s=>s.trim()))return say('Paste a log or add files first.');
-  if(docs.reduce((a,s)=>a+new Blob([s]).size,0)>maxBytes)return say('Project limit is 64 MiB.');
-  try {
-    const options={...settings(),hybrid:!(omit&&rv?.data.rulesOnly),rejections,omit};
-    const code=workerSource()+'('+workerMain.toString()+')();';
-    const url=URL.createObjectURL(new Blob([code],{type:'text/javascript'}));
-    const worker=new Worker(url);job={url,worker};
-    el('busy').hidden=false;el('phase').textContent='Starting local worker';el('progress').value=0;
-    say('Processing locally…');
-    worker.onmessage=({data})=>{
-      if(job?.worker!==worker)return;
-      if(data.lines){job.planned?.(data.lines);return;}
-      if(data.phase){el('phase').textContent=data.phase;el('progress').value=data.value;return;}
-      stop();
-      startup=null;if(data.error){if(data.mlFailed)setML(false);return fail(data.error);}
-      setML(options.hybrid&&!data.fallback);
-      const excluded=switches.filter(b=>!b.checked).map(b=>categories[b.id]);
-      el('warning').hidden=ml&&!excluded.length;
-      el('warning').textContent=(ml?'':'ML disconnected. Only field rules ran. Review the output and retry Analyze. ')+(excluded.length?'May remain visible: '+excluded.join(', '):'');
-      data.batch.rulesOnly=!!data.fallback||!!rv?.data.rulesOnly;
-      if(omit){batch=data.batch;batch.omitted=true;list();render()}else startReview(data.batch);
-      if(data.fallback){say('ML unavailable or over its size limit. Completed with rules only.');}
-    };
-    worker.onerror=()=>{if(job?.worker===worker){stop();startup=null;setML(false);fail('Worker failed. No export created.');}};
-    advanced=[];partialScan=false;
-    const texts=terms.value.split('\n').filter(Boolean);
-    let hits=null;
-    if(localService&&options.hybrid){
-      el('phase').textContent='Preparing text for the local model';
-      const lines=await new Promise(done=>{job.planned=done;worker.postMessage({plan:true,docs,terms:texts,options})});
-      if(job?.worker!==worker)return;
-      hits=await askModel(lines,worker);
-      if(job?.worker!==worker)return;
-    }
-    worker.postMessage({docs,terms:texts,options,seed,hits});
-  }catch(e){stop();startup=null;setML(false);fail(e instanceof RangeError?e.message:'Local worker unavailable.');}
-}
 el('run').onclick=()=>run();
-el('cancel').onclick=()=>{reset();say('Cancelled. Input retained.');};
+el('cancel').onclick=()=>{reset();fail('Processing cancelled. No output was made. Your input is still here.');};
 function button(text,action){
   const b=document.createElement('button');b.textContent=text;b.onclick=action;return b;
 }
-function approval(){
-  const r=current();
-  const blocked=!r?.verified||r.findings.some(g=>g.status==='Blocked');
-  // A clean scan is not proof. Every export needs an explicit confirmation.
-  const pending=!!r;
-  el('agreeBox').hidden=blocked||!pending;
-  for(const id of ['copy','save','export','explain'])if(el(id))el(id).disabled=!!(blocked||(pending&&!el('agree').checked));
-}
-el('agree').onchange=approval;
 function showText(text,origin=0){
   const learned=new Set(current()?.learned.map(m=>m.output));
   const start=Math.max(0,origin-12000), end=Math.min(text.length,start+96000);
@@ -380,25 +246,27 @@ function showText(text,origin=0){
   if(end<text.length)frag.append('\n… preview limited · download includes all lines …');
   output.replaceChildren(frag);output.scrollTop=0;
 }
+const severityNames={critical:'Critical',high:'High',medium:'Medium',info:'Information'};
 function render(){
   const r=current();empty();
-  const flags=r.findings.reduce((n,g)=>n+g.count,0);
+  const flags=r.status.warnings.critical+r.status.warnings.high+r.status.warnings.medium;
   el('total').textContent=Object.values(r.counts).reduce((a,b)=>a+b,0)+' matches';
   for(const [type,count] of Object.entries(r.counts)){
     const badge=document.createElement('span');badge.textContent=type+' × '+count;el('counts').append(badge);
   }
   el('checks').hidden=false;
-  el('status').textContent='Post-check complete · '+flags+(flags===1?' flag · ':' flags · ')+r.learned.length+' ML matches';
-  el('status').classList.toggle('attention',!!flags||!!r.vendorReview.length);
-  el('note').textContent=(r.findings.some(g=>g.status==='Blocked')?'Possible credential remaining. Export blocked. ':flags?'Inspect flagged values. Up to 100 examples per group. ':'No rule-based warnings. Check the output for missed values. ')+(rejections[active]?.length?'Some ML suggestions were left visible. ':'')+(r.text.length>96000?'Preview is limited to 96,000 characters. ':'');
-  if(r.vendorReview.length)el('note').textContent+=' Vendor review — '+r.vendorReview.join(', ')+'.';
+  const text=[];
+  if(r.findings.some(f=>f.severity!=='info'))text.push('Up to 100 examples per group.');
+  if(r.text.length>96000)text.push('Preview is limited to 96,000 characters.');
+  text.push(...r.vendorReview.map(x=>x+'.'));
+  el('note').textContent=text.join(' ');
   for(const g of r.findings){
     const row=document.createElement('div');row.className='bar';
-    const title=document.createElement('strong');title.textContent=g.status+' · '+g.type+' × '+g.count;
+    const title=document.createElement('strong');title.textContent=severityNames[g.severity]+' · '+g.type+' × '+g.count;title.className='sev-'+g.severity;
     const nav=document.createElement('div');nav.className='actions';let i=0;
     const counter=document.createElement('small');
     const locate=()=>{
-      const f=g.items[i];counter.textContent=(i+1)+' / '+g.items.length+' · Line '+f.line;
+      const f=g.items[i];counter.textContent='File '+(active+1)+' · Line '+f.line+' · '+(i+1)+' / '+g.items.length;
       const left=Math.max(f.start-90,0);
       output.replaceChildren(r.text.slice(left,f.start));
       const mark=document.createElement('mark');mark.textContent=r.text.slice(f.start,f.end);mark.className='focused';
@@ -407,34 +275,36 @@ function render(){
     };
     counter.textContent='Line '+g.items[0].line;
     nav.append(counter,button('Locate',locate),button('Next',()=>{i=(i+1)%g.items.length;locate();}),button('Mask value',()=>{
-      const f=g.items[i];manual(r.text.slice(f.start,f.end));run();
+      const f=g.items[i];const choices=chosenVisible();manual(r.text.slice(f.start,f.end));run(choices);
     }));
     row.append(title,nav);el('groups').append(row);
   }
   if(r.findings.length)el('groups').append(button('Show full preview',()=>{resetView();}));
-  if(batch.rulesOnly)el('note').prepend('ML unavailable. Field rules only. ');if(r.learned.length){
+  if(r.learned.length){
     let i=0;const nav=document.createElement('div');nav.className='actions';
     const status=document.createElement('small');
     function select(focus=true){
-      const v=r.learned[i];status.textContent=v.engine+' ML '+(i+1)+' / '+r.learned.length+' · '+v.label+(v.engine==='spaCy'?'':' · raw score '+v.score.toFixed(2));
+      const v=r.learned[i];status.textContent=v.engine+' ML '+(i+1)+' / '+r.learned.length+' · '+v.label+' · raw score '+v.score.toFixed(2);
       if(focus){el('resetView').hidden=false;showText(r.text,v.output);const m=[...output.querySelectorAll('mark.learned')].find(x=>x.textContent===v.label);if(m){m.classList.add('focused');m.scrollIntoView({block:'center'})}}
     }
     nav.append(status,button('Locate',()=>select()),button('Next',()=>{i=(i+1)%r.learned.length;select();}));select(false);el('groups').append(nav);
   }
   for(const id of ['preview','restore','lock'])el(id).disabled=false;
-  if(batch.omitted)el('note').prepend('You left values visible. Check your choices before sharing. ');approval();phase(3);displayResults(r,flags);window.scrollTo(0,0);say('');
+  phase(3);displayResults(r,flags);approval();paintCoverage();paintBadge();window.scrollTo(0,0);say('');
 }
 el('copy').onclick=async()=>{
-  try{await navigator.clipboard.writeText(current().text);say('Masked text copied.');}
+  if(!exportable())return;
+  try{await navigator.clipboard.writeText(current().text);say('Masked text copied. It stays on your clipboard until you copy something else.');}
   catch{say('Clipboard unavailable. Use Download.');}
 };
-el('save').onclick=()=>download(current().text,'masked-'+(active+1)+'.txt');
+el('save').onclick=()=>{if(exportable())download(current().text,'masked-'+(active+1)+'.txt')};
 function restored(text){if(drawer.open)drawer.close();
   empty();phase(3);dash.classList.add('privateMode');$('h1').textContent='Private preview';right.scrollIntoView();output.textContent=text;el('heading').textContent='Private · restored';
   say('Original values visible. Run Analyze to hide them.');
 }
 el('restore').onclick=()=>restored(LogMasker.restore(current().text,CaseTools.mapping(current())));
 el('export').onclick=async()=>{
+  if(!exportable())return;
   const password=el('mapPass').value,r=current(),rev=revision,name='mapping-'+(active+1)+'.lmmap';
   if(password.length<12)return mapError.textContent='Enter a passphrase of at least 12 characters.';
   try{
@@ -552,34 +422,38 @@ review.innerHTML=`
 const groupsInfo=[
  ['Credentials & secrets','#ff8194','SECRET','M8 11V8a4 4 0 0 1 8 0v3 M5 11h14v10H5z M12 15v2'],
  ['Network & infrastructure','#4ddbf5','IP IPV6 MAC HOST DOMAIN FIREWALL SERIAL','M9 3h6v5H9z M3 16h6v5H3z M15 16h6v5h-6z M12 8v4 M6 16v-4h12v4'],
- ['Accounts & identity','#b798ff','USER EMAIL PERSON SID GUID IDENTIFIER EVENT INSTANCE BSN IBAN PHONE ADDRESS CARD','M16 8a4 4 0 1 1-8 0a4 4 0 0 1 8 0 M4 21v-2a6 6 0 0 1 6-6h4a6 6 0 0 1 6 6v2'],
+ ['Accounts & identity','#b798ff','USER EMAIL PERSON SID GUID IDENTIFIER EVENT INSTANCE BSN IBAN PHONE ADDRESS CARD ACCOUNT','M16 8a4 4 0 1 1-8 0a4 4 0 0 1 8 0 M4 21v-2a6 6 0 0 1 6-6h4a6 6 0 0 1 6 6v2'],
  ['Organizations & locations','#ffc16d','ORG CLIENT CUSTOMER LOCATION','M4 21V4h10v17 M14 10h6v11 M2 21h20 M8 8h2 M8 12h2 M8 16h2'],
  ['Other values','#67e8b3','','M3 3h9l10 10-9 9L3 12z M8 8h.1']
 ];
-const typeNames={SECRET:'Credentials',IP:'IPv4',IPV6:'IPv6',CLIENT:'Customer aliases',USER:'Usernames',ORG:'Organizations & company clues',HOST:'Hosts',DOMAIN:'Domains',EMAIL:'Email',PERSON:'People',GUID:'GUIDs',SID:'Windows SIDs',MAC:'MAC',CUSTOM:'Custom terms',BSN:'BSN',IBAN:'IBAN',PHONE:'Phone numbers',ADDRESS:'Addresses',CARD:'Payment cards'};
+const typeNames={SECRET:'Credentials',IP:'IPv4',IPV6:'IPv6',CLIENT:'Customer aliases',USER:'Usernames',ORG:'Organizations & company clues',HOST:'Hosts',DOMAIN:'Domains',EMAIL:'Email',PERSON:'People',GUID:'GUIDs',SID:'Windows SIDs',MAC:'MAC',CUSTOM:'Custom terms',BSN:'BSN',IBAN:'IBAN',PHONE:'Phone numbers',ADDRESS:'Addresses',CARD:'Payment cards',ACCOUNT:'Cloud account numbers'};
 let rv=null,filter='All',folded=new Set(),shown=[],limits={};
 const node=(tag,cls='',str='')=>{const n=document.createElement(tag);n.className=cls;n.textContent=str;return n};
 const count=(a,fn)=>a.reduce((n,x)=>n+Number(fn(x)),0);
-function startReview(data){
+// Rows point at span numbers of the snapshot, not at text positions.
+function startReview(data,spans,remembered){
  const index=new Map();
- data.results.forEach((r,i)=>{
-  for(const s of r.reviewSpans){
+ spans.forEach((list,i)=>{
+  list.forEach((s,id)=>{
    const secret=s.type==='SECRET',key=secret?'redacted':s.label+'/'+s.type;
    if(!index.has(key)){
     const g=groupsInfo.findIndex(a=>a[2].split(' ').includes(s.type));
-    const locked=secret||['IP','IPV6','MAC','EMAIL','CUSTOM','CLIENT'].includes(s.type);
-    index.set(key,{key,label:s.label,type:s.type,g:g<0?4:g,locked,selected:true,seen:locked,suggest:!locked&&(!s.ml||s.score>=.75),source:s.field?'Field · '+s.field:s.ml?(s.agreement?'Model agreement · ':'')+s.engine+(s.engine==='spaCy'?'': ' raw '+s.score.toFixed(2))+' · '+s.origin:'Rule',values:new Set(),hits:[]});
+    const locked=Review.locked(s.type);
+    index.set(key,{key,label:s.label,type:s.type,g:g<0?4:g,locked,selected:true,seen:locked,suggest:!locked&&(!s.ml||s.score>=.75),source:s.field?'Field · '+s.field:s.ml?(s.agreement?'Model agreement · ':'')+s.engine+' raw '+s.score.toFixed(2)+' · '+s.origin:'Rule',values:new Set(),hits:[]});
    }
-   const x=index.get(key);x.hits.push([i,s.start,s.end]);
+   const x=index.get(key);x.hits.push([i,id]);
    if(!secret)x.values.add(docs[i].slice(s.start,s.end));
-  }
+  });
  });
  const rows=[...index.values()];
  for(const x of rows){x.value=x.type==='SECRET'?'••••••••  Redacted':[...x.values].join(' · ');x.name=typeNames[x.type]||categories[x.type]||x.type;x.search=(x.value+' '+x.name+' '+groupsInfo[x.g][0]).toLowerCase()}
+ // Keep earlier choices when only a value was added.
+ if(remembered)for(const x of rows)if(!x.locked){const old=[...x.values].map(v=>remembered.get(x.type+'/'+v.toLowerCase()));if(old.every(v=>v!==undefined)){x.seen=true;x.selected=!old.every(v=>v===false)}}
  rv={rows,data};filter='All';folded.clear();limits={};el('query').value='';showReview();
 }
+const chosenVisible=()=>rv?new Map(rv.rows.flatMap(x=>[...x.values].map(v=>[x.type+'/'+v.toLowerCase(),x.selected]))):null;
 function showReview(){
- batch=null;empty();phase(2);list();say('');renderReview();window.scrollTo(0,0);
+ batch=null;approved.clear();empty();phase(2);list();say('');renderReview();window.scrollTo(0,0);
 }
 function pick(items,state){
  for(const x of items)if(!x.locked){x.selected=state;x.seen=true}
@@ -588,7 +462,7 @@ function pick(items,state){
 function context(x){
  const box=el('context');
  if(!x){box.textContent='Hover or focus a value to locate it. Select a chip to toggle masking across the project.';return}
- const [i,a,b]=x.hits[0];
+ const [i]=x.hits[0];
  box.textContent='File '+(i+1)+'  ·  '+x.hits.length+' occurrence'+(x.hits.length===1?'':'s')+'  ·  '+x.source+'  ·  ';
  const r=rv.data.results[i],text=r.text,at=x.type==='SECRET'?text.indexOf('[REDACTED]'):text.indexOf(x.label);
  const label=x.type==='SECRET'?'[REDACTED]':x.label;
@@ -598,7 +472,7 @@ function context(x){
 function renderReview(){
  const rows=rv.rows,n=rows.length,locked=count(rows,x=>x.locked),chosen=count(rows,x=>x.selected),left=n-chosen,unseen=count(rows,x=>!x.seen),suggest=rows.filter(x=>x.suggest);
  el('headline').textContent=unseen?unseen+' value'+(unseen===1?'':'s')+' to review':n?'All decisions reviewed':'No values detected';
- el('scope').textContent=docs.length+' file'+(docs.length>1?'s':'')+' · '+(rv.data.rulesOnly?'Field rules only':ml?'Field rules + local ML':'Field rules only');
+ el('scope').textContent=docs.length+' file'+(docs.length>1?'s':'')+' · '+(rv.data.coverage.model.available?'Rules, built-in models and GLiNER':rv.data.coverage.embedded.requested?'Rules and built-in models':'Field rules only');
  [...el('meter').children].forEach((m,i)=>m.style.width=100*[locked,chosen-locked,left][i]/(n||1)+'%');
  el('legend').replaceChildren(...[chosen+' of '+n+' selected',locked+' locked',left+' left visible'].map(t=>node('span','',t)));
  el('apply').textContent='✓ Apply suggestions ('+suggest.length+')';el('apply').disabled=!suggest.length;el('apply').onclick=()=>pick(suggest,true);
@@ -659,9 +533,8 @@ el('query').oninput=el('sort').onchange=renderReview;
 el('previous').onclick=()=>{reset();window.scrollTo(0,0)};
 el('commit').onclick=()=>{
  const skip=docs.map(()=>[]);
- for(const x of rv.rows)if(!x.selected&&!x.locked)for(const [i,start] of x.hits)skip[i].push(start);
- if(!skip.some(s=>s.length)){batch=rv.data;list();render();return}
- run(true,skip);
+ for(const x of rv.rows)if(!x.selected&&!x.locked)for(const [i,id] of x.hits)skip[i].push(id);
+ applyChoices(skip);
 };
 const editReview=button('← Edit selection',showReview);
 el('checks').prepend(editReview);
@@ -670,9 +543,14 @@ const checks=el('checks'),dash=node('div'),panes=node('div'),mapPanel=node('sect
 dash.id='dashboard';panes.id='panes';mapPanel.id='mapPanel';toolbar.id='toolbar';
 checks.before(dash);dash.append(checks,panes,toolbar);panes.append(mapPanel,right);
 const coverage=node('div');coverage.id='coverage';
-coverage.innerHTML='<div class="bar"><div id="stateLine"><span id="seal"></span><div><h2 id="outcome"></h2><p id="outDesc"></p></div></div><div id="metrics"></div></div><div id="band"></div>';
+coverage.innerHTML='<div class="bar"><div id="stateLine"><span id="seal" aria-hidden="true"></span><div role="status"><h2 id="outcome"></h2><p id="outDesc"></p></div></div><div id="metrics"></div></div><div id="band"></div>';
 const oldHeading=checks.querySelector('h2').parentElement;oldHeading.hidden=true;checks.prepend(coverage);coverage.append(el('counts'));
 const findings=node('details');findings.id='findings';findings.innerHTML='<summary>Inspect scan details</summary>';checks.append(findings);findings.append(el('note'),el('groups'));
+const processed=node('details');processed.id='processed';processed.innerHTML='<summary>What was processed</summary><dl id="coverageTable"></dl>';checks.append(processed);
+const fileNav=node('div','bar');fileNav.id='fileNav';fileNav.hidden=true;fileNav.innerHTML='<div class="actions"><button id="prevFile">← Previous file</button><button id="nextFile">Next file →</button></div><span id="fileCount" role="status"></span><button id="saveAll">Download all approved files</button>';dash.prepend(fileNav);
+const goTo=i=>{active=i;change()};
+el('prevFile').onclick=()=>goTo(active-1);el('nextFile').onclick=()=>goTo(active+1);
+el('saveAll').onclick=async()=>{for(const [i,r] of batch.results.entries())if(approved.has(i)&&r.status.exportable){download(r.text,'masked-'+(i+1)+'.txt');await new Promise(ok=>setTimeout(ok,300))}};
 mapPanel.innerHTML=`<div class="bar mhead"><h2>Pseudonym mapping</h2><button id="reveal">Show originals</button></div>
 <div class="maptools"><input type="search" id="lookup" autocomplete="off" spellcheck="false" aria-label="Search mappings"><select id="kind" aria-label="Mapping category"></select></div>
 <div id="maplabels"><span>Original</span><span>Pseudonym</span><span>Hits</span></div>
@@ -690,6 +568,7 @@ const buttons=node('div','bar'),primaryActions=node('div','actions'),otherAction
 el('save').className='primary';el('save').textContent='↓ Download';el('copy').textContent='Copy output';
 editReview.textContent='↶ Refine selection';editReview.id='refine';
 const explain=button('Copy with legend',async()=>{
+ if(!exportable())return;
  const text=CaseTools.handover(batch.results,active,Language.get());
  try{await navigator.clipboard.writeText(text);say('Masked text and legend copied.')}catch{download(text,'masked-'+(active+1)+'-legend.txt');say('Clipboard unavailable. Saved as a file.')}
 });
@@ -767,12 +646,7 @@ function displayResults(r,flags){
  entries=r.pairs.map(([label,vs])=>({label,values:[...new Set(vs)],n:vs.length,type:types.get(label)||'CUSTOM'})).sort((a,b)=>a.type.localeCompare(b.type)||b.n-a.n||a.label.localeCompare(b.label));
  el('kind').replaceChildren(new Option('All types',''),...[...new Set(entries.map(x=>x.type))].map(k=>new Option(typeNames[k]||categories[k]||k,k)));
  hideOriginals();
- const blocked=!r.verified||r.findings.some(g=>g.status==='Blocked'),attention=flags||r.vendorReview.length||batch.rulesOnly||batch.omitted||switches.some(b=>!b.checked);
- const total=r.reviewSpans.length;
- checks.dataset.level=blocked?'red':attention||!total?'amber':'green';
- el('seal').textContent=blocked||attention||!total?'!':'✓';
- el('outcome').textContent=blocked?'Export blocked':attention?'Output needs review':total?'No known issues found':'Nothing was masked. Check the log yourself';
- el('outDesc').textContent=(blocked?'Check the flagged values below.':flags?flags+' remaining warning'+(flags===1?'':'s')+'.':r.vendorReview.length?'Inspect vendor-specific warnings.':batch.rulesOnly?'ML unavailable. Only rules were applied.':batch.omitted?'Some project values were left visible.':attention?'Some categories were excluded.':'Two scans found no known patterns. They can miss sensitive values.')+' Review before sharing.';
+ const total=r.reviewSpans.length,attention=r.status.level!=='ready';
  for(const [num,label] of [[total,'Masked hits'],[entries.length,'Pseudonyms'],[r.counts.SECRET||0,'Secrets redacted']]){
   const metric=node('div');metric.append(node('strong','',num.toLocaleString()),node('small','',label));el('metrics').append(metric);
  }
@@ -783,7 +657,7 @@ function displayResults(r,flags){
   const badge=tint(node('span','',title+'  '+n),color);el('counts').append(badge);
  }
  el('band').hidden=!total;el('counts').hidden=!total;
- findings.open=!!attention||blocked;findings.querySelector('summary').textContent='Scan details · '+flags+' flags · '+r.learned.length+' ML hits';
+ findings.open=attention;findings.querySelector('summary').textContent='Warnings and details · '+flags+' warnings · '+r.learned.length+' model hits';
  originalTotal=dataText.split('\n').length.toLocaleString()+' lines · '+new Blob([dataText]).size.toLocaleString()+' bytes'+(dataText.length>96000?' · Partial preview':'');
  resetView();
 }
@@ -862,8 +736,3 @@ el('profile').onchange=()=>applyProfile(el('profile').value);
 const language=button('',()=>{Language.set(Language.get()==='nl'?'en':'nl');paintLanguage();list()});language.id='language';
 function paintLanguage(){language.textContent=Language.get()==='nl'?'EN':'NL';language.setAttribute('aria-label',Language.get()==='nl'?'Switch to English':'Schakel naar Nederlands')}
 header.lastElementChild.append(language);
-clear();Language.start();paintLanguage();list();testLocalML();
-if(localService)fetch('/health',{cache:'no-store'}).then(r=>r.json()).then(list=>{
- if(!job&&!batch){advanced=list;if(ml)setML(true)}
-}).catch(()=>{});
-
