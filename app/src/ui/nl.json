@@ -325,6 +325,8 @@
 "Look at the marked places before you export.": "Bekijk de gemarkeerde plekken voordat je exporteert.",
 "Nothing was masked.": "Er is niets gemaskeerd.",
 "That does not prove the log is free of sensitive data.": "Dat bewijst niet dat de log vrij is van gevoelige gegevens.",
+"This text has lines or fields that Log Masker does not know.": "Deze tekst bevat regels of velden die Log Masker niet kent.",
+"A missed name gives no warning there, so read it completely.": "Een gemiste naam geeft daar geen melding, dus lees de tekst helemaal.",
 "Browser version: rules and built-in models, without the local model.": "Browserversie: regels en ingebouwde modellen, zonder het lokale model.",
 "The time limit was reached.": "De tijdslimiet is bereikt.",
 "You continued without the rest.": "Je bent doorgegaan zonder de rest.",

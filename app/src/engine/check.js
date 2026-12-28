@@ -15,6 +15,7 @@ const OutputCheck=(()=>{
   const {visible=[],keep=null,dictionary=new Map(),secrets=new Set(),catalog=null,off=()=>false}=context;
   const lines=[0];for(let i=text.indexOf('\n');i>=0;i=text.indexOf('\n',i+1))lines.push(i+1);
   const groups=new Map(),taken=[];
+  const placeIn=(list,a)=>place(list,a);
   const place=(list,a,b)=>{let l=0,h=list.length;while(l<h){const m=(l+h)>>1;if(list[m][1]<=a)l=m+1;else h=m}return l};
   const hits=(list,a,b)=>{const i=place(list,a,b);return i<list.length&&list[i][0]<b};
   const chosen=visible.map(v=>[v.start,v.end]);
@@ -23,7 +24,7 @@ const OutputCheck=(()=>{
    while(start<end&&/["'(<{\s]/.test(text[start]))start++;
    while(end>start&&/["')>},;\s]/.test(text[end-1]))end--;
    const raw=text.slice(start,end);
-   if(/^[\d.]+$/.test(raw)&&IdentityRules.inRange(text,start,end))return;
+   if(!/[\p{L}\d]/u.test(raw)||/^[\d.]+$/.test(raw)&&IdentityRules.inRange(text,start,end))return;
    if(!raw||/^\[?(?:[A-Z0-9]+_(?:IP)?\d{3,}|REDACTED)\]?(?::\d+)?$/.test(raw)||IdentityRules.benign(raw))return;
    // Nothing but labels and punctuation is left.
    if(raw.includes('[')&&!/[\p{L}\d]/u.test(raw.replace(/\[(?:[A-Z0-9]+_(?:IP)?\d{3,}|REDACTED)\]?|\b(?:Bearer|Basic)\b/gi,'')))return;
@@ -47,9 +48,13 @@ const OutputCheck=(()=>{
   for(const s of secrets)if(s.length>=6)for(let a=text.indexOf(s);a>=0;a=text.indexOf(s,a+s.length))
    if(!/[\p{L}\d]/u.test(text[a-1]||'')&&!/[\p{L}\d]/u.test(text[a+s.length]||''))flag('critical','Known credential',a,a+s.length);
   const seen=[],verify=(part,place,depth)=>{
-   for(const f of OutputVerifier.scan(LogFormats.flat(part))){const p=place(f.start,f.end);if(p)seen.push({...f,start:p[0],end:p[1]})}
-   // Messages in another notation, read as the original text.
-   const inner=depth<3&&LogFormats.unpack(part);
+   // Messages in another notation are read as the original text. What surrounds them is
+   // read here, so a sentence in a cell is not judged twice.
+   const inner=depth<3&&LogFormats.unpack(part),own=inner?inner.ranges:[];
+   for(const f of OutputVerifier.scan(LogFormats.flat(part))){
+    if(f.level!=='critical'&&hits(own,f.start,f.end)&&own[placeIn(own,f.start)][0]<=f.start)continue;
+    const p=place(f.start,f.end);if(p)seen.push({...f,start:p[0],end:p[1]});
+   }
    if(inner)verify(inner.text,(a,b)=>{const p=inner.place(a,b);return p&&place(p[0],p[1])},depth+1);
   };
   verify(finished,(a,b)=>[a,b],0);

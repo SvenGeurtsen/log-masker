@@ -116,8 +116,10 @@ const LogFormats = (() => {
   const notation=/\\u[\da-f]{4}|\\["\\/bfnrt]|&(?:quot|apos|amp|lt|gt|#x[\da-f]{1,5}|#\d{1,6});|(?:%[\da-f]{2})+/gi;
   const plain={n:'\n',r:'\r',t:'\t',b:' ',f:' '},entity={quot:'"',apos:"'",amp:'&',lt:'<',gt:'>'};
 
-  // A value that is a message of its own: several words, or a few words with fields.
-  const message=s=>s.length>=24&&s.length<200000&&(/^\s*\S+(?:\s+\S+){5}/.test(s)||/^\s*\S+(?:\s+\S+){2}/.test(s)&&/\w=\S|\w: \S|\d:\d\d/.test(s));
+  // A value that is a message of its own: several words, a few words with fields, more
+  // than one line, or a record with separators.
+  const message=s=>s.length>=16&&s.length<200000&&(/^\s*\S+(?:\s+\S+){5}/.test(s)||/^\s*\S+(?:\s+\S+){2}/.test(s)&&/\w=\S|\w: \S|\d:\d\d/.test(s)||
+    /\S[ \t]*\r?\n[ \t]*\S/.test(s)||/^[^;|,\t]+(?:([;|\t])[^;|\t]*)(?:\1[^;|\t]*){2}/.test(s)||/^(?:[^,\s]+,){3}/.test(s)||/(?:[\w.-]+=[^\s;|,=]+[;|,& ]+){2}[\w.-]+=/.test(s));
 
   // Messages that a log carries inside another notation, decoded and placed below each
   // other: JSON strings, quoted CSV cells, and lines with escapes, XML entities or URL
@@ -125,7 +127,7 @@ const LogFormats = (() => {
   // place(a,b) gives the range in the source, or null. ranges lists the places that were
   // read. Returns null without such text.
   function unpack(source) {
-    if (!/\\[nrt"u]|"[^"\n]{24}|""|&(?:quot|apos|#)|%[\da-f]{2}/i.test(source)) return null;
+    if (!/\\[nrt"u]|"[^"]{16}|""|&(?:quot|apos|#)|%[\da-f]{2}/i.test(source)) return null;
     const pieces=[];
     // Strings of a JSON text. kind 0: JSON string, 1: CSV cell, 2: line.
     const strings=(from,to)=>{

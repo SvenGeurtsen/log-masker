@@ -89,7 +89,7 @@ const Entities=(()=>{
    if(!['USER','HOST','FIREWALL','SERIAL'].includes(type)||!/^[\w.$-]+$/.test(v)||policy[type]===false)return false;
    if(IdentityRules.genericUser(k)||/^\d+$/.test(k)&&k.length<8)return true;
    if(/[\d_.-]/.test(k)&&/[a-z\d]{3}/.test(k)?k.length>=4:k.length>=5&&!IC.isWord(k))single.set(k,type);
-   // An ordinary word in a named field, such as user=pepper. Repeated only in that spelling,
+   // An ordinary word in a named field, such as user=paprika. Repeated only in that spelling,
    // and never for the words that every log uses.
    else if(sure&&k.length>=3&&['USER','HOST','FIREWALL'].includes(type)&&!Lexicon.certain(v)&&!Roles.object(v))exact.set(v,type);
    return true;

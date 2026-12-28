@@ -167,7 +167,8 @@ const LogMasker = (() => {
       const near=existing[ei];
       if(near?.start<h.end&&(near.type==='SECRET'||near.hex||near.start<=h.start&&near.end>=h.end||h.type!=='DOMAIN'))continue;
       const v=source.slice(h.start,h.end);
-      if(!ip.parse(v))record({...h,field:h.key});
+      // "user_agent" and "host_group" hold no user and no host.
+      if(!ip.parse(v)&&!Roles.field(h.key)?.technical)record({...h,field:h.key});
     }
     for (const value of new Set(extra)) {
       if (!value.trim()) continue;
@@ -240,7 +241,7 @@ const LogMasker = (() => {
         // Models read log vocabulary as names. Ordinary words need stronger evidence.
         if(['PERSON','ORG','LOCATION','IDENTIFIER','INCIDENT','USER','HOST'].includes(c.type)){
           const words=v.match(/[\p{L}\p{N}]+(?:['’][\p{L}]+)?/gu)||[];
-          if(!words.length||v.trim().length<2||/^[A-Z]{2}$/.test(v)||/^X-/.test(v))return false;
+          if(!words.length||v.trim().length<2||/^[a-z]{1,2}$/.test(v)||/^[A-Z]{2}$/.test(v)||/^X-/.test(v))return false;
           // A program with its process number: dhcpd[2809].
           if(/^\[\d+\]/.test(after)&&/(?:^|\s)$/.test(before))return false;
           // A rule, job, release or interface keeps its name, whatever a model says.
@@ -253,12 +254,13 @@ const LogMasker = (() => {
             const place=['HOST','USER'].includes(c.type)&&one&&Roles.nameLike(v)&&placeOf(before);
             if(!place)return false;
           }
+          if(/^[A-Z]{4,}$/.test(v)&&Roles.theme(v))c.type='HOST';
           if(['PERSON','LOCATION'].includes(c.type)&&/^[A-Z]{4,}$/.test(v))return false;
           // "Rol gewijzigd" is a label with a verb. Names have capitals and particles.
           if(['PERSON','ORG','LOCATION'].includes(c.type)&&/^\p{Lu}/u.test(v)&&/ \p{Ll}[\p{L}]*$/u.test(v)&&!/ (?:van|de|der|den|en|and|of|the|bv|nv)$/.test(v))return false;
           if(words.length===1&&(/^(?:af|toe|op|aan|uit|in|over|door|bij|mee|na|om|voor|weg|terug)ge\w+(?:d|t|en|aan)$/i.test(v)||['PERSON','ORG','LOCATION'].includes(c.type)&&!/\p{Lu}|[\d._]/u.test(v)&&Lexicon.known(v)&&!Lexicon.name(v)&&!placeOf(before)||c.type==='LOCATION'&&/\w{4}(?:ed|lijk|ly)$/.test(v)||c.type==='IDENTIFIER'&&/^[A-Z]{4,}$/.test(v)&&Lexicon.known(v)))return false;
           // A model has no type for an account and calls it a person.
-          if(c.type==='PERSON'&&/^[a-z][a-z\d._-]{3,}$/.test(v))c.type='USER';
+          if(c.type==='PERSON'&&/^[a-z][a-z\d._-]{3,}$/.test(v)&&(/[\d._-]/.test(v)||accountPlace.test(before)))c.type='USER';
           if(['PERSON','ORG','LOCATION'].includes(c.type)&&(words.length===1&&Lexicon.compound(v)||words.every(w=>Lexicon.certain(w)||Products.certain(w))))return false;
           const opening=!before.trim()||/(?:^|[.!?:\r\n\]])\s*$/.test(before);
           if(words.length===1&&opening&&c.engine==='v10'&&Lexicon.known(words[0]))return false;
@@ -344,8 +346,8 @@ const LogMasker = (() => {
           if(prefix&&prefix.index===0)candidate.start+=prefix[0].length;
           // Ordinary words in front of a name: "Bij Vlierzoom Groep", "Status Mila Bos". Words
           // that also start a name, such as Van and De, stay.
-          for(let m;m=/^(\p{Lu}[\p{L}-]*)[ ]+(?:(?:van|voor|namens|bij|met|aan|from|for|by|at|with|to)[ ]+)?(?=\p{Lu}[\p{L}'’.-]*(?:[ ]|$))/u.exec(source.slice(candidate.start,candidate.end));){
-            if(/^(?:De|Den|Der|Van|Het|Ter|Ten|Te|El|Al|La|Le|Di|Da|Von|St|The|Sint|Mei|Jan|April|August)$/.test(m[1])||Lexicon.name(m[1])||!Lexicon.certain(m[1])&&!Lexicon.compound(m[1]))break;
+          for(let m;m=/^(\p{Lu}[\p{L}-]*)[ ]+((?:van|voor|namens|bij|met|aan|from|for|by|at|with|to)[ ]+)?(?=\p{Lu}[\p{L}'’.-]*(?:[ ]|$))/u.exec(source.slice(candidate.start,candidate.end));){
+            if(/^(?:De|Den|Der|Van|Het|Ter|Ten|Te|El|Al|La|Le|Di|Da|Von|St|The|Sint|Mei|Jan|April|August)$/.test(m[1])||Lexicon.name(m[1])||!Lexicon.certain(m[1])&&!(m[2]&&Lexicon.compound(m[1])))break;
             // "Management Consultants" has nothing but ordinary words.
             if(source.slice(candidate.start+m[0].length,candidate.end).split(/[ ]+/).every(w=>Lexicon.certain(w)))break;
             candidate.start+=m[0].length;

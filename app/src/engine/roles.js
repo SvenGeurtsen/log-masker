@@ -31,10 +31,10 @@ const Roles=(()=>{
   mask match matcher media memory message msg melding bericht metadata method methode metric migration milestone mime mode model module mod modus monitor month mount
   network netwerk nonce note notice notification number nummer nr opmerking offset onderdeel onderwerp operation order os output outcome uitslag
   pack package pakket packet page pagina panel parameter param params part partition patch path pad pattern payload percent period permission phase fase phone pid pipeline plan platform plugin policy beleid pool port poort position power prefix price priority prioriteit
-  procedure process proces product produkt profile profiel program programma prompt property protocol provider purpose
+  procedure process proces product produkt profile profiel program programma prompt property proto protocol dport sport spt dpt provider purpose
   quality quantity quarter query queue wachtrij quota range rank rate ratio reason reden record recipe ref reference region regio register regelset registry release reply report rapport request requirement resource response result resultaat retention retry return revision ring risk role rol rollout root route rows rule rules ruleset run runtime
   sample scan schedule schema scheme scope score script sdk section sector secret segment sensorvalue sequence serial series service dienst servicename session sessie set setting severity shard share shift dienstrooster signal signature size snapshot socket software song speed stack stage standard state status step stap stream storage string style subnet suffix suite svc symbol syscall
-  table tabel tag target_type task taak team technique template sjabloon tenant_type test text tekst theme thread threat ticket tier time tijd timeout timestamp title titel token tool topic total trace track trail transaction transport tree trigger trust ttl tunnel type besturingssysteem operatingsystem
+  table tabel tag target_type task taak team technique template sjabloon tenant_type test text tekst theme thread threat ticket tier time tijd timeout timestamp title titel token tool ts topic total trace track trail transaction transport tree trigger trust ttl tunnel type besturingssysteem operatingsystem
   update upgrade url uri usage value waarde variable variant vendor verb verdict version versie view virus vlan volume vulnerability warning wave week weight widget window workflow workload worker year zone algorithmname`);
  // Words that say how a value is written, not what it is.
  const shape=set('name naam names label handle value waarde alias display full short long real original orig raw normalized normalised old new oud nieuw current previous prev huidig vorig friendly first last main local code tag identifier ref reference string str text src dst 1 2 3 4');
@@ -120,14 +120,14 @@ const Roles=(()=>{
   if(r===undefined){r=judge(v);if(compound.size<50000)compound.set(v,r)}
   return r;
  }
- // A role, an environment and a number make a machine: web-prd-13.
+ // A role, an environment and a number make a machine: web-prd-71.
  const environment=/^(?:[a-z]{2,8}[-_])?(?:web|www|app|api|db|sql|mq|cache|proxy|mail|mx|smtp|ftp|file|fs|print|auth|sso|ldap|dc|dns|vpn|gw|fw|lb|git|ci|build|log|mon|monitor|search|es|kafka|redis|backup|bkp|storage|nas|front|frontend|back|backend|portal|shop|crm|erp|hr|bi|etl|job|batch|srv|server|vm|node|host|k8s|jump|bastion)[-_]?(?:prd|prod|acc|acpt|tst|test|dev|uat|stg|staging|ota|dr|lab|qa)[-_]?\d{1,3}[a-z]?$|^(?:dev|tst|test|acc|prd|prod|uat|stg|qa)(?:_[a-z]{2,5}_|\.[a-z]{2,8}\.|-(?:web|app|api|db|sql|mail|file|fs|dc|print|prn|proxy|vpn|gw|fw|sw|mon|bkp|srv|term|ts|rds|ldap|dns|ntp|log|build|ci|nas|cache|mq)-)\d{1,3}$/i;
  function judge(v){
   if(DeviceNames.strong(v)||environment.test(v)||/^(?:plc|hmi|scada|bms|cam|rtu|prt|prn|srv|sw|fw|ap|dc|fs)_[a-z]+_?\d/i.test(v)||/^(?:svc|sa|adm|admin|srv|beh|ext|usr)[-_.][a-z]/i.test(v))return false;
   if(Products.known(v))return true;
-  // A release (app-3.9.1-beta), a year (budget-2026) or a week (mailrun-kw48).
+  // A release (app-7.2.4-beta), a year (budget-2026) or a week (billrun-kw11).
   if(/^[a-z][a-z-]*-v?\d+\.\d+/i.test(v)||/[-_.](?:beta|alpha|rc|snapshot|final|preview)[.\d]*$/i.test(v)||/[-_](?:19|20)\d\d$/.test(v)||/[-_](?:kw|wk|w|q|h)[-_]?\d{1,2}$/i.test(v))return true;
-  // A program that passes messages on: hl7-bridge, ldap-shim.
+  // A program that passes messages on: xml-bridge, dns-shim.
   if(/[-_](?:bridge|proxy|shim|adapter|connector|engine|sidecar|broker|worker|daemon|service|exporter|operator|controller|webhook|pipeline|loader|watcher)$/i.test(v)&&!/\d$/.test(v))return true;
   // Protocols and ciphers: NTLMv2, TLSv1.3, EAP-TTLS, X25519.
   if(/^(?:IKE|NTLM|TLS|DTLS|SSL|SMB|SNMP|LDAPS?|SAML|OAuth|OIDC|EAP|PEAP|HTTP|HTTPS|SSH|SFTP|FTP|RDP|NFS|DNS|DNSSEC|DKIM|SPF|DMARC|WPA|WEP|TKIP|CCMP|IPSEC|ESP|AH|GRE|BGP|OSPF|LACP|STP|QUIC|HMAC|CHACHA|POLY|CURVE|ED(?=25519|448)|X(?=25519|448|509))(?:v?[\d._]*|[-_].*)$/i.test(v)&&!/-\d*[a-z]{3,}\d{2,}$/.test(v))return true;
@@ -177,7 +177,7 @@ const Roles=(()=>{
  // A sign-in or a state only fits a machine.
  const accessCue='(?:(?:[Ii]nlog\\w*|[Aa]anmeld\\w*|[Ii]ngelogd|[Aa]angemeld|[Vv]erbonden|[Vv]erbinding(?: gemaakt)?|(?:log|sign|logg|sign)(?:ed|ing)?[ -]?(?:in|on)|logged in|logon|login|[Cc]onnect(?:ed|ing|ion)?|reboot(?:ed)?|restart(?:ed)?|ssh|rdp|telnet|ping)[ ](?:on[ ]to|onto|into|to|on|op|met|with|naar|via|van|of)|\\b(?:ssh|ping|telnet|traceroute|nslookup|rdp))';
  const state='(?:(?:is|was|staat|blijft|gaat|went|came|raakt|raakte|werd|wordt)(?: (?:weer|nu|now|again|back|still|nog|even))?[ ](?:offline|online|down|up|unreachable|reachable|onbereikbaar|bereikbaar|rebooted|restarted|rebooting|herstart|opnieuw gestart|uitgeschakeld|isolated|ge\u00efsoleerd|quarantined|unresponsive|patched|reimaged|gewist|besmet|infected|compromised|gecompromitteerd|encrypted|versleuteld|gestolen|stolen)|(?:reboots|rebooted|restarts|restarted|herstart|crashte|crashed|reageert|antwoordt|answers|responds|did not (?:answer|respond)|does not (?:answer|respond)))';
- // A word next to a name that says what it is: "policy voice-qos-46", "nightly-sync-12 job".
+ // A word next to a name that says what it is: "policy video-qos-93", "nightly-sync-73 job".
  const label=set(`job jobs task tasks taak taken rule rules regel regels firewallregel firewallrule policy policies beleid profile profiles profiel profielen process processes proces processen service services dienst diensten daemon queue queues wachtrij wachtrijen
   template templates sjabloon package packages pakket pakketten release releases versie version versions build builds pipeline workflow channel kanaal topic module modules plugin script scripts signature group groups groep groepen role rol image driver library
   protocol cipher kernel firmware patch patches hotfix feature branch tag report rapport schema table tabel index key sleutel interface poort port vlan zone datastore volume disk schijf stage step phase fase wave ring batch set ruleset regelset list lijst filter
@@ -185,6 +185,7 @@ const Roles=(()=>{
  const heads=set(`job jobs task rule rules policy profile process service queue template package update patch release build pipeline workflow channel topic module plugin script signature group role image driver library kernel protocol cipher taak regel beleid profiel proces dienst wachtrij sjabloon pakket run connector container thread worker component playbook`);
  const near=new RegExp('([\\p{L}-]+)[\'"\u2018\u201c(]?[ ](?:(?:van|of|to|naar|the|de|het|is|now|nu)[ ])?[\'"\u2018\u201c(]?$','u');
  function labelled(before,after){
+  if(!/[\p{L}]['"\u2018\u201c(]?[ ]['"\u2018\u201c(]?$/u.test(before.slice(-4))&&!/^['"\u2019\u201d)]?[ -]\p{L}/u.test(after))return false;
   const b=near.exec(before.slice(-48)),last=b&&b[1].toLowerCase().split('-').at(-1);
   if(last&&label.has(last))return true;
   const a=/^['"\u2019\u201d)]?[ -]([\p{L}]+)/u.exec(after);

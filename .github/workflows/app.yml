@@ -34,7 +34,7 @@ jobs:
         with:
           python-version: '3.12'
       - name: Engine, review and source tests
-        run: node --test test/engine.test.mjs test/review.test.mjs test/sources.test.mjs test/fuzz.test.mjs
+        run: node --test test/engine.test.mjs test/review.test.mjs test/sources.test.mjs test/places.test.mjs test/fuzz.test.mjs
       - name: Command line tests
         run: node --test test/cli.test.mjs
       - name: Browser tests with the built page

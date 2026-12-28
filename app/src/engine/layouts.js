@@ -29,7 +29,7 @@ const SourceLayouts=(()=>{
   const escapes=LogFormats.escapes(text);
   // DOMAIN\user in running text. File paths and registry keys have more or other parts.
   for(const m of text.matchAll(/(?<![\w\\/:.%$-])([A-Za-z][\w-]{1,20}(?:\.[\w-]+)*)(\\{1,2})([A-Za-z][\w.$-]{1,63})(?![\w$-]|\.\w)/g)){
-   if(/^(?:HK[A-Z_]+|NT|AUTHORITY|SERVICE|BUILTIN|System32|SysWOW64|Windows|Microsoft|Software|Program|Files|Users|x86|NULL)$/i.test(m[1])||/\.(?:exe|dll|ps1|cmd|bat|sys|log|txt|docx?|xlsx?|pdf|zip|js|vbs|lnk|ini|xml|json)$/i.test(m[3])||(m[2].length===1&&/^[nrt]/.test(m[3])&&!/^[A-Z]/.test(m[1])&&Lexicon.known(m[1])))continue;
+   if(/^(?:HK[A-Z_]+|NT|AUTHORITY|SERVICE|BUILTIN|System32|SysWOW64|Windows|Microsoft|Software|Program|Files|Users|x86|NULL)$/i.test(m[1])||/\.(?:exe|dll|ps1|cmd|bat|sys|log|txt|docx?|xlsx?|pdf|zip|js|vbs|lnk|ini|xml|json)$/i.test(m[3])||(m[2].length===1&&/^[nrt]/.test(m[3])&&!/^[A-Z]/.test(m[1])&&Lexicon.known(m[1]))||(m[2].length===1&&/^[nrt][A-Z]/.test(m[3])&&Lexicon.known(m[3].slice(1))))continue;
    // In JSON one backslash starts an escape such as \n or \u00e9. A real one is doubled.
    if(m[2].length===1&&escapes?.around(m.index+m[1].length+1))continue;
    // More parts make it a path, unless the next backslash only starts a line break.
@@ -195,7 +195,7 @@ const SourceLayouts=(()=>{
   // "by mbos12", "door p.visser": the form has to be that of an account.
   places('USER','\\b(?:[Bb]y|[Dd]oor)',v=>/[\d._]/.test(v)&&!Roles.object(v)&&!Products.known(v)&&(DeviceNames.kind(v)==='account'||/^[a-z]+[._][a-z]+$/.test(v)&&!Roles.pieces(v).every(p=>Lexicon.known(p))||/^[a-z]{1,3}\d{3,6}$/i.test(v)),'Account in text',true);
   places('USER',Roles.accountCue+'[ ](?:is|was|stays|remains|blijft|wordt|heet|werd)',v=>/^[a-z]/.test(v)&&!Lexicon.certain(v)&&!Roles.object(v)&&(/[\d._-]/.test(v)||!Lexicon.known(v)||Lexicon.name(v)),'Account in text');
-  // "bind to 192.0.2.4 as mbos failed", and "door fleur |": a first name or an unknown word
+  // "bind to 192.0.2.4 as mbos failed", and "door anna |": a first name or an unknown word
   // between "by" and the end of the part.
   for(const m of text.matchAll(/\bas ([A-Za-z][\w.-]{2,40})(?= (?:failed|succeeded|rejected|denied|ok|from|via|mislukt|geslaagd)\b)/g))if(account(m[1],' from'))value('USER',at(m,1),m[1],'Account in text');
   for(const m of text.matchAll(/\b(?:by|door) ([A-Za-z][\w.-]{2,40})(?=\s*(?:[|;)\]]|[\r\n\u2028]|$))/g)){const v=m[1];if(!Lexicon.certain(v)&&!Roles.object(v)&&!Products.known(v)&&!Roles.port(v)&&(Lexicon.name(v)||/^[a-z]+$|^[A-Z]{5,}$/.test(v)&&!Lexicon.known(v)&&!/(?:ing|tie|heid|ment|aar|eur)$/i.test(v)))value(/^\p{Lu}\p{Ll}/u.test(v)?'PERSON':'USER',at(m,1),v,'Account in text')}
@@ -238,12 +238,12 @@ const SourceLayouts=(()=>{
    for(const m of text.matchAll(new RegExp(re,'g'))){const start=at(m,1),v=m[1];if(isFact(start)||Roles.object(v)||Roles.port(v)||!(Roles.theme(v)||Roles.nameLike(v)&&(/[\d-]/.test(v)||!Lexicon.known(v))||/^[a-z]{4,}$/.test(v)&&!Lexicon.certain(v)&&!Roles.thing(v)&&!Roles.field(v)&&!Products.known(v)&&!/(?:ed|ing|ly|able|al|ive|en|er|or)$/.test(v)))continue;
     // OpenVPN writes "account/address:port", other programs write "machine/address".
     value(text[start+v.length]==='/'&&/^\/[\d.]+:\d+ /.test(text.slice(start+v.length,start+v.length+24))&&shape(v)!=='host'?'USER':'HOST',start,v,'Name next to an address')}
-  // An environment, a role and a number: prd.fs.19.
+  // An environment, a role and a number: prd.fs.61.
   for(const m of text.matchAll(/(?<![\w.@\\/$%&-])(?:dev|tst|test|acc|prd|prod|uat|stg|qa)\.[a-z]{2,8}\.\d{1,3}(?![\w-]|\.\w)/gi))if(!isFact(m.index))value('HOST',m.index,m[0],'Device name');
-  // A machine with its site behind a dot: gw5.ams.
+  // A machine with its site behind a dot: gw8.del.
   for(const m of text.matchAll(/(?<![\w.@\\/$%&=-])((?:gw|sw|fw|ap|dc|fs|db|app|web|mail|mx|dns|ns|ntp|vpn|proxy|lb|stor|nas|esx|hv|kube|node|edge|core|print|prt|srv|ci|build|log|mon|relay|bastion|jump)\d{1,3}\.[a-z]{2,4}\d?)(?=[\s)\]"',;:!?|]|\.(?:\s|$)|$)/g))if(!isFact(m.index)&&!/\.(?:exe|dll|log|txt|xml|json|csv|conf|cfg|sh|py|js|zip|gz|img|iso|vmdk|vhdx?|yml|tmp|bak|dat|service|pid)$/.test(m[1]))value('HOST',m.index,m[1],'Device name');
   // Names people give to devices: letters that are no word, joined to a number or a role.
-  for(const m of text.matchAll(/(?<![\w.@\\/$%&=?:-])[A-Za-z][\w-]{3,39}(?![\w@\\]|\.\w|-\w|\s*[=:]|["']\s*:)/g)){if(isFact(m.index)||!DeviceNames.strong(m[0])&&Roles.labelled(text.slice(Math.max(0,m.index-48),m.index),text.slice(m.index+m[0].length,m.index+m[0].length+24)))continue;const k=shape(m[0]);if(k==='host')value('HOST',m.index,m[0],'Device name');else if(k==='account')value('USER',m.index,m[0],'Account name')}
+  for(const m of text.matchAll(/(?<![\w.@\\/$%&=?:-])[A-Za-z][\w-]{3,39}(?![\w@\\]|\.\w|-\w|\s*[=:]|["']\s*:)/g)){const k=shape(m[0]);if(!k||isFact(m.index)||!DeviceNames.strong(m[0])&&Roles.labelled(text.slice(Math.max(0,m.index-48),m.index),text.slice(m.index+m[0].length,m.index+m[0].length+24)))continue;if(k==='host')value('HOST',m.index,m[0],'Device name');else if(k==='account')value('USER',m.index,m[0],'Account name')}
 
   // Domain names of two or more parts with a real ending. Program and file names differ.
   const site=/(?<![\w@./\\-])((?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.)+(?:com|net|org|info|biz|eu|nl|be|de|fr|uk|ie|lu|es|pt|it|at|ch|dk|se|no|fi|pl|cz|us|ca|au|nz|amsterdam|frl|gov|edu|local|lan|corp|internal|intern|intra|example|test))(?![\w.-]*\w|\s?\(|["']\s*:)/g;

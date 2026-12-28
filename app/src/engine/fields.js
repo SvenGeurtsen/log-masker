@@ -94,7 +94,7 @@ const Fields=(()=>{
    for(const sep of ['\t','|',';',',','  ']){
     if(!line.includes(sep))continue;
     const names=cut(line,sep).map(c=>c[1].trim());
-    if(names.length<3||!names.every(n=>/^[\p{L}_][\p{L}\d_ ./()#-]{0,47}$/u.test(n))||new Set(names).size!==names.length||names.filter(n=>Roles.field(n)).length<Math.min(2,names.length/2))continue;
+    if(names.length<2||names.length<3&&!names.every(n=>Roles.field(n))||!names.every(n=>/^[\p{L}_][\p{L}\d_ ./()#-]{0,47}$/u.test(n))||new Set(names).size!==names.length||names.filter(n=>Roles.field(n)).length<Math.min(2,names.length/2))continue;
     header={sep,names};break;
    }
   }

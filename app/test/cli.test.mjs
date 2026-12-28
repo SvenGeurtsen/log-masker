@@ -90,6 +90,13 @@ test('unattended use is the only way to exit code 0',async t=>{
   assert.equal((await maskFiles([f],path.join(d,'c'),{modelMode:'auto',unattended:true})).exitCode,2)
   assert.equal((await maskFiles([write(d,'n.log','nothing here')],path.join(d,'e'),{model,unattended:true})).exitCode,2)
 })
+test('an unknown source never gives exit code 0, also in parts and next to known files',async t=>{
+  const d=room(t),known='src=10.0.0.1 action=deny proto=tcp\n'.repeat(40),model={ask:async l=>l.map(()=>[])},go=(files,o)=>maskFiles(files,path.join(d,'o'+Math.random()),{model,unattended:true,...o})
+  const a=write(d,'a.log',known),b=write(d,'b.log',known+'src=10.0.0.1 zorgpad=velvet\n'+known)
+  assert.equal((await go([a])).exitCode,0)
+  for(const o of [{},{whole:0,size:300}]){const r=await go([b],o);assert.equal(r.exitCode,2);assert.equal(r.state,'review-required');assert.ok(r.reasons.includes('unknown-source'));assert.equal(r.complete,true)}
+  const both=await go([a,b]);assert.equal(both.exitCode,2);assert.deepEqual(both.documents.map(x=>x.state),['ready','review-required'])
+})
 test('cancelling keeps no output and no temporary file',async t=>{
   const d=room(t),abort=new AbortController(),f=write(d,'a.log','src=10.0.0.1 gemeld door iemand\n'.repeat(50))
   await assert.rejects(maskFiles([f],path.join(d,'out'),{signal:abort.signal,model:{ask:async l=>{abort.abort();return l.map(()=>[])}}}),e=>e.exitStatus===5)

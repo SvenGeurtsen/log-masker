@@ -3,12 +3,12 @@
 // a role or a number joined to letters that form no ordinary word.
 const DeviceNames=(()=>{
  const role=/^(?:pc|laptop|lt|nb|ws|wks|srv|svr|server|dc|fs|sql|db|vm|nas|sw|fw|ap|rt|esx|prn|kiosk|desktop)$/i;
- // A role anywhere in a name of short parts: ZWL-MGT-13, core-ap-4.
+ // A role anywhere in a name of short parts: QRT-MGT-61, core-ap-6.
  const inner=/^(?:pc|lt|nb|ws|wks|srv|svr|dc|fs|sql|db|vm|nas|sw|fw|ap|rt|rtr|esx|hv|prn|prt|print|bkp|mgt|mgmt|mon|file|mail|mx|web|app|api|rds|ts|term|vpn|gw|prx|proxy|lb|dns|dhcp|ldap|log|core|edge|acc|dist|cam|plc|kvm|ups|kiosk|pos|tab|wap|wlc|san|nvr)\d*$/i;
  const plain=/^(?:sha|md|aes|rsa|win|ipv?|https?|tls|ssl|utf|iso|base|eth|ens|eno|tun|tap|wlan|vlan|vsys|port|x|v|k|m|ms|kb|mb|gb|cve|cwe|ta|t|id|uid|gid|pid|tid|log|level|ver|build|rev|page|line|step|phase|stage|type|class|event|case|inc|req|chg|prb|ritm|sctask|ticket|rule|sid|cpu|disk|part|usb|com|lpt|ntlmv|smbv|oauth|datastore|ethernet|vmnic|vmk|loopback|bond|utc|gmt|sprint|week|day|kwartaal|q|versie|version|regel|stap|fase|punt|optie|bijlage|figuur|tabel|poort|dienst|shift|tier|cat|p|s|c|a|b)$/i;
  const camel=w=>w.split(/(?<=[a-z])(?=[A-Z])/);
  const ordinary=w=>!w||plain.test(w)||Lexicon.known(w)||camel(w).length>1&&camel(w).every(x=>x.length<3||plain.test(x)||Lexicon.known(x));
- // Without a role the parts have to look like codes. kyc-review-04 and WORD-12 name a rule
+ // Without a role the parts have to look like codes. tax-review-61 and WORD-61 name a rule
  // or a standard at least as often, so those only get a warning.
  const fits=(parts,last)=>{
   const words=parts.slice(0,-1).map(p=>p.replace(/\d+$/,''));
@@ -16,31 +16,40 @@ const DeviceNames=(()=>{
   if(words.some(p=>p.length>4))return false;
   return parts.length>2||!!last[1]||words[0].length<=2&&last[2].length>=4||words[0].length===3&&last[2].length>=5;
  };
+ // Logs repeat the same names, so the answer is kept.
+ const memory=new Map();
  function kind(token){
+  let r=memory.get(token);
+  if(r===undefined){r=judge(token);if(memory.size<100000)memory.set(token,r)}
+  return r;
+ }
+ function judge(token){
   const t=token.replace(/\$$/,'');
   if(t.length<4||t.length>40||/^[\da-f]+$/i.test(t)&&!/^(?:5CD|C02)/.test(t)||!/[A-Za-z]/.test(t))return null;
   // Device names cannot contain an underscore. Service accounts often do.
-  // Industrial and building systems do: PLC_HAL2_09. So do names with an environment.
+  // Industrial and building systems do: PLC_HAL7_31. So do names with an environment.
   if(/^(?:PLC|HMI|SCADA|BMS|CAM|RTU|DCS|KVM|UPS|PDU|IOT|DVR|NVR|PRT|PRN|SRV|SW|FW|AP|DC|FS)_[A-Z]+\d*(?:_\d{1,3}[A-Z]?)?$/i.test(t)&&/\d/.test(t)||Roles.environment(t))return 'host';
-  // A line, a hall or a room with a number: SCAN_LINE8_11, ward4-cart5, POORT9-BREDA.
-  if(/^[A-Z]{2,5}_(?:LINE|LIJN|HALL?|DOCK|BLDG|GEB|UNIT|ZONE|CELL?|AREA|FLOOR|VERD|ROOM)\d+(?:_\d+)?$/.test(t)||/^(?:ward|zaal|room|kamer|lokaal|lok|gang|balie|poort|hal|etage|floor|desk|bay|dock|gate|lane|kassa|receptie|reception|magazijn|kantoor|werkplaats|loods)-?[A-Z]?\d+(?:\.\d+)?-[A-Z]{2,}\d*$/i.test(t))return 'host';
-  // A god, a planet or a star with a number, and site-role-number: atlas08, lon-file-12.
+  // A line, a hall or a room with a number: SCAN_LINE3_42, ward9-cart2, POORT2-DELFT.
+  if(room.test(t)||line.test(t))return 'host';
+  // A god, a planet or a star with a number, and site-role-number: atlas41, del-file-27.
   const themed=/^([a-z]{3,})\d{1,3}$/i.exec(t);if(themed&&Roles.theme(themed[1])&&!Products.certain(themed[1]))return 'host';
   const site=/^([a-z]{2,5})-([a-z]{2,5})-\d{1,3}$/i.exec(t);if(site&&inner.test(site[2])&&!Roles.thing(site[1])&&!Products.known(site[1])&&!inner.test(site[1]))return 'host';
-  // surname_initial, and host-68042.
+  // surname_initial, and host-90417.
+  // A prefix for temporary, external or personal accounts in front of a name.
+  const prefixed=/^(?:x|tmp|temp|ext|usr|beh|adm|svc|sa|a)[._-]([a-z]{4,})\d{0,3}$/.exec(t);if(prefixed&&!Lexicon.known(prefixed[1])&&!Products.known(prefixed[1])&&!Roles.thing(prefixed[1]))return 'account';
   const own=/^([a-z]{4,})_[a-z]$/.exec(t);if(own&&!ordinary(own[1])&&!Lexicon.known(own[1]))return 'account';
   if(/^(?:host|srv|svr|server|vm|pc|laptop|desktop|kassa|term|terminal)-?\d{3,6}$/i.test(t))return 'host';
   if(t.includes('_'))return /^(?:svc|sa|adm|srv)_[a-z][\w.]*$/i.test(t)?'account':null;
-  // Phones and laptops get the name of their owner: Mirjams-iPad, MacBook-van-Bram.
+  // Phones and laptops get the name of their owner: Annas-iPad, MacBook-van-Anna.
   if(/^(?:[A-Z]\p{L}+s?-(?:iPhone|iPad|MacBook(?:-Pro|-Air)?|MBP|iMac|Galaxy|Pixel|Surface|ThinkPad|Laptop|PC)|(?:iPhone|iPad|MacBook|MBP|iMac|Galaxy|Pixel|Surface|ThinkPad|LAPTOP|Laptop|DESKTOP|Desktop|PC)(?:-(?:van|of|von|de))?-\p{Lu}\p{L}+)$/u.test(t)&&!/-(?:Pro|Air|Mini|Plus|Max|Ultra|Studio|Go|Tab|Book|Management|Manager|Policy|Profile|Image|Client|Standard|Default|Security)$/i.test(t))return 'host';
-  // Cloud machines, and names with the site behind a dot: gw5.ams.
+  // Cloud machines, and names with the site behind a dot: gw8.del.
   if(/^i-[\da-f]{8}(?:[\da-f]{9})?$/.test(t))return 'host';
   // Default names: Windows setup, phones with their hardware address, serial numbers of
   // Apple, Lenovo and HP, and a short prefix with an asset number.
   if(/^(?:WIN|DESKTOP|LAPTOP)-[A-Z\d]{6,11}$/.test(t)&&/\d/.test(t)||/^(?:SEP|ATA|NPI|BRN|BRW|VGC|AN)[\dA-F]{8,12}$/.test(t)||/^(?:C02|FVF|C1M|PF|MXL|CZC|5CG|5CD|2UA|R9)[A-Z\d]{6,9}$/.test(t)&&/[A-Z]{3}|\d[A-Z]+\d/.test(t)||/^(?:NB|WS|LT|PC|SV|DT|TC|WKS|WST|LAP|DSK|NBK)\d{3,6}$/i.test(t))return 'host';
   if(/^(?:pc|ws|lt|nb|ast|asset|eq|lap|wks)-[a-z]{2,3}-\d{4,7}$/i.test(t))return 'host';
   const parts=t.split('-').filter(Boolean);
-  // A device role with a number, such as dist-sw-7-b5.
+  // A device role with a number, such as hall-sw-3-a2.
   if(parts.length>2&&parts.length<6&&parts.some(p=>/^(?:sw|fw|rtr|ap|esx|esxi|srv|dc|prn|prt|hv|nas)\d*$/i.test(p))&&/\d/.test(t))return 'host';
   if(parts.length>1){
    if(parts.length>5)return null;
@@ -59,8 +68,10 @@ const DeviceNames=(()=>{
   return tail&&m[1].length-tail[0].length>=2||/^vm/i.test(m[1])||/^[A-Z]+$/.test(m[1])?'host':null;
  }
  // Forms that need no support from the words around them.
+ const line=/^[A-Z]{2,5}_(?:LINE|LIJN|HALL?|DOCK|BLDG|GEB|UNIT|ZONE|CELL?|AREA|FLOOR|VERD|ROOM)\d+(?:_\d+)?$/;
+ const room=/^(?:ward|zaal|room|kamer|lokaal|lok|gang|balie|poort|hal|etage|floor|desk|bay|dock|gate|lane|kassa|receptie|reception|magazijn|kantoor|werkplaats|loods)-?[A-Z]?\d+(?:\.\d+)?-[A-Z]{2,}\d*$/i;
  const personal=/^(?:[A-Z]\p{L}+s?-(?:iPhone|iPad|MacBook|MBP|iMac|Laptop|PC)|(?:iPhone|iPad|MacBook|MBP|iMac|Laptop|LAPTOP|DESKTOP|PC)-(?:(?:van|of|von|de)-)?\p{Lu}\p{L}+)$/u;
- return {kind,strong:t=>kind(t)==='host'&&(personal.test(t)||Roles.environment(t)||/^(?:WIN|DESKTOP|LAPTOP)-[A-Z\d]{6,11}$/.test(t)||/^(?:NB|WS|LT|PC)\d{4,6}$/i.test(t))};
+ return {kind,strong:t=>kind(t)==='host'&&(personal.test(t)||room.test(t)||line.test(t)||Roles.environment(t)||/^(?:WIN|DESKTOP|LAPTOP)-[A-Z\d]{6,11}$/.test(t)||/^(?:NB|WS|LT|PC)\d{4,6}$/i.test(t))};
 })();
 
 // Endings of real domain names. Program names and namespaces share the dotted form.

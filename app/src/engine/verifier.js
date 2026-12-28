@@ -77,17 +77,22 @@ const OutputVerifier=(()=>{
    if(!kind||!/^(?:svc|adm|sa|ext)[-_.][a-z]/i.test(m[0])&&(Roles.object(m[0])||Roles.port(m[0])||fact(m.index))||/^\s*(?:=|"\s*:)/.test(text.slice(end,end+8))||Roles.labelled(text.slice(Math.max(0,m.index-48),m.index),text.slice(end,end+24)))continue;
    add('medium',kind==='host'?'Possible device name':'Possible account name',m.index,end);
   }
-  // Two capitalised words with a number, such as GraniteEdge2, and a role with a number.
+  // Two capitalised words with a number, such as CopperDesk7, and a role with a number.
   for(const m of text.matchAll(/(?<![\w.@\\/$%&=:#-])(?:(?:[A-Z][a-z]{2,}){2,3}\d{1,3}|(?:bkp|backup|mail|web|db|app|term|vpn|srv|file|print|prn|rds|sql|mon|ldap|proxy|kiosk|kassa|balie|cam|nas|host|server)-?\d{1,3})(?![\w@\\-]|\.\w)/g))if(!fact(m.index)&&!Products.known(m[0])&&!Roles.object(m[0])&&!Roles.labelled(text.slice(Math.max(0,m.index-48),m.index),text.slice(m.index+m[0].length,m.index+m[0].length+24)))add('medium','Possible device name',m.index,m.index+m[0].length);
   // "* mbos: account re-enabled": who or what a line of a list is about.
   for(const m of text.matchAll(/^[ \t]*(?:[-*\u2022][ ]+)?([A-Za-z][\w.-]{2,40})(?=: [^\s\d[])/gm)){const v=m[1];if(!Lexicon.certain(v)&&!Roles.field(v)&&!Roles.object(v)&&!Products.known(v)&&!Roles.port(v)&&(Lexicon.name(v)&&/^[a-z]/.test(v)||/\d/.test(v)&&/[a-z]{2}/i.test(v)||/^[a-z]{5,}$/.test(v)&&!Lexicon.known(v)))add('medium',/\d/.test(v)?'Possible device name':'Possible account name',m.index+m[0].length-v.length,m.index+m[0].length)}
-  // An ordinary word right after "op" or "on" with nothing behind it: "staat klaar op larch."
+  // An ordinary word right after "op" or "on" with nothing behind it: "staat klaar op juniper."
   for(const m of text.matchAll(/(?<![\w-])(?:op|vanaf|on|from|onto) ([a-z]{4,20})(?=[.,;:)]|\s*[\r\n\u2028]|\s*$| \()/g)){const v=m[1];if(!Lexicon.certain(v)&&!Roles.thing(v)&&!Roles.field(v)&&!Products.known(v)&&!/^(?:hold|demand|purpose|behalf|track|board|duty|premise|premises|vacation|leave|sight|schedule|average|paper|afstand|locatie|slot|zijn|haar|deze|mijn|onze|afroep|aanvraag|scratch|home|abroad|above|below|there|here|where|afwijkingen|orde|kantoor|vakantie|verzoek)$|(?:ing|day|dag|heid|ning|tie|ment)$/.test(v))add('medium','Possible device name',m.index+m[0].length-v.length,m.index+m[0].length)}
-  // "thimble heeft nog een vraag": someone who does something at the start of a sentence.
+  // "saffron heeft nog een vraag": someone who does something at the start of a sentence.
   for(const m of text.matchAll(/(?<=^|[.!?:] |, |\n)([a-z][a-z.\d_-]{3,30})(?= (?:heeft|belde|belt|meldt|meldde|vraagt|vroeg|wil|zegt|zei|called|says|said|asked|reported|reports|wants|has not|hasn't|executes)\b)/g)){const v=m[1];if(!Lexicon.certain(v)&&!Roles.thing(v)&&!Roles.object(v)&&!Products.known(v))add('medium','Possible account name',m.index,m.index+v.length)}
-  // "by papyrus)": an ordinary word where an account belongs.
+  // "by saffron)": an ordinary word where an account belongs.
   for(const m of text.matchAll(/\b(?:[Bb]y|[Dd]oor|[Aa]s|[Aa]ls|[Vv]oor|[Ff]or) ([a-z]{4,20})(?=\s*(?:[|;)\]]|[\r\n\u2028]|$))/g)){const v=m[1];if(!Lexicon.certain(v)&&!Roles.thing(v)&&!Roles.field(v)&&!Products.known(v)&&!/(?:ing|day|dag|heid|ning|tie|ment|elf|elves)$/.test(v))add('medium','Possible account name',m.index+m[0].length-v.length,m.index+m[0].length)}
-  // Short codes that mix letters and digits, such as uf7-j6r and s8ys5o.
+  // Two everyday words that no log uses, joined by a hyphen: quiet-harbour.
+  for(const m of text.matchAll(/(?<![\w.@\\/$%&=-])([a-z]{3,14})-([a-z]{3,14})(?![\w@\\-]|\.\w|\s*[=(])/g)){
+   const usual=w=>Lexicon.certain(w)||Roles.thing(w)||Roles.field(w)||Products.known(w)||/^(?:well|read|follow|sign|built|third|end|non|pre|post|self|full|half|high|low|long|short|real|run|multi|single|cross|semi|anti|auto|back|front|left|right|top|hard|soft|cold|hot|stand|check|time|party|only|wide|side|based|free|less|like|proof|friendly|known|aware|safe|new|old|big|small|one|two|three|first|second|last|next|near|far|deep|fast|slow|early|late|same|day|night|work|home|life|way|man|out|off|over|under|down|through|away|hand|eye|face|head|foot|step|line|point|part|half)$/.test(w)||/(?:ed|ing|ly)$/.test(w);
+   if(Lexicon.known(m[1])&&Lexicon.known(m[2])&&!usual(m[1])&&!usual(m[2])&&!fact(m.index)&&!Roles.object(m[0])&&!Roles.labelled(text.slice(Math.max(0,m.index-48),m.index),text.slice(m.index+m[0].length,m.index+m[0].length+24)))add('medium','Possible device name',m.index,m.index+m[0].length);
+  }
+  // Short codes that mix letters and digits, such as nk4-p8t and k4tm7w.
   for(const m of text.matchAll(/(?<![\w.@\\/$%&=:#-])(?:[a-z]{1,3}\d{1,2}-[a-z]\d[a-z\d]|[a-f]\d{5}|(?=[a-z\d]*[g-z])[a-z]\d[a-z]{1,2}\d[a-z\d]{1,3})(?![\w@\\-]|\.\w)/g))if(!fact(m.index)&&!Products.known(m[0])&&!Roles.port(m[0]))add('medium',m[0].includes('-')?'Possible device name':'Possible account name',m.index,m.index+m[0].length);
   // One word that no dictionary holds, in a line of ordinary words.
   for(const row of text.matchAll(/[^\r\n\u2028]+/g)){
