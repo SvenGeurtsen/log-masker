@@ -51,7 +51,7 @@ test('the final check points at a name in a place, also when it is an ordinary w
   for(const text of ['job=nightly-merge-61 rule=block-list-7 state=ok','Policy tax-review-61 was changed.','[2031-01-04 10:00:00] exit-code-5 on enp3s0'])assert.deepEqual(verify(text),[],text)
 })
 test('a masked field or a field name gives no false warning',()=>{
-  for(const text of ['queue/3 | PrintCompleted | owner=[USER_001] | client=[HOST_001] | pages=14','NAS-Identifier = "[HOST_001]"\nUser-Name = "[USER_001]"','Jan 27 07:53:41 [HOST_001] : %ASA-5-722051: Group <[ORG_001]> User <[USER_001]>'])
+  for(const text of ['{"user_agent":"agentx-42","device_type":"switch-42"}','queue/3 | PrintCompleted | owner=[USER_001] | client=[HOST_001] | pages=14','NAS-Identifier = "[HOST_001]"\nUser-Name = "[USER_001]"','Jan 27 07:53:41 [HOST_001] : %ASA-5-722051: Group <[ORG_001]> User <[USER_001]>'])
     assert.deepEqual(engine.OutputCheck.run(text).filter(f=>f.severity!=='info').map(f=>f.type),[],text)
 })
 test('an unknown source is never ready',()=>{

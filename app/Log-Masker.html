@@ -3,7 +3,7 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-IFZoYO0ktSZI7h3VnLqUkPTU6epn10QcgVpF35kSf6M=' 'sha256-1s0hefoRdSg+TjMafre8KZ5i3iROIk91nVWPH864VW8=' 'sha256-+OuV2n60hk2Nk79U7LcJ2f1gmIgHvLfi6hr6qs0hCIs=' 'sha256-N2+bC2wR3A660ixGlSC6teHb5mLLhIoZD073lXZSQFk=' 'sha256-yRpxrovcikfPYuX8tmsqYwiKn3U/8WH2JDk9Lcc8wsI=' 'sha256-HvGin83AjotSeWsV+2dNKpX+jF+LzMh4dhsYkqjn/hQ=' 'sha256-NeibtXFyzjUi7PWQ4ApIX+FDjNnwpNyEil1dI5gQIYw=' 'sha256-fT5OQZLxmBZ55JvWY3a2pTw+qrriq8rQM97OMkRQ9rM=' 'sha256-8fj2XbJmmTetoRSvQNT0M4tFyhcWlr44jV5+FhCo0PY=' 'sha256-HHhSo4w+IYK5RaGuGHkjVptlXM/iw3gwYHO+v3TO8+E='; style-src 'sha256-Y+gmjO2QBJa27zQ+sp1okNmhDZHKWytd40dYIa6NEBw='; connect-src 'self'; worker-src blob:; form-action 'none'; base-uri 'none'; object-src 'none'">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-IFZoYO0ktSZI7h3VnLqUkPTU6epn10QcgVpF35kSf6M=' 'sha256-1s0hefoRdSg+TjMafre8KZ5i3iROIk91nVWPH864VW8=' 'sha256-+OuV2n60hk2Nk79U7LcJ2f1gmIgHvLfi6hr6qs0hCIs=' 'sha256-N2+bC2wR3A660ixGlSC6teHb5mLLhIoZD073lXZSQFk=' 'sha256-yRpxrovcikfPYuX8tmsqYwiKn3U/8WH2JDk9Lcc8wsI=' 'sha256-HvGin83AjotSeWsV+2dNKpX+jF+LzMh4dhsYkqjn/hQ=' 'sha256-NeibtXFyzjUi7PWQ4ApIX+FDjNnwpNyEil1dI5gQIYw=' 'sha256-fT5OQZLxmBZ55JvWY3a2pTw+qrriq8rQM97OMkRQ9rM=' 'sha256-b7ku/03u8/TDFYvov78WoJ4lAve4+jZaX7ybZmKxcaE=' 'sha256-HHhSo4w+IYK5RaGuGHkjVptlXM/iw3gwYHO+v3TO8+E='; style-src 'sha256-Y+gmjO2QBJa27zQ+sp1okNmhDZHKWytd40dYIa6NEBw='; connect-src 'self'; worker-src blob:; form-action 'none'; base-uri 'none'; object-src 'none'">
   <title>Log Masker · v14.2.0</title>
   <style>
 * { box-sizing: border-box }
@@ -8559,7 +8559,7 @@ const OutputCheck=(()=>{
    flag('critical','Readable credential',m.index+m[0].length-m[1].length,m.index+m[0].length,'SECRET');
   }
   SourceRules.each(text,null,m=>flag('high',kinds[m.type]||'Readable identity field',m.start,m.end,m.scope||m.type),()=>{},()=>{});
-  for(const h of IC.inspect(text).hits)flag('medium',kinds[h.type]||h.type,h.start,h.end,h.type);
+  for(const h of IC.inspect(text).hits)if(!Roles.field(h.key)?.technical)flag('medium',kinds[h.type]||h.type,h.start,h.end,h.type);
   // Layouts that a vendor parser could not follow are worth knowing, but are no leak.
   for(const f of SocFields.scan(text).issues)flag('info',f.label,f.start,Math.min(text.length,f.start+1));
   return [...groups.values()].sort((a,b)=>severityOrder.indexOf(a.severity)-severityOrder.indexOf(b.severity)||b.count-a.count);
