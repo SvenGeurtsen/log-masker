@@ -29,6 +29,7 @@ const LogMasker = (() => {
       if (match.type!=='CUSTOM' && match.type!=='CLIENT') {
         const v=source.slice(match.start,match.end);
         if (extended.benign(v)) return;
+        if (match.type==='DOMAIN' && DomainNames.shared(v)) return;
         if (match.type!=='SECRET' && policy.keep?.(v)) return;
         if ((match.type==='USER'||match.type==='PERSON') && extended.genericUser(v)) return;
         // An unquoted object or array after a JSON key is structure, not a value.
@@ -132,7 +133,7 @@ const LogMasker = (() => {
     const inEventField=(a,b)=>{let l=0,h=eventFields.length;while(l<h){const m=(l+h)>>1;if(eventFields[m][1]<=a)l=m+1;else h=m}return l<eventFields.length&&eventFields[l][0]<b};
     // Standalone FQDNs can start with technical words like vpn or dns.
     for(const m of source.matchAll(/(?<![\w.@-])(?:[a-z\d](?:[a-z\d-]{0,61}[a-z\d])?\.){2,}[a-z]{2,63}(?![\w.-]|\.\w)/gi)){
-      if(m[0].length>253||/\.(?:exe|dll|log|xml|json|txt|csv|bat|cmd|conf|yaml|js|py|ps1|zip|gz|html|sys|bin|ini|sh|pdf)$/i.test(m[0])||inEventField(m.index,m.index+m[0].length))continue;
+      if(m[0].length>253||/\.(?:exe|dll|log|xml|json|txt|csv|bat|cmd|conf|yaml|js|py|ps1|zip|gz|html|sys|bin|ini|sh|pdf)$/i.test(m[0])||!DomainNames.real(m[0])||inEventField(m.index,m.index+m[0].length))continue;
       info.hits.push({type:'DOMAIN',start:m.index,end:m.index+m[0].length,key:'FQDN'});
     }
     // Keep existing secrets, IP addresses, aliases and parsed fields authoritative.
@@ -206,6 +207,15 @@ const LogMasker = (() => {
         if(/^\W*(?:an? )?(?:kerberos|ntlm|saml|oauth|ldap|tgt|tgs|root|forwardto|param\w*)\W*$/i.test(v))return false;
         if(/^(?:pan-os|logon type|authentication|noerror|nxdomain|servfail|refused|rpc|vsys\d+|powershell|windowspowershell|pwsh|cmd|mandatory|integrity level|(?:low|medium|high|system) mandatory level|local rpc|process start|process end|amsi event)$/i.test(v)||/\b(?:mandatory level|process start|process termination|source vlan|source mac)\b/i.test(v))return false;
         if(c.type==='DATE'&&!dateKey.test(before))return false;
+        // Models read log vocabulary as names. Ordinary words need stronger evidence.
+        if(['PERSON','ORG','LOCATION','IDENTIFIER','INCIDENT','USER','HOST'].includes(c.type)){
+          const words=v.match(/[\p{L}\p{N}]+(?:['’][\p{L}]+)?/gu)||[];
+          if(!words.length||v.trim().length<2||/^[A-Z]{2}$/.test(v)||/^X-/.test(v))return false;
+          if(words.every(w=>w.length===1||/^\d+$/.test(w)||Lexicon.strict(w)))return false;
+          const opening=!before.trim()||/(?:^|[.!?:\r\n\]])\s*$/.test(before);
+          if(words.length===1&&opening&&c.engine==='v10'&&Lexicon.known(words[0]))return false;
+          if(['INCIDENT','IDENTIFIER'].includes(c.type)&&!/\d/.test(v)&&(c.type==='INCIDENT'||words.every(w=>Lexicon.known(w))))return false;
+        }
         if(c.type==='MONEY'&&!/(?:\p{Sc}|\b(?:EUR|USD|GBP|CAD|CHF|AUD|JPY)\b)/iu.test(v)&&!/(?:amount|price|totaal|total|bedrag|cost)[\s"':=]*$/i.test(before))return false;
         if(c.type==='LICENSE'&&!/(?:licen[cs]e|registration|kenteken|plate|zaaknummer|case[ _-]?(?:id|number))[\s"':=#]*$/i.test(before)&&!(/[\p{L}]/u.test(v)&&/\d/.test(v)&&v.length>=5&&!v.includes(':')))return false;
         if(!/[\p{L}\d]/u.test(v))return false;
@@ -222,6 +232,7 @@ const LogMasker = (() => {
       let nextUpdate=0;
       let fi=0;
       const outside=[];
+      const coverage=policy.coverage;
       for(const row of source.matchAll(/[^\r\n]+/g)){
         const line=row[0],from=row.index,to=from+line.length,pairs=[];
         while(fi<fixed.length&&fixed[fi].end<=from)fi++;
@@ -229,23 +240,36 @@ const LogMasker = (() => {
           const p=[Math.max(0,fixed[k].start-from),Math.min(line.length,fixed[k].end-from)],last=pairs.at(-1);
           if(last&&last[1]>=p[0])last[1]=Math.max(last[1],p[1]);else pairs.push(p);
         }
-        const shape=Templates.of(line,pairs);
-        // Planning pass: collect one example per template for the external model.
-        if(policy.plan){
-          const known=policy.plan.get(shape.key);
-          if(known)known.n++;else if(/\p{L}{2}/u.test(shape.key))policy.plan.set(shape.key,{line,slots:shape.slots,n:1});
-          continue;
+        // A line counts as read only when every piece of it was read.
+        let embedded='read',external='read',pi=0;
+        for(const seg of Segments.of(line)){
+          const piece=line.slice(seg.start,seg.end),base=from+seg.start,inside=[];
+          while(pi<pairs.length&&pairs[pi][1]<=seg.start)pi++;
+          for(let k=pi;k<pairs.length&&pairs[k][0]<seg.end;k++)inside.push([Math.max(0,pairs[k][0]-seg.start),Math.min(piece.length,pairs[k][1]-seg.start)]);
+          const shape=Templates.of(piece,inside),words=/\p{L}{2}/u.test(shape.key);
+          coverage?.templates.add(shape.key);
+          // Planning pass: collect one example per template for the external model.
+          if(policy.plan){
+            const known=policy.plan.get(shape.key);
+            if(known)known.n++;else if(words)policy.plan.set(shape.key,{line:piece,slots:shape.slots,n:1});
+            continue;
+          }
+          const mine=c=>c.start+seg.start>=seg.from&&c.start+seg.start<seg.to;
+          let found=cache.get(shape.key);
+          if(!found){
+            found={slots:shape.slots,hits:[[],[]],failed:false};
+            try{found.hits=[ner.detect(piece).filter(c=>c.score>=(policy.threshold??.45)),V10.detect(piece)]}
+            catch{found.failed=true}
+            if(cache.size<50000)cache.set(shape.key,found);
+          }
+          if(found.failed)embedded='failed';
+          for(let i=0;i<2;i++)for(const c of Templates.project(found.hits[i],found.slots,shape.slots))
+            if(mine(c))(i?neural:context).push({...c,start:c.start+base,end:c.end+base});
+          const extra=policy.answers?.get(shape.key);
+          if(extra)for(const c of Templates.project(extra.hits,extra.slots,shape.slots)){if(mine(c))outside.push({...c,start:c.start+base,end:c.end+base})}
+          else if(words&&external==='read')external=policy.unanswered?.get(shape.key)||'skipped';
         }
-        let found=cache.get(shape.key);
-        if(!found){
-          found={slots:shape.slots,hits:[ner.detect(line).filter(c=>c.score>=(policy.threshold??.45)),V10.detect(line)]};
-          if(cache.size<50000)cache.set(shape.key,found);
-        }
-        for(let i=0;i<2;i++)for(const c of Templates.project(found.hits[i],found.slots,shape.slots)){
-          (i?neural:context).push({...c,start:c.start+from,end:c.end+from});
-        }
-        const extra=policy.answers?.get(shape.key);
-        if(extra)for(const c of Templates.project(extra.hits,extra.slots,shape.slots))outside.push({...c,start:c.start+from,end:c.end+from});
+        if(coverage&&!policy.plan&&line.trim()){coverage.lines++;coverage.embedded[embedded]++;coverage.model[external]++}
         if(from>=nextUpdate){policy.reportML?.(from/source.length);nextUpdate=from+Math.max(8192,source.length/100)}
       }
       if(policy.plan)return [];
@@ -272,6 +296,7 @@ const LogMasker = (() => {
       for(const c of IC.combine(source,ready,info))record(c);
       matches.sort((a,b)=>a.start-b.start);
     }
+    else if (policy.coverage) for (const row of source.matchAll(/[^\r\n]+/g)) if (row[0].trim()) policy.coverage.lines++;
     const spans = [];
     const protectedFields = schema.protectedSpans.sort((a,b) => a.start-b.start);
     let at = 0;
@@ -310,32 +335,18 @@ const LogMasker = (() => {
     }
   }
 
-  function mask(source, extra = [], policy = {}) {
-    check(source, extra, policy);
+  // Give every span its label. Labels are fixed here, before any review.
+  function label(source, spans, policy = {}) {
     const state=policy.workspace || {};
     const reserved = state.reserved || new Set(source.match(token));
     const counters = state.counters || new Map();
     const labels = state.labels || new Map();
-    const mapping = new Map();
-    const counts = {};
     const networks = state.networks || new Map();
-    const originals = new Map();
-    mapping.originals = originals;
-    let offset = 0;
-    const chunks = [];
-    let spansProcessed=0;
-    const spans = (policy.spans || scan(source, extra, policy)).filter(s=>s.type==='SECRET'||!policy.omit?.has(s.start));
     for (const span of spans) {
       const { type, start, end, hex } = span;
+      span.quoted = jsonNumber(source, start);
+      if (type === 'SECRET') { span.label = '[REDACTED]'; continue; }
       const value = source.slice(start, end);
-      if (policy.strict && type==='SECRET') {
-        span.label='[REDACTED]';
-        counts.SECRET=(counts.SECRET||0)+1;
-        span.quoted=jsonNumber(source,start);
-        chunks.push(source.slice(offset,start),span.quoted?'"'+span.label+'"':span.label);
-        offset=end;
-        continue;
-      }
       const canonical = span.client || hex || span.canon || (type==='MAC' ? value.toLowerCase().replace(/[^\da-f]/g,'') : ['USER','HOST','FIREWALL','DOMAIN','EMAIL','GUID','SID'].includes(type) ? value.toLowerCase() : value);
       // Linked notations share every key, so a later session recognizes each of them.
       const keys = span.keys || [type + '/' + canonical];
@@ -350,41 +361,15 @@ const LogMasker = (() => {
         prefix = 'NET' + String(networks.get(group)).padStart(3, '0') + '_IP';
       }
       if (!labels.has(key)) {
-        let n = counters.get(prefix) || 0;
-        let label;
-        do {
-          label = '[' + prefix + String(++n).padStart(3, '0') + ']';
-        } while (reserved.has(label));
+        let n = counters.get(prefix) || 0, name;
+        do name = '[' + prefix + String(++n).padStart(3, '0') + ']'; while (reserved.has(name));
         counters.set(prefix, n);
-        labels.set(key, label);
-
+        labels.set(key, name);
       }
       span.label = labels.get(key);
       for (const k of keys) if (!labels.has(k)) labels.set(k, span.label);
-      if (!mapping.has(span.label)) {
-        mapping.set(span.label, value);
-        originals.set(span.label, []);
-      }
-      originals.get(span.label).push(value);
-      counts[type] = (counts[type] || 0) + 1;
-      // A numeric address in JSON needs a quoted placeholder. Exact restore
-      // removes only the quotes inserted by this operation.
-      const quote=span.quoted=jsonNumber(source,start);
-      if (quote) {
-        mapping.quoted ??= new Set();
-        mapping.quoted.add(spansProcessed);
-      }
-      chunks.push(source.slice(offset, start), quote ? '"'+span.label+'"' : span.label);
-      spansProcessed++;
-      offset = end;
     }
-    chunks.push(source.slice(offset));
-    const text = chunks.join('');
-    formats.validate(source, text);
-    const audit = soc.scan(text);
-    const review = [...new Set([...( /\b(?:amsi_event|script_engine\s*:|script_block\s*:)/i.test(source)?['Review embedded script literals for sensitive values before sharing']:[]),...audit.issues.map(x => x.label),
-      ...audit.identities.filter(x => !mapping.has(x.value)).map(x => x.label)])];
-    return { text, mapping, counts, spans, review };
+    return spans;
   }
 
   function restore(text, mapping) {
@@ -441,7 +426,7 @@ const LogMasker = (() => {
     return restore(text, mapping);
   }
 
-  return { find, mask, restore, pack, unpack, parseIP:ip.parse };
+  return { find, label, restore, pack, unpack, parseIP:ip.parse };
 })();
 if (typeof module !== 'undefined') module.exports = LogMasker;
 
