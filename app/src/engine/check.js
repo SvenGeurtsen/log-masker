@@ -22,6 +22,7 @@ const OutputCheck=(()=>{
    while(start<end&&/["'(<{\s]/.test(text[start]))start++;
    while(end>start&&/["')>},;\s]/.test(text[end-1]))end--;
    const raw=text.slice(start,end);
+   if(/^[\d.]+$/.test(raw)&&IdentityRules.inRange(text,start,end))return;
    if(!raw||/^\[?(?:[A-Z0-9]+_(?:IP)?\d{3,}|REDACTED)\]?(?::\d+)?$/.test(raw)||IdentityRules.benign(raw))return;
    // Nothing but labels and punctuation is left.
    if(raw.includes('[')&&!/[\p{L}\d]/u.test(raw.replace(/\[(?:[A-Z0-9]+_(?:IP)?\d{3,}|REDACTED)\]?|\b(?:Bearer|Basic)\b/gi,'')))return;

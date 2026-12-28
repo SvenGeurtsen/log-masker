@@ -210,12 +210,10 @@ el('files').onchange=async e=>{
   try {
     const parts=[];
     for(const f of files){
-      const s=new TextDecoder('utf-8',{fatal:true}).decode(await f.arrayBuffer());
-      if(s.includes('\0'))throw Error('Binary input');
-      parts.push(s);
+      parts.push(TextInput.decode(new Uint8Array(await f.arrayBuffer())));
     }
     if(id===revision)add(parts,files.map(f=>f.name));
-  }catch{fail('Choose UTF-8 text files only.');}
+  }catch{fail('Choose UTF-8 or UTF-16 text files only. Save other files as UTF-8 first.');}
 };
 function manual(s) {
   if(!s.trim()||/[\r\n]/.test(s))return say('Select a value on one line.');

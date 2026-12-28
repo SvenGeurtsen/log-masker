@@ -30,6 +30,7 @@ const LogMasker = (() => {
         const v=source.slice(match.start,match.end);
         if (extended.benign(v)) return;
         if (match.type==='DOMAIN' && DomainNames.shared(v)) return;
+        if (match.hex && extended.inRange(source,match.start,match.end)) return;
         if (match.type!=='SECRET' && policy.keep?.(v)) return;
         if ((match.type==='USER'||match.type==='PERSON') && extended.genericUser(v)) return;
         // An unquoted object or array after a JSON key is structure, not a value.
@@ -128,7 +129,7 @@ const LogMasker = (() => {
       }
     }
     const info=IC.inspect(source);
-    fieldBarriers.push(...eventFields);
+    for(const f of eventFields)fieldBarriers.push(f);
     eventFields.sort((a,b)=>a[0]-b[0]);
     const inEventField=(a,b)=>{let l=0,h=eventFields.length;while(l<h){const m=(l+h)>>1;if(eventFields[m][1]<=a)l=m+1;else h=m}return l<eventFields.length&&eventFields[l][0]<b};
     // Standalone FQDNs can start with technical words like vpn or dns.
