@@ -53,6 +53,11 @@ const SourceRules=(()=>{
    if(system.test(v)||(['USER','PERSON'].includes(type)&&IdentityRules.genericUser(v))){protect(start,start+v.length);return}
    if(/^S-1-\d/.test(v)||/^[\da-f]{8}-[\da-f]{4}-/i.test(v))return;
    if(/^[^\s@\\]+@[^\s@\\]+\.[^\s@\\]+$/.test(v))return put('EMAIL',start,start+v.length,field);
+   // "Mila Bos (mbos)" and "Mila Bos (mbos@maple.example)" hold two values.
+   const both=type==='PERSON'&&/^([^()<>[\]]{2,80}?)\s*[(<[]\s*([^\s()<>[\]]{2,120})\s*[)>\]]$/.exec(v);
+   if(both){value('PERSON',start,both[1],field);return value('USER',start+v.lastIndexOf(both[2]),both[2],field)}
+   // An "account" can be a customer.
+   if(type==='USER'&&/\s(?:B\.?V\.?|N\.?V\.?|LLC|Ltd\.?|Inc\.?|GmbH|PLC|Stichting|Group|Groep|Holding)$/.test(v))type='ORG';
    if(type==='USER'){
     const du=/^([^\\/\s]+)(\\+)([^\\]+)$/.exec(v);
     if(du){value('DOMAIN',start,du[1],field);return value('USER',start+du[1].length+du[2].length,du[3],field)}
@@ -71,9 +76,11 @@ const SourceRules=(()=>{
   // A field whose name tells the role of its value, without being in the lists above.
   const open=/^(?:path|pad|url|uri|command|cmd|line|message|msg|melding|bericht|description|omschrijving|detail|details|text|tekst|query|note|comment|opmerking|title|titel|onderwerp|reason|reden|raw|body|content|data|arguments|args|statement|output|input|log|value|waarde|file|filename|bestand|document|folder|map|share|link|address|adres)$/;
   function judge(key,start,raw,{loose=false,inner=''}={}){
-   const role=Roles.field(key);if(!role)return;
+   const role=Roles.field(key);
    let v=raw.trim();start+=raw.indexOf(v);
    if(!v||empty.test(v))return;
+   // An unknown field with a value that only fits a machine or an account.
+   if(!role){const kind=!inner&&/^[\w$-]+$/.test(v)&&!Roles.object(v)&&!Roles.port(v)&&DeviceNames.kind(v);if(kind)value(kind==='host'?'HOST':'USER',start,v,key);return}
    if(role.technical){if(!/\s/.test(v)&&!open.test(Roles.split(key).at(-1))&&!inner&&v.length<80)technical(start,start+v.length);return}
    const {type,strong}=role;
    if(type==='USER'||type==='PERSON')return people(start,v,key,loose);
@@ -81,7 +88,7 @@ const SourceRules=(()=>{
     const m=/^[^\s,;()[\]]+/.exec(v);if(!m||!loose&&m[0].length<v.length&&!/^\s*[(,;[]/.test(v.slice(m[0].length)))return;
     const name=m[0].replace(/[.:]+$/,'');
     // Without a closing mark the rest may be a sentence or a full name.
-    if(loose&&m[0].length<v.length&&!/\d|-/.test(name))return;
+    if(loose&&m[0].length<v.length&&!/\d|-/.test(name)&&!/^\s*[([]/.test(v.slice(m[0].length)))return;
     if(machine(name,strong))value('HOST',start,name,key);return;
    }
    if(type==='DOMAIN'){if(/^[\w.-]{2,253}$/.test(v)&&!/^[\d.]+$/.test(v)&&!Lexicon.certain(v)&&(/^[A-Z][A-Z\d-]+$/.test(v)||DomainNames.real(v)))value('DOMAIN',start,v,key);return}
@@ -91,7 +98,7 @@ const SourceRules=(()=>{
   // only be a name and does not end on a word for a rule, a job or a release.
   function machine(v,strong){
    if(v.length<2||/^[\d.,:%+-]+$/.test(v)||/[\/\\=<>{}"]/.test(v)||/^[\da-f-]{24,}$/i.test(v)||Lexicon.certain(v)||/^(?:localhost|any|all|self|other|yes|no|mobile|tablet|phone|browser|unmanaged|managed|multiple|various)$/i.test(v))return false;
-   if(Roles.port(v))return false;
+   if(Roles.port(v)||Products.certain(v)||strong&&Products.known(v)&&/^[A-Z]+-?\d+$/.test(v)&&/^(?:ORA|MSB|NU|AADSTS|ERR|KB|CVE|CRC)/.test(v))return false;
    return strong?!/^\d+$/.test(v):Roles.nameLike(v)&&!Roles.object(v);
   }
   // A field for a person holds an account, a full name, or both: "Mila Bos (mbos)".
@@ -265,7 +272,11 @@ const SourceRules=(()=>{
   }
   for(const m of text.matchAll(/(?<!\d)(?<!\d[-_])(\d{1,3}(?:[-_]\d{1,3}){3})(?![\d]|[-_]\d)/g)){
    const a=ip.parse(m[1].replace(/[-_]/g,'.'));
-   if(a&&(known?.has(a.hex)||/(?:^|[^a-z])ip[-_]?$/i.test(text.slice(Math.max(0,m.index-4),m.index))))put(a.type,m.index,m.index+m[0].length,'Address in name',a);
+   if(a&&(known?.has(a.hex)||/(?:^|[^a-z])ip[-_]?$/i.test(text.slice(Math.max(0,m.index-4),m.index)))){
+    // The whole name ip-10-0-0-1. With a domain behind it, only the address itself.
+    const own=/(?:^|[^a-z\d-])ip[-_]$/i.test(text.slice(Math.max(0,m.index-4),m.index))&&text[m.index+m[0].length]!=='.'?3:0;
+    put(a.type,m.index-own,m.index+m[0].length,'Address in name',a);
+   }
   }
   for(const m of text.matchAll(/(?<![\w.%+-])([\w.+-]{1,64})(\[@\]|\(at\)|\[at\]|@|%40)([a-z0-9-]+(?:(?:\[\.\]|\(\.\)|\[dot\]|\.)[a-z0-9-]+)+)/gi)){
    if(m[2]==='@'&&!/[[(]/.test(m[3]))continue;

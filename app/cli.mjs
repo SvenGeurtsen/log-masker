@@ -29,7 +29,8 @@ Options for mask
 The passphrase for mappings comes from LOG_MASKER_PASSPHRASE (12 characters or more).
 
 Exit codes
-  0  finished, only with --unattended, complete and without open warnings
+  0  finished, only with --unattended, complete, without open warnings and only for
+     sources and fields that Log Masker knows
   1  error
   2  output written, a person must review it
   3  blocked, a credential may still be readable, no output for that file
@@ -132,7 +133,7 @@ export async function maskFiles(files,out,options={}){
   const documents=[],total=RunStatus.coverage()
   const add=(entry,r)=>{
     for(const [k,n] of Object.entries(r.counts))entry.masked[k]=(entry.masked[k]||0)+n
-    entry.spans+=r.reviewSpans.length
+    entry.spans+=r.reviewSpans.length;entry.unknown||=r.unknownLine>0
     for(const g of r.findings){
       const key=g.severity+'/'+g.type,x=entry.findings.get(key)||{severity:g.severity,category:g.type,count:0,lines:[]};entry.findings.set(key,x);x.count+=g.count
       for(const i of g.items)if(x.lines.length<20)x.lines.push(i.line+entry.offset)
@@ -194,7 +195,7 @@ export async function maskFiles(files,out,options={}){
     const stats=RunStatus.summary(total,{embedded:true,model:base.model,documents:files.length,durationMs:Date.now()-started})
     if(stats.model.requested&&stats.model.available){stats.model.read=Math.min(stats.model.read,stats.lines)}
     for(const [i,o] of finished.entries()){
-      const e=o.entry,findings=[...e.findings.values()],status=RunStatus.of(stats,findings.map(f=>({severity:f.severity,count:f.count})),e.spans)
+      const e=o.entry,findings=[...e.findings.values()],status=RunStatus.of(stats,findings.map(f=>({severity:f.severity,count:f.count})),e.spans,e.unknown)
       const target=path.join(out,e.target.name)
       if(status.exportable){
         if(mapping){
@@ -204,9 +205,9 @@ export async function maskFiles(files,out,options={}){
         }
         fs.renameSync(o.part,target)
       }
-      documents.push({document:i+1,output:status.exportable?e.target.name:null,state:status.state,lines:e.lines,masked:e.masked,warnings:status.warnings,findings})
+      documents.push({document:i+1,output:status.exportable?e.target.name:null,state:status.state,reasons:status.reasons,lines:e.lines,masked:e.masked,warnings:status.warnings,findings})
     }
-    const all=documents.flatMap(d=>d.findings),status=RunStatus.of(stats,all,finished.reduce((n,o)=>n+o.entry.spans,0))
+    const all=documents.flatMap(d=>d.findings),status=RunStatus.of(stats,all,finished.reduce((n,o)=>n+o.entry.spans,0),finished.some(o=>o.entry.unknown))
     return {version,state:status.state,complete:status.complete,reasons:status.reasons,approval:'required',exitCode:RunStatus.exitCode(status,{unattended,modelRequired:modelMode==='required'}),coverage:stats,warnings:status.warnings,documents}
   }finally{cleanup()}
 }

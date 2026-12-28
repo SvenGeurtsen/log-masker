@@ -23,7 +23,8 @@ const RunStatus=(()=>{
  }
  const count=(findings,level)=>findings.reduce((n,f)=>n+(f.severity===level?f.count:0),0);
  // findings: verification groups of one document or of the whole project.
- function of(stats,findings=[],masked=0){
+ // unknown: at least one line belongs to no source or field that the engine knows.
+ function of(stats,findings=[],masked=0,unknown=false){
   const warnings={critical:count(findings,'critical'),high:count(findings,'high'),medium:count(findings,'medium'),info:count(findings,'info')};
   const reasons=[];
   if(stats.cancelled)reasons.push('cancelled');
@@ -33,22 +34,24 @@ const RunStatus=(()=>{
   if(!stats.embedded.requested||(stats.lines&&!stats.embedded.read))reasons.push('rules-only');
   else if(stats.embedded.read<stats.lines)reasons.push('embedded-partial');
   if(warnings.high||warnings.medium)reasons.push('warnings');
+  if(unknown)reasons.push('unknown-source');
   if(!masked)reasons.push('nothing-masked');
   if(!stats.model.requested)reasons.push('browser-only');
   const has=r=>reasons.includes(r);
-  const state=has('cancelled')?'cancelled':has('credential')?'blocked':has('model-unavailable')?'model-unavailable':has('rules-only')?'rules-only':has('model-partial')||has('embedded-partial')?'partial':has('warnings')||has('nothing-masked')?'review-required':'ready';
+  const state=has('cancelled')?'cancelled':has('credential')?'blocked':has('model-unavailable')?'model-unavailable':has('rules-only')?'rules-only':has('model-partial')||has('embedded-partial')?'partial':has('warnings')||has('unknown-source')||has('nothing-masked')?'review-required':'ready';
   // Complete only says that everything requested was read. It says nothing about safety.
   const complete=!['cancelled','model-unavailable','rules-only','partial'].includes(state)&&!has('model-partial')&&!has('embedded-partial')&&!has('model-unavailable')&&!has('rules-only');
   return {state,level:state==='blocked'||state==='cancelled'?'red':state==='ready'?'ready':'amber',reasons,complete,exportable:state!=='blocked'&&state!=='cancelled',approval:'required',warnings};
  }
- // 0 is only possible when the caller asked for unattended use and nothing is open.
+ // 0 is only possible when the caller asked for unattended use, nothing is open and every
+ // line belongs to a known source.
  const exitCodes={done:0,error:1,review:2,blocked:3,model:4,incomplete:5};
  function exitCode(status,{unattended=false,modelRequired=false}={}){
   if(status.state==='cancelled')return exitCodes.incomplete;
   if(status.state==='blocked')return exitCodes.blocked;
   if(status.reasons.includes('model-unavailable'))return modelRequired?exitCodes.model:exitCodes.review;
   if(!status.complete)return exitCodes.incomplete;
-  return unattended&&!status.warnings.high&&!status.warnings.medium&&!status.reasons.includes('nothing-masked')?exitCodes.done:exitCodes.review;
+  return unattended&&!status.warnings.high&&!status.warnings.medium&&!status.reasons.includes('unknown-source')&&!status.reasons.includes('nothing-masked')?exitCodes.done:exitCodes.review;
  }
  return {coverage,merge,summary,of,percent,exitCode,exitCodes};
 })();

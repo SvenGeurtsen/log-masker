@@ -34,6 +34,7 @@ const Entities=(()=>{
   // 2. Places and people that the project already knows, then repeated identities.
   Positions.learn(docs,all,policy);
   spread(docs,all,policy,evidence);
+  settle(docs,all);
   // 3. Join notations of one host or account when the match is unambiguous.
   const bare=new Set(),full=new Map(),users=new Set(),mail=new Map();
   const note=(type,v)=>{
@@ -50,6 +51,8 @@ const Entities=(()=>{
   all.forEach((spans,i)=>spans.forEach(s=>{
    if(s.hex||s.client)return;
    const v=canon(i,s);
+   // One device has one label, also when a saved project knows it by its other name.
+   if(s.type==='HOST'||s.type==='FIREWALL')s.keys=[s.type+'/'+v,(s.type==='HOST'?'FIREWALL/':'HOST/')+v];
    if(s.type==='HOST'||s.type==='DOMAIN'){
     const k=v.split('.')[0];
     const saved=policy.workspace?.labels;
@@ -62,26 +65,46 @@ const Entities=(()=>{
   }));
   return all;
  }
+ // One value gets one type in the whole project. A named field counts most, then a rule,
+ // then a model. Two named fields only settle the two words for a device.
+ const soft=/^(?:Device name|Device in text|Name next to an address|Session|Same place|Same column|Repeated identity)$/;
+ function settle(docs,all){
+  const seen=new Map(),kinds=new Set(['HOST','FIREWALL','USER','PERSON','ORG','DOMAIN','LOCATION','IDENTIFIER','INCIDENT','LICENSE']);
+  const each=f=>all.forEach((spans,i)=>{for(const s of spans)if(!s.hex&&kinds.has(s.type))f(s,low(docs[i].slice(s.start,s.end)))});
+  each((s,v)=>{const m=seen.get(v)||seen.set(v,new Map()).get(v),x=m.get(s.type)||{sure:0,rule:0,model:0};x[s.detector==='ner'?'model':s.sure&&!soft.test(s.field||'')?'sure':'rule']++;m.set(s.type,x)});
+  const winner=new Map();
+  for(const [v,m] of seen)if(m.size>1){
+   const order=[...m].sort((a,b)=>(b[1].sure>0)-(a[1].sure>0)||b[1].sure-a[1].sure||(b[1].rule>0)-(a[1].rule>0)||b[1].rule-a[1].rule||b[1].model-a[1].model||(a[0]==='HOST'?-1:1));
+   winner.set(v,{type:order[0][0],m});
+  }
+  if(winner.size)each((s,v)=>{const w=winner.get(v);if(!w||w.type===s.type)return;
+   const device=t=>t==='HOST'||t==='FIREWALL';
+   if(!w.m.get(s.type).sure||device(s.type)&&device(w.type))s.type=w.type;
+  });
+ }
  function spread(docs,all,policy,evidence=[]){
-  const single=new Map(),phrases=new Map(),phrase=/^\p{Lu}[\p{L}.'-]*(?: [\p{L}.'-]+)+$/u;
-  const learn=(type,v)=>{
+  const single=new Map(),exact=new Map(),phrases=new Map(),phrase=/^\p{Lu}[\p{L}.'-]*(?: [\p{L}.'-]+)+$/u;
+  const learn=(type,v,sure)=>{
    const k=low(v);
    if(!['USER','HOST','FIREWALL','SERIAL'].includes(type)||!/^[\w.$-]+$/.test(v)||policy[type]===false)return false;
    if(IdentityRules.genericUser(k)||/^\d+$/.test(k)&&k.length<8)return true;
    if(/[\d_.-]/.test(k)&&/[a-z\d]{3}/.test(k)?k.length>=4:k.length>=5&&!IC.isWord(k))single.set(k,type);
+   // An ordinary word in a named field, such as user=pepper. Repeated only in that spelling,
+   // and never for the words that every log uses.
+   else if(sure&&k.length>=3&&['USER','HOST','FIREWALL'].includes(type)&&!Lexicon.certain(v)&&!Roles.object(v))exact.set(v,type);
    return true;
   };
-  evidence.forEach(([t,v])=>{if(!learn(t,v)&&['PERSON','ORG'].includes(t)&&policy[t]!==false&&phrase.test(v)&&v.length>=6)phrases.set(v,t)});
+  evidence.forEach(([t,v,kind])=>{if(!learn(t,v,kind==='sure')&&['PERSON','ORG'].includes(t)&&policy[t]!==false&&phrase.test(v)&&v.length>=6)phrases.set(v,t)});
   all.forEach((spans,i)=>spans.forEach(s=>{
    if(s.hex||policy[s.type]===false)return;
    const v=docs[i].slice(s.start,s.end);
-   if(learn(s.type,v))return;
+   if(learn(s.type,v,s.sure))return;
    if(['PERSON','ORG'].includes(s.type)&&phrase.test(v)&&v.length>=6&&(s.detector!=='ner'||s.score>=.8))phrases.set(v,s.type);
   }));
   docs.forEach((text,i)=>{
    const spans=all[i],found=[];let at=0;
-   if(single.size)for(const m of text.matchAll(/[\p{L}\d_$-]+(?:\.[\p{L}\d_$-]+)*/gu)){
-    const take=(v,start)=>{const t=single.get(low(v));if(t)found.push({type:t,start,end:start+v.length});return !!t};
+   if(single.size||exact.size)for(const m of text.matchAll(/[\p{L}\d_$-]+(?:\.[\p{L}\d_$-]+)*/gu)){
+    const take=(v,start)=>{const t=single.get(low(v))||exact.get(v);if(t)found.push({type:t,start,end:start+v.length});return !!t};
     if(take(m[0],m.index)||!m[0].includes('.'))continue;
     let p=m.index;for(const part of m[0].split('.')){if(part.length>=5)take(part,p);p+=part.length+1}
    }

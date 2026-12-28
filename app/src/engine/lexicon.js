@@ -16,6 +16,12 @@ const Lexicon=(()=>{
   if(names.has(w))return false;
   if(small.has(w)||dutch.has(w)||technical.has(w)||programs.has(w)||IC.isWord(w))return true;
   for(const end of ['en','e','s','n','t','ed','ing','de','te','er','ers','je'])if(w.endsWith(end)&&w.length-end.length>=4&&(dutch.has(w.slice(0,-end.length))||technical.has(w.slice(0,-end.length))))return true;
+  if(compound(w))return true;
+  return false;
+ }
+ // Two ordinary words in one, such as "klantomgeving" and "terugbelverzoek".
+ function compound(word){
+  const w=base(word);if(names.has(w))return false;
   if(w.length>=8)for(let i=3;i<=w.length-3;i++){const a=w.slice(0,i),b=w.slice(i);if((dutch.has(a)||technical.has(a)||a.endsWith('s')&&dutch.has(a.slice(0,-1)))&&a.length>=4&&(dutch.has(b)||technical.has(b))&&b.length>=3)return true}
   return false;
  }
@@ -32,5 +38,5 @@ const Lexicon=(()=>{
  // Words that occur in every log. The broad English list also holds words that make a
  // good name, such as maple or falcon, so a word outside this set may be one.
  const certain=word=>{const w=base(word);return !names.has(w)&&(small.has(w)||dutch.has(w)||technical.has(w)||programs.has(w))};
- return {known,strict,certain,name:w=>names.has(base(w))};
+ return {known,strict,certain,compound,name:w=>names.has(base(w))};
 })();

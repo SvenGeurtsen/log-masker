@@ -1,0 +1,44 @@
+// Names that belong to a product, a standard or an error, never to a customer. Collected
+// from public product, package and error code documentation, not from customer logs.
+const Products=(()=>{
+ const set=s=>new Set(s.trim().split(/\s+/));
+ // Software, services and vendors. A version may follow: tomcat9, node-v24.
+ const software=set(`acronis activemq adobe afas airflow akamai alpine anaconda angular ansible antivirus apache apparmor arcserve artifactory asterisk atlassian autotask avast avaya avamar azure backupexec barracuda bash bind bitbucket bitlocker bitwarden
+  cassandra celery centos ceph checkmk chef chrome chromium cisco citrix clamav clickhouse cloudflare cloudwatch cohesity commvault confluence connectwise consul containerd coredns cortex couchbase couchdb cpanel crowdstrike cups cyberark cylance
+  darktrace datadog dbeaver debian defender dell django docker dotnet dovecot drupal duo dynatrace edge elasticsearch elastic entra envoy epic eset etcd exact exchange excel exim express fail2ban falco fedora filebeat firefox flannel flask fluentbit fluentd forcepoint fortigate forticlient fortinet freepbx freeradius
+  gcc genesys ghostscript git gitea github gitlab glassfish glibc glpi golang gradle grafana graylog greenbone gunicorn hadoop haproxy harbor helm heroku hibernate hive httpd huawei hyperv iis imperva influxdb intune istio ivanti jamf java javascript jboss jenkins jetty jira joomla jquery juniper jupyter kafka kaseya keepalived kerberos kernel keycloak kibana kong kotlin kubectl kubelet kubernetes
+  laravel lastpass lenovo letsencrypt libreoffice libreswan linux log4j logstash lync magento mailchimp mariadb maven mattermost mcafee memcached meraki metricbeat microsoft mimecast minio mongodb mongo mosquitto mssql mulesoft munin mysql nagios ncentral netapp netbackup netdata netscaler netsuite nexus nginx ninjaone node nodejs nomad notepad npm nutanix
+  office okta onedrive openjdk openldap openshift openssh openssl openstack openvpn openvas openwrt opnsense oracle orion outlook packetbeat palo panorama papercut patroni percona perl pfsense pgadmin pgbouncer php phpmyadmin plesk podman postfix postgres postgresql powerbi powerpoint powershell prometheus proofpoint proxmox prtg puppet python pytorch qlik qradar qualys quickbooks
+  rabbitmq rancher rapid7 react redhat redis rhel rocky ruby rust rubrik sage salesforce saltstack samba sap scala selenium sendmail sentinelone sentry sentinel servicenow sharepoint skype slack snort snowflake solarwinds solr sonarqube sonicwall sonos sophos spark splunk spring springboot sqlite squid strongswan sublime sudo suricata suse swift symantec symfony synology systemd
+  tableau tailscale tanium teams teamviewer telegraf tenable tensorflow terraform thunderbird tomcat topdesk traefik trellix trendmicro truenas twilio typescript ubuntu umbraco umbrella unifi unbound varnish vault veeam velero veritas vim virtualbox visio vmware vsphere vue wazuh weblogic webpack webex websphere wildfly winlogbeat winrar winscp winzip wireguard wireshark wordpress wsl wsus xampp yealink zabbix zendesk zeek zookeeper zoom zscaler zimbra
+  excel word access publisher project onenote copilot libssl libc zlib curl wget rsync numpy pandas eslint babel vite nextjs nuxt svelte ember`);
+ // Programs and services of operating systems.
+ const programs=set(`acpid agetty apt atd auditd avahi bluetoothd chronyd colord cron crond cupsd dbus dhclient dhcpd dmesg dnsmasq dockerd dracut firewalld fstrim getty gdm gssproxy irqbalance iptables iscsid journalctl journald kthreadd ksoftirqd kworker launchd lightdm logind logrotate lvmetad mdadm mdnsresponder modprobe multipathd named networkd networkmanager nfsd nftables nscd nslcd ntpd oomd opendirectoryd pacman polkitd qmgr rpcbind rngd rsyslogd rtkit runc securityd smartd smbd snapd snmpd spotlight sshd sssd syslogd timesyncd tuned udevd udisksd upowerd useradd vmtoolsd winbindd wickedd wpa xinetd yum zypper
+  audiodg certutil cmd conhost csrss ctfmon dfsr dismhost dllhost dns dwm explorer fontdrvhost iexplore inetinfo ismserv kernel32 lsaiso lsass lsm mmc mpcmdrun mshta msiexec msmpeng msdtc mstsc netlogon ntdll ntoskrnl ntfrs powercfg regedit regsvr32 rundll32 runtimebroker schtasks searchindexer services sihost slui smss spoolsv sqlservr svchost sysmon system taskeng taskhostw taskmgr trustedinstaller unsecapp userinit vmms vmwp w32time w3wp werfault wininit winlogon winrm wlanext wmiprvse wscript wuauclt wuauserv
+  hostd vpxa vpxd vobd vmkernel vmkwarning fdm vmnic esxcli qemu libvirtd virtlogd calico cilium kubeproxy kubeadm argocd crio postmaster pgagent mysqld mongod slapd winbind netfilter gunicorn uwsgi supervisord pm2 celerybeat beat worker sidekiq puma unicorn passenger node_exporter blackbox alertmanager pushgateway`);
+ // Series of printers, switches, servers, phones and access points.
+ const hardware=/^(?:laserjet|officejet|deskjet|pagewide|bizhub|imagerunner|imagepress|ecosys|taskalfa|versalink|altalink|workcentre|phaser|lexmark|proliant|poweredge|powervault|powerstore|thinkpad|thinkcentre|thinksystem|thinkstation|elitebook|elitedesk|probook|prodesk|latitude|optiplex|inspiron|smart-ups|symmetra|catalyst|aironet|nexus|meraki|unifi|edgeswitch|edgerouter|aruba|instanton|procurve|officeconnect|fortiap|fortiswitch|fortiweb|flexvpn|storwize|netapp|equallogic|qnap|diskstation|rackstation|polycom|snom|grandstream|yealink|avaya|simatic|sinamics|modicon|compactlogix|controllogix|raspberry)\b/i;
+ const models=/^(?:C(?:9[1-6]|38|37|29|36)\d\d[A-Z]{0,2}|WS-C\d{4}\w*|ASR\d{3,4}|ISR\d{3,4}|N[2-9]K|EX[2-9]\d{3}|QFX\d{4,5}|SRX\d{3,4}|PA-\d{3,4}|FGT?-?\d{2,4}[A-F]?|FG-\d+[A-Z]|AP-?\d{3}|MR\d{2}|SN2\d{3}|DL\d{3}|ML\d{3}|BL\d{3}|R[2-9]\d{2,3}(?:XS|XD)?|DS\d{3,4}(?:XS|PLUS)?|RS\d{3,4}(?:XS)?|CP-\d{4}|SIP-T\d\d\w?|VVX\d{3}|ME\d{4}|S7-\d{3,4}|ET200\w*|MFC-\w+|DCP-\w+|HL-\w+|WF-\w+|TM-[A-Z]\d+|ZD\d{3}|QSFP\d*|SFP|SFP-\w+-\w+|SFP28|DDR\d|PCI-?E?\d?|CAT\d\w?|LTO-?\d|RAID-?\d+|M365-[A-Z]\d|E[135]-\w+|[XWE]\d-\d{4}\w*)(?:[-+/]\w+)*$/i;
+ // Families of error codes, advisories, tickets and standards, followed by a number.
+ const families=/^(?:ORA|MSB|NU|LNK|AADSTS|ERR|ERROR|SEV|PLS|TNS|SQLSTATE|SQLCODE|DB2|DSN|IGD|HTTPS?|WCF|EVENTID|EVENT|KB|CVE|CWE|CAPEC|GHSA|RHSA|USN|ZDI|EDB|RFC|ISO|IEC|IEEE|NEN|DIN|NIST|STOP|BSOD|HRESULT|EXIT|SIG|INC|CHG|REQ|RITM|SCTASK|PRB|TKT|TICKET|WO|BUG|CRC|UTF|UCS|LATIN|BLAKE|IPV|IPX|NTFS|XFS|SATA|SAS|MTU|MSS|DSCP|VRF|ASN|PCI|SCSI|SOC|FIPS|OWASP|MITRE|CIS|STIG|LTS|RFID)[-_ ]?(?:0X)?\d/i;
+ // Short ones only count without a hyphen and with few digits: CS0246, E1001, SMB3.
+ const short=/^(?:CS|TS|CA|RS|VB|FS|MSB|E|W|ID|MS|CP|UTF|SP|CU|SMB|NTLM|TLS|SSL|TCP|UDP|EXT|FAT|ZFS|RAID|SNMP|SSH|WPA|ARM|AMD|X|WIN|RC|GA)v?\d{1,4}(?:\.\d+)*$/;
+ const bare=v=>v.toLowerCase().replace(/(?:[-_.]?v?\d+(?:[._]\d+)*(?:[a-z]\d*)?|[-_](?:x64|x86|amd64|arm64))$/i,'');
+ const crypto=/^(?:AES|3?DES|RC4|RSA|DSA|ECDSA|ECDHE?|DHE?|SHA|MD5|HMAC|CHACHA20|POLY1305|CURVE25519|X25519|ED25519|GCM|CBC|CTR|PSK|BCRYPT|ARGON2(?:id|i|d)?|SCRYPT|PBKDF2)\d*(?:[-_](?:AES|DES|RC4|RSA|DSA|ECDSA|SHA|MD5|GCM|CBC|CTR|CCM|PSK|POLY1305|CHACHA20|EDE|WITH|HMAC|OAEP|PSS|PKCS|\d)\w*)*$/i;
+ const memory=new Map();
+ function known(v){
+  let r=memory.get(v);
+  if(r===undefined){r=decide(v);if(memory.size<50000)memory.set(v,r)}
+  return r;
+ }
+ const code=v=>families.test(v)&&!/^(?:ID|WO|SIG|SOC|REQ)[-_]?\d{5,}$/i.test(v)||short.test(v)||/^(?:cp125\d|cp850|arm64|x86|i[3579]86|win(?:7|8|10|11)|x64|http2|http3|cat[5-8]e?)$/i.test(v);
+ function decide(v){
+  if(software.has(v.toLowerCase())||programs.has(v.toLowerCase())||hardware.test(v)||models.test(v)||code(v)||crypto.test(v))return true;
+  const b=bare(v);if(b!==v.toLowerCase()&&(software.has(b)||programs.has(b)))return !/^(?:access|project|word|edge|node|harbor|vault|beat|worker|dns|system|services|express|exact|orion|epic|sage|umbrella|hive|spark|consul|nomad|ember|swift|nexus|elastic|duo|publisher)$/.test(b)||/v?\d+\.\d|v\d/i.test(v);
+  // A program of a product: k8s-api, qemu-ga, node_exporter, systemd-logind.
+  const p=v.toLowerCase().split(/[-_]/);return p.length>1&&p.length<4&&!/\d/.test(v)&&(programs.has(p[0])||software.has(p[0])&&!/^(?:access|project|word|edge|node|harbor|vault|express|exact|orion|epic|sage|umbrella|hive|spark|office|java|ember|swift)$/.test(p[0]));
+ }
+ // A word that is a product and rarely anything else, for fields that name a machine.
+ const certain=v=>(software.has(v.toLowerCase())||programs.has(v.toLowerCase()))&&!/^(?:access|project|word|edge|node|harbor|vault|beat|worker|express|exact|orion|epic|sage|umbrella|hive|spark|consul|nomad|ember|swift|nexus|elastic|duo|publisher|spring|rust|atom|chef|puppet|helm|kong|falco|java|python|ruby|swan|sentinel|cortex|juniper|alpine|sophos|beat|anaconda|fedora|mosquito|flask|glances|hadoop|phoenix|envoy|traefik)$/i.test(v);
+ return {known,certain};
+})();

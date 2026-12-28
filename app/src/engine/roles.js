@@ -13,7 +13,7 @@ const Roles=(()=>{
  // Machines that carry a name of their own.
  const host=set(`host hostname computer computername machine machinename workstation werkstation workplace werkplek node nodename server servername endpoint device devicename
   toestel apparaat asset pc laptop desktop router switch firewall printer copier hypervisor vm vmname appliance sensor collector scanner terminal kiosk nas controller
-  ci box rig fqdn netbios machineid hostid deviceid nodeid gateway accesspoint camera bastion jumphost mainframe afdrukserver printserver`);
+  ci box rig fqdn standby broker hypervisorhost netbios machineid hostid deviceid nodeid gateway accesspoint camera bastion jumphost mainframe afdrukserver printserver`);
  // One side of a connection or a copy. Often a machine, but also a program or a table.
  const side=set(`client source src destination dest dst target origin peer remote upstream downstream backend frontend station system systeem instance bron doel herkomst bestemming from to on
   sender receiver relay proxy unit emitter agenthost responder requesthost paal centrale`);
@@ -72,7 +72,9 @@ const Roles=(()=>{
   const head=w.at(-1),before=w.at(-2)||'';
   if(/^(?:by|door)$/.test(head))return !before||done.test(before)?technicalAct.test(before)?technical:is('USER'):null;
   if(/^(?:to|aan|for|voor)$/.test(head)&&done.test(before))return is('USER');
+  if(/^(?:on|op)$/.test(head)&&/^(?:installed|running|deployed|hosted|executed|ran|mounted|seen|geinstalleerd|uitgevoerd|gezien)$/.test(before))return is('HOST');
   if(/^(?:on|op)$/.test(head)&&done.test(before))return technical;
+  if(/^(?:aangemeld|ingelogd)$/.test(head)||head==='in'&&/^(?:logged|signed)$/.test(before))return is('USER');
   if(/^(?:as|als)$/.test(head)&&before)return is('USER');
   if(head==='agent'&&before==='user'||/^(?:operating|file|besturings|ticket|payment)$/.test(before)&&/^(?:system|systeem)$/.test(head))return technical;
   // "Number: INC0012345" is the number of a ticket.
@@ -101,7 +103,9 @@ const Roles=(()=>{
   dim fact staging landing raw curated stream events clicks orders letter letters backlog inbox outbox ingress egress retention
   auth authentication authorization login logon signin sso mfa otp radius saml oauth handshake negotiation
   travel phishing malware ransomware spam bruteforce scanning sweep beaconing exfiltration tunneling
+  qos mgmt dlp iban dmz lan wan guest voip voice nat waf sqli xss ids ips geo acl scheduler reader writer watcher discovery prio pending raw quorum graph chain std
   baseline benchmark standard guideline control controls requirement edition preview nightly weekly daily hourly monthly yearly bookworm noble jammy focal backports`);
+ const lead=/^(?:allow|deny|permit|block|drop|reject|outbound|inbound|cleanup|quarantine|split|rotate|sync|copy|patch|update|nightly|weekly|daily|hourly|monthly|retention|geo|acl|snat|dnat|nat|waf|ids|ips|dlp|mfa|require|disable|enable|no|baseline|build|release|hotfix)$/;
  const pieces=v=>v.split(/[-_.\s/]+|(?<=[a-z])(?=[A-Z])|(?<=[A-Za-z])(?=\d)|(?<=\d)(?=[A-Za-z])/).filter(Boolean);
  // Is a compound a name for a rule, job, release or protocol?
  const compound=new Map();
@@ -110,14 +114,23 @@ const Roles=(()=>{
   if(r===undefined){r=judge(v);if(compound.size<50000)compound.set(v,r)}
   return r;
  }
+ // A role, an environment and a number make a machine: web-prd-13.
+ const environment=/^(?:[a-z]{2,8}[-_])?(?:web|www|app|api|db|sql|mq|cache|proxy|mail|mx|smtp|ftp|file|fs|print|auth|sso|ldap|dc|dns|vpn|gw|fw|lb|git|ci|build|log|mon|monitor|search|es|kafka|redis|backup|bkp|storage|nas|front|frontend|back|backend|portal|shop|crm|erp|hr|bi|etl|job|batch|srv|server|vm|node|host|k8s|jump|bastion)[-_]?(?:prd|prod|acc|acpt|tst|test|dev|uat|stg|staging|ota|dr|lab|qa)[-_]?\d{1,3}[a-z]?$|^(?:dev|tst|test|acc|prd|prod|ota|uat|stg|qa)_[a-z]{2,5}_\d{1,3}$/i;
  function judge(v){
+  if(environment.test(v)||/^(?:svc|sa|adm|admin|srv|beh|ext|usr)[-_.][a-z]/i.test(v))return false;
+  if(Products.known(v))return true;
   // Protocols and ciphers: NTLMv2, TLSv1.3, EAP-TTLS, X25519.
   if(/^(?:IKE|NTLM|TLS|DTLS|SSL|SMB|SNMP|LDAPS?|SAML|OAuth|OIDC|EAP|PEAP|HTTP|HTTPS|SSH|SFTP|FTP|RDP|NFS|DNS|DNSSEC|DKIM|SPF|DMARC|WPA|WEP|TKIP|CCMP|IPSEC|ESP|AH|GRE|BGP|OSPF|LACP|STP|QUIC|HMAC|CHACHA|POLY|CURVE|ED|X)(?:v?[\d._]*|[-_].*)$/i.test(v)&&!/-\d*[a-z]{3,}\d{2,}$/.test(v))return true;
   const words=pieces(v).filter(p=>/[a-z]{2}/i.test(p)).map(p=>p.toLowerCase());
   // One or two letters with a number is an employee or asset number.
   if(!words.length)return !/^[a-z]{1,2}-?\d{4,}$/i.test(v);
+  // An action or a kind of object in front, or "from-to": block-list, rule_guest_4, lan-to-dmz.
+  if(words.length>1&&(lead.test(words[0])||label.has(words[0])&&!host.has(words[0])&&!/^(?:group|key|list|index|port|service|services|worker)$/.test(words[0]))&&!host.has(words.at(-1)))return true;
+  if(/[-_](?:to|vs)[-_]/i.test(v)&&words.length>2||/^(?:sp|cu|kb|rc|ga|prio)\d/i.test(v))return true;
+  if(words.length===1&&/\d/.test(v)&&side.has(words[0])&&!/^(?:relay|proxy|station|unit|system|client|instance)$/.test(words[0]))return true;
   const one=w=>thing.has(w)||acts.has(w)||w.endsWith('s')&&w.length>4&&(thing.has(w.slice(0,-1))||acts.has(w.slice(0,-1)));
-  if(product.test(words[0])&&!/^(?:node|port|disk|pan|go|me|br|te|et|fa|sa|ap|win|ca|br|ge)$/.test(words[0]))return true;
+  const first=(/^[a-z]+/i.exec(v)||[''])[0].toLowerCase();
+  if(product.test(first)&&!/^(?:node|port|disk|pan|go|me|br|te|et|fa|sa|ap|win|ca|br|ge|x|c|v|ed|fw|git|edge|us|eu|af|il|rc|ms|com|lo|te|gi)$/.test(first))return true;
   return words.length>1||/\d/.test(v)?one(words.at(-1))&&!machine.test(words.at(-1)):thing.has(words[0]);
  }
  const machine=/^(?:db|database|web|mail|app|api|proxy|print|printer|file|backup|monitor|storage|log|cache|build|test|dev|prod|office|pos|lab|cam|key|gate|door|box|core|edge|dist|access|sales|finance|hr)$/;
@@ -131,7 +144,7 @@ const Roles=(()=>{
   achilles hector ajax odysseus penelope calypso circe nemesis nike pythia sibyl valhalla asgard midgard olympus elysium babylon atlantis`);
 
  // Network interfaces, terminals and disks. Every machine has the same ones.
- const port=/^(?:eth|ens|eno|enp|wlan|wlp|tun|tap|veth|bond|br|vlan|vsys|vmnic|vmk|vswitch|lo|v?tty|pts|vty|com|lpt|sd[a-z]|nvme|raid|datastore|igb|ixgbe|bge|gp|io|cpu|ge-|xe-|et-|gi|te|fa|port|gigabitethernet|tengigabitethernet|fastethernet|ethernet|loopback|tunnel)[\da-f]*[\d/.:n-]*$/i;
+ const port=/^(?:eth|ens|eno|enp|enx|em|wlan|wlp|wwan|tun|tap|utun|ppp|veth|bond|team|br|br-|virbr|vmbr|docker|cni|flannel|wg|ae|reth|mgmt|irb|vlan|vsys|vmnic|vmk|vswitch|lo|v?tty|ttys|ttyusb|ttyacm|pts|vty|com|lpt|usb|[svx]v?d[a-z]|dm-|md|loop|sr|nvme|zd|raid|datastore|igb|ixgbe|bge|bce|gp|io|cpu|ge-|xe-|et-|gi|te|fa|po|port-?|portchannel|port-channel|gigabitethernet|tengigabitethernet|fastethernet|ethernet|loopback|tunnel)[\da-f]*(?:[\d/.:np-]*)$/i;
 
  // Can this text be a name at all? Ordinary words need a place that asks for a name.
  const certain=w=>Lexicon.certain(w);
@@ -143,10 +156,10 @@ const Roles=(()=>{
   return /\d/.test(v)||/[-_]/.test(v)||!Lexicon.known(v)||theme.has(v.toLowerCase());
  }
  // Words directly in front of a value in running text.
- const machineCue='(?:[Hh]ost(?:name)?|[Ss]erver|[Nn]ode|[Mm]achine|[Ww]orkstation|[Ww]erkstation|[Ww]erkplek|[Ll]aptop|[Cc]omputer|[Tt]oestel|[Aa]pparaat|[Dd]evice|[Ee]ndpoint|PC|pc|VM|vm|[Pp]rinter|[Ss]witch|[Rr]outer|[Ff]irewall|[Gg]ateway|[Tt]erminal|[Hh]ypervisor|[Dd]omain controller|[Dd]omeincontroller|[Ss]ysteem)';
+ const machineCue='(?:[Hh]ost(?:name)?|[Ss]erver|[Nn]ode|[Mm]achine|[Ww]orkstation|[Ww]erkstation|[Ww]erkplek|[Ll]aptop|[Cc]omputer|[Tt]oestel|[Aa]pparaat|[Dd]evice|[Ee]ndpoint|PC|pc|VM|vm|[Pp]rinter|[Ss]witch|[Rr]outer|[Ff]irewall|[Gg]ateway|[Tt]erminal|[Hh]ypervisor|[Dd]omain controller|[Dd]omeincontroller|[Ss]ysteem|[Ss]tandby|[Rr]eplica|[Bb]roker|[Rr]egelaar|[Cc]ontroller)';
  const accountCue='(?:[Aa]ccount|[Gg]ebruiker(?:saccount|snaam)?|[Uu]ser(?: ?[Nn]ame)?|[Ll]ogin|[Aa]cct|[Oo]perator|[Oo]wner|[Ee]igenaar|[Aa]dmin(?:istrator)?|[Bb]eheerder|[Aa]anmeldnaam|[Ii]nlognaam|[Uu]sername|[Cc]reds?|[Cc]redentials(?: (?:for|of|van|voor))?|[Tt]echnician|[Mm]onteur|[Aa]nalist|[Aa]nalyst)';
  // "beheerd door", "started by", "signed in as".
- const actorCue='(?:(?:[a-z]{3,}(?:ed|wn|en)|run|made|sent|set|built|opened|beheerd|ge\\w{3,}|(?:in|uit|aan|af|op|toe|over|door|weer)ge\\w{2,}|(?:ver|be|ont|her)\\w{3,}(?:d|t|en))[ ](?:by|door)|(?:logged|signed)(?:[ -](?:in|on))? as|connected as|ingelogd als|aangemeld als|(?:authenticated|running|runs|executed) as|(?:sudo|su) (?:to|as|by)|on behalf of|for (?:invalid )?user|namens gebruiker)';
+ const actorCue='(?:(?:[a-z]{3,}(?:ed|wn|en)|run|made|sent|set|built|opened|beheerd|ge\\w{3,}|(?:in|uit|aan|af|op|toe|over|door|weer)ge\\w{2,}|(?:ver|be|ont|her)\\w{3,}(?:d|t|en))[ ](?:by|door)|(?:logged|signed)(?:[ -](?:in|on))? as|connected as|ingelogd als|aangemeld als|(?:authenticated|running|runs|executed) as|(?:sudo|su) (?:to|as|by)|on behalf of|(?:from|van) (?:the )?console by|for (?:invalid )?user|namens gebruiker)';
  // A sign-in or a state only fits a machine.
  const accessCue='(?:(?:[Ii]nlog\\w*|[Aa]anmeld\\w*|[Ii]ngelogd|[Aa]angemeld|[Vv]erbonden|[Vv]erbinding(?: gemaakt)?|(?:log|sign|logg|sign)(?:ed|ing)?[ -]?(?:in|on)|logged in|logon|login|[Cc]onnect(?:ed|ing|ion)?|reboot(?:ed)?|restart(?:ed)?|ssh|rdp|telnet|ping)[ ](?:on[ ]to|onto|into|to|on|op|met|with|naar|via|van|of)|\\b(?:ssh|ping|telnet|traceroute|nslookup|rdp))';
  const state='(?:(?:is|was|staat|blijft|gaat|went|came|raakt|raakte|werd|wordt)(?: (?:weer|nu|now|again|back|still|nog|even))?[ ](?:offline|online|down|up|unreachable|reachable|onbereikbaar|bereikbaar|rebooted|restarted|rebooting|herstart|opnieuw gestart|uitgeschakeld|isolated|ge\u00efsoleerd|quarantined|unresponsive|patched|reimaged|gewist)|(?:reboots|rebooted|restarts|restarted|herstart|crashte|crashed|reageert|antwoordt|answers|responds|did not (?:answer|respond)|does not (?:answer|respond)))';
@@ -154,7 +167,7 @@ const Roles=(()=>{
  const label=set(`job jobs task tasks taak taken rule rules regel regels firewallregel firewallrule policy policies beleid profile profiles profiel profielen process processes proces processen service services dienst diensten daemon queue queues wachtrij wachtrijen
   template templates sjabloon package packages pakket pakketten release releases versie version versions build builds pipeline workflow channel kanaal topic module modules plugin script scripts signature group groups groep groepen role rol image driver library
   protocol cipher kernel firmware patch patches hotfix feature branch tag report rapport schema table tabel index key sleutel interface poort port vlan zone datastore volume disk schijf stage step phase fase wave ring batch set ruleset regelset list lijst filter
-  route map pool codec error fout code event alert melding class type category categorie component onderdeel container connector update upgrade upgrading updating bijwerken installatie installation install installing installed protocol thread worker certificate bundle artifact playbook baseline`);
+  route map pool codec error fout code event alert melding class type category categorie component onderdeel container connector update upgrade upgrading updating bijwerken installatie installation install installing installed protocol thread worker acl certificate bundle artifact playbook baseline`);
  const heads=set(`job jobs task rule rules policy profile process service queue template package update patch release build pipeline workflow channel topic module plugin script signature group role image driver library kernel protocol cipher taak regel beleid profiel proces dienst wachtrij sjabloon pakket run connector container thread worker component playbook`);
  const near=new RegExp('([\\p{L}-]+)[\'"\u2018\u201c(]?[ ](?:(?:van|of|to|naar|the|de|het|is|now|nu)[ ])?[\'"\u2018\u201c(]?$','u');
  function labelled(before,after){
@@ -163,5 +176,5 @@ const Roles=(()=>{
   const a=/^['"\u2019\u201d)]?[ -]([\p{L}]+)/u.exec(after);
   return !!a&&heads.has(a[1].toLowerCase());
  }
- return {labelled,machineCue,accountCue,actorCue,accessCue,state,port:v=>port.test(v),field,object,nameLike,theme:v=>theme.has(v.toLowerCase()),split,user:w=>user.has(w),host:w=>host.has(w),thing:w=>thing.has(w)||acts.has(w),pieces,word,certain};
+ return {environment:v=>environment.test(v),labelled,machineCue,accountCue,actorCue,accessCue,state,port:v=>port.test(v),field,object,nameLike,theme:v=>theme.has(v.toLowerCase()),split,user:w=>user.has(w),host:w=>host.has(w),thing:w=>thing.has(w)||acts.has(w),pieces,word,certain};
 })();

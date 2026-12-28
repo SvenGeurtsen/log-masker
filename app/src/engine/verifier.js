@@ -31,7 +31,11 @@ const OutputVerifier=(()=>{
   return /^(?:[a-z]+)$/.test(m[1])&&m[2].length>=3?'account':'host';
  }
  function scan(text){
-  const out=[];
+  const out=[],named=[],facts=[];
+  Fields.each(text,f=>{named.push(f);if(Roles.field(f.key)?.technical&&!/\s/.test(f.value.trim()))facts.push([f.start,f.start+f.value.length])});
+  Fields.table(text,f=>{named.push(f);if(Roles.field(f.key)?.technical&&!/\s/.test(f.value))facts.push([f.start,f.start+f.value.length])});
+  facts.sort((a,b)=>a[0]-b[0]);
+  const fact=at=>{let l=0,h=facts.length;while(l<h){const m=(l+h)>>1;if(facts[m][0]<=at)l=m+1;else h=m}for(let i=l-1;i>=0&&i>l-8;i--)if(facts[i][1]>at)return true;return false};
   const add=(level,type,start,end)=>{
    const v=text.slice(start,end).replace(/^["'(<[{]+|["')>\]},;]+$/g,'');
    if(!v||label.test(text.slice(start,end))||label.test(v)||/^(?:REDACTED|[A-Z0-9]+_(?:IP)?\d{3,})/.test(v))return;
@@ -47,7 +51,7 @@ const OutputVerifier=(()=>{
   each('critical','Token prefix',/\b(?:A[KS]IA[0-9A-Z]{12,}|gh[a-z]_\w{16,}|github_pat_\w{10,}|glpat-[\w-]{10,}|xox[a-z]-[\w-]{8,}|eyJ[\w-]{6,}\.[\w-]{6,}|AIza[\w-]{20,}|sk[-_](?:live|test|ant|proj)?[\w-]{16,})/g);
   each('high','Possible password',/\b(?:password|passwd|passphrase|pwd|wachtwoord|secret)\b["']?[ \t]*(?:[:=]|is|was)[ \t]*["']?((?![\/~])[^\s"',;\[]{4,})/gi,v=>/\d|[^\w.-]/.test(v)&&!Lexicon.known(v));
   each('high','Possible command-line password',/\s-(?:p|pw)[ =]?([^\s"'-][^\s"']*[\d!@#$%^&*][^\s"']*)/g,(v,m)=>!/^\d{1,5}(?::\d+)?$/.test(v));
-  each('high','Possible password',/(?<=\s)[/:|] ((?=[^\s"']*[A-Za-z])(?=[^\s"']*\d)(?=[^\s"']*[!@#$%^&*_?])[^\s"',;]{8,})/g);
+  each('high','Possible password',/(?<=\s)[/:|] ((?=[^\s"']*[A-Za-z])(?=[^\s"']*\d)(?=[^\s"']*[!@#$%^&*_?])[^\s"',;]{8,})/g,v=>!/^%[A-Z][A-Z\d_]*-|\[[A-Z0-9]+_\d+\]?|\[REDACTED|^[\w.-]+=/.test(v)&&!Roles.object(v)&&!Roles.port(v));
   // Encoded PowerShell is not decoded by the detectors.
   each('high','Encoded command not inspected',/\s-e(?:nc|ncodedcommand|c)?\s+["']?([A-Za-z0-9+/]{16,}={0,2})/gi);
 
@@ -68,11 +72,28 @@ const OutputVerifier=(()=>{
   // Tokens that look like a device or account name.
   for(const m of text.matchAll(/(?<![\w.@\\/$%&=?-])[A-Za-z][\w-]*\$?(?![\w@\\]|\.\w|-\w)|(?<=[=:"'(\s/\\])[A-Za-z][\w-]*\d(?=["')\s,;/\\]|$)/g)){
    if(text[m.index-1]==='['&&/^[A-Z0-9]+_(?:IP)?\d{3,}$/.test(m[0]))continue;
-   const kind=shaped(m[0]);if(kind)add('medium',kind==='host'?'Possible device name':'Possible account name',m.index,m.index+m[0].length);
+   const kind=shaped(m[0]),end=m.index+m[0].length;
+   if(!kind||Roles.object(m[0])||Roles.port(m[0])||fact(m.index)||/^\s*(?:=|"\s*:)/.test(text.slice(end,end+8))||Roles.labelled(text.slice(Math.max(0,m.index-48),m.index),text.slice(end,end+24)))continue;
+   add('medium',kind==='host'?'Possible device name':'Possible account name',m.index,end);
   }
+  // Places that ask for a name. An ordinary word may be one there, so only the words that
+  // every log uses are left out, and names that say they are a rule, a job or a release.
+  const readable=v=>v.length>1&&!Products.known(v)&&!/\.(?:exe|dll|sys|service|socket|sh|ps1|py|js)$/i.test(v)&&!Lexicon.certain(v)&&!Roles.object(v)&&!Roles.port(v)&&!/^[\d.,:%+-]+$/.test(v)&&!/^(?:localhost|any|all|self|other|yes|no|none|null|unknown|n\/a|mobile|tablet|phone|browser)$/i.test(v);
+  for(const f of named){
+   const role=Roles.field(f.key),v=f.value.trim(),first=(/^[^\s,;()[\]]+/.exec(v)||[''])[0].replace(/[.:]+$/,''),start=f.start+f.value.indexOf(v);
+   if(!first||v[0]==='['||/[\\/=<>{}]/.test(first)||/^[\da-f-]{24,}$/i.test(first)||f.loose&&first.length<v.length&&!/[\d-]/.test(first))continue;
+   if(role?.type&&['USER','HOST'].includes(role.type)){if(readable(first)&&(role.strong||Roles.nameLike(first)))add('high','Readable identity field',start,start+first.length)}
+   // An unknown field with one value that has the form of a name.
+   else if(!role&&!f.inner&&first===v&&f.key.length>1&&v.length<40&&/^[A-Za-z]/.test(v)&&!/^(?:sha\d*|md5|fingerprint|hash|hmac|serial|sn|version|v|ver)$/i.test(f.key)&&readable(v)&&Roles.nameLike(v)&&(/[A-Za-z]{2}.*\d/.test(v)||/^[a-z]{4,}$|^[A-Z]{5,}$/.test(v)&&!Lexicon.known(v)||/[a-z][._-][a-z]/.test(v)&&!Roles.pieces(v).every(p=>Lexicon.known(p)))&&!Roles.labelled('',text.slice(start+v.length,start+v.length+24)))add('medium','Possible name in an unknown field',start,start+v.length);
+  }
+  // A project, namespace or tenant often carries the name of a customer.
+  for(const f of named){const v=f.value.trim();if(!f.inner&&/^(?:project|namespace|tenant|workspace|repository|entity|subscription|bucket|site)$/.test(Roles.split(f.key).filter(w=>!/^(?:id|name|path|key|code)$/.test(w)).at(-1)||'')&&/^[a-z][\w./-]{2,60}$/i.test(v)&&v.split(/[-_./]/).some(p=>p.length>3&&!Lexicon.known(p)))add('medium','Possible organization in a name',f.start+f.value.indexOf(v),f.start+f.value.indexOf(v)+v.length)}
+  // Windows DNS writes a name as (6)portal(5)maple(2)nl(0).
+  each('high','Domain name',/\(\d{1,2}\)([a-z\d-]{2,63})(?=\(\d{1,2}\)[a-z]{2,}\(0\))/gi,v=>!/^(?:microsoft|windows|windowsupdate|google|office|live|akamai|digicert)$/i.test(v));
+  for(const h of Positions.hints(text))add('medium',h.type==='USER'?'Possible account name':'Possible device name',h.start,h.end);
 
   // A cue word followed by something that is not an ordinary word.
-  const unknown=v=>v.length>2&&/[a-z]/i.test(v)&&!Lexicon.known(v)&&!v.split(/[-_.]/).every(p=>!p||/^\d+$/.test(p)||codes.test(p)||Lexicon.known(p));
+  const unknown=v=>v.length>2&&!Products.known(v)&&!Roles.object(v)&&!Roles.port(v)&&!/\.(?:exe|dll|sys|service|socket|sh|ps1|py|js)$/i.test(v)&&/[a-z]/i.test(v)&&!Lexicon.known(v)&&!v.split(/[-_.]/).every(p=>!p||/^\d+$/.test(p)||codes.test(p)||Lexicon.known(p));
   each('high','Account after a cue word',/\b(?:account|gebruiker|user(?:name)?|login|inlog|owner|eigenaar|sudo:|for user|logname)[ \t]*[:=]?[ \t]+["']?([A-Za-z][\w.-]*[\w$])(?!\S*[=(\\\[])/gi,unknown);
   each('medium','Device after a cue word',/\b(?:host|server|laptop|werkstation|workstation|computer|machine|toestel|systeem|device|vm|processing|towards|richting|isolated|geïsoleerd)[ \t]*[:=(]{0,2}[ \t]*["']?([A-Za-z][\w.-]*\w)(?!\S*[=(\\\[])/gi,unknown);
   // Identity fields in JSON and key=value text whose value is still readable.
@@ -87,7 +108,7 @@ const OutputVerifier=(()=>{
    if(words.length<3||(row[0].match(/[={}"|]/g)||[]).length>words.length/2)continue;
    for(const m of row[0].matchAll(/(?<![\p{L}\d_[\\/.@'-])\p{Lu}\p{Ll}[\p{L}'-]*(?:[ ](?:(?:van|de|der|den|ter|ten|el|al|von|la|le)[ ]){0,2}\p{Lu}[\p{L}'.-]+){0,3}(?![\p{L}\d_\\/@]|\.\w)/gu)){
     const list=m[0].split(' ').filter(w=>/^\p{Lu}/u.test(w)),odd=list.filter(w=>!w.replace(/\.$/,'').split(/-|(?<=[a-z])(?=[A-Z])/).every(p=>Lexicon.known(p)||/^[A-Z]{2,4}$/.test(p)));
-    if(!odd.length)continue;
+    if(!odd.length||odd.every(w=>Products.known(w))||/^(?:Jan|Feb|Mar|Apr|May|Jun|Jul|Aug|Sep|Oct|Nov|Dec)$/.test(m[0])&&/^ {1,2}\d/.test(row[0].slice(m.index+m[0].length))||Roles.object(m[0]))continue;
     const before=row[0].slice(0,m.index),opening=!before.trim()||/[.!?:\])-]\s*$/.test(before);
     // One unknown word at the start of a sentence is usually just a verb or noun.
     if(list.length===1&&opening&&!Lexicon.name(list[0]))continue;

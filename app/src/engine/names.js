@@ -8,10 +8,22 @@ const DeviceNames=(()=>{
  const ordinary=w=>!w||plain.test(w)||Lexicon.known(w)||camel(w).length>1&&camel(w).every(x=>x.length<3||plain.test(x)||Lexicon.known(x));
  function kind(token){
   const t=token.replace(/\$$/,'');
-  if(t.length<4||t.length>40||/^[\da-f]+$/i.test(t)||!/[A-Za-z]/.test(t))return null;
+  if(t.length<4||t.length>40||/^[\da-f]+$/i.test(t)&&!/^(?:5CD|C02)/.test(t)||!/[A-Za-z]/.test(t))return null;
   // Device names cannot contain an underscore. Service accounts often do.
+  // Industrial and building systems do: PLC_HAL2_09. So do names with an environment.
+  if(/^(?:PLC|HMI|SCADA|BMS|CAM|RTU|DCS|KVM|UPS|PDU|IOT|DVR|NVR|PRT|PRN|SRV|SW|FW|AP|DC|FS)_[A-Z]+\d*(?:_\d{1,3})?$/i.test(t)&&/\d/.test(t)||Roles.environment(t))return 'host';
   if(t.includes('_'))return /^(?:svc|sa|adm|srv)_[a-z][\w.]*$/i.test(t)?'account':null;
+  // Phones and laptops get the name of their owner: Mirjams-iPad, MacBook-van-Bram.
+  if(/^(?:[A-Z]\p{L}+s?-(?:iPhone|iPad|MacBook(?:-Pro|-Air)?|MBP|iMac|Galaxy|Pixel|Surface|ThinkPad|Laptop|PC)|(?:iPhone|iPad|MacBook|MBP|iMac|Galaxy|Pixel|Surface|ThinkPad|LAPTOP|Laptop|DESKTOP|Desktop|PC)(?:-(?:van|of|von|de))?-\p{Lu}\p{L}+)$/u.test(t)&&!/-(?:Pro|Air|Mini|Plus|Max|Ultra|Studio|Go|Tab|Book|Management|Manager|Policy|Profile|Image|Client|Standard|Default|Security)$/i.test(t))return 'host';
+  // Cloud machines, and names with the site behind a dot: gw5.ams.
+  if(/^i-[\da-f]{8}(?:[\da-f]{9})?$/.test(t))return 'host';
+  // Default names: Windows setup, phones with their hardware address, serial numbers of
+  // Apple, Lenovo and HP, and a short prefix with an asset number.
+  if(/^(?:WIN|DESKTOP|LAPTOP)-[A-Z\d]{6,11}$/.test(t)&&/\d/.test(t)||/^(?:SEP|ATA|NPI|BRN|BRW|VGC|AN)[\dA-F]{8,12}$/.test(t)||/^(?:C02|FVF|C1M|PF|MXL|CZC|5CG|5CD|2UA|R9)[A-Z\d]{6,9}$/.test(t)&&/[A-Z]{3}|\d[A-Z]+\d/.test(t)||/^(?:NB|WS|LT|PC|SV|DT|TC|WKS|WST|LAP|DSK|NBK)\d{3,6}$/i.test(t))return 'host';
+  if(/^(?:pc|ws|lt|nb|ast|asset|eq|lap|wks)-[a-z]{2,3}-\d{4,7}$/i.test(t))return 'host';
   const parts=t.split('-').filter(Boolean);
+  // A device role with a number, such as dist-sw-7-b5.
+  if(parts.length>2&&parts.length<6&&parts.some(p=>/^(?:sw|fw|rtr|ap|esx|esxi|srv|dc|prn|prt|hv|nas)\d*$/i.test(p))&&/\d/.test(t))return 'host';
   if(parts.length>1){
    if(parts.length>5)return null;
    if(/^(?:adm|a|t[012]|ext|svc|sa)$/i.test(parts[0])&&/^[a-z][a-z.]{2,}\d*$/i.test(parts.slice(1).join('-'))&&!ordinary(parts[1].replace(/\d+$/,'')))return 'account';

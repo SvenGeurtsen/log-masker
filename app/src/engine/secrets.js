@@ -25,7 +25,7 @@ const SecretRules=(()=>{
   /\bhooks\.slack\.com\/services\/([A-Za-z0-9/_-]{12,})/gi,
   /[?&;](?:sig|signature|x-amz-signature|x-amz-security-token|code|client_secret|id_token|access_token|refresh_token|token|api_?key|password|pwd)=([^\s&;#"'<>]+)/gi,
   // SQL: CREATE USER x IDENTIFIED BY 'y', ALTER ROLE x WITH PASSWORD 'y'.
-  /\b(?:PASSWORD|IDENTIFIED BY)\s+'([^'\r\n]{3,})'/gi,
+  /\b(?:PASSWORD|IDENTIFIED BY)\s+'([^'\r\n]{3,})(?=')/gi,
   /\b(?:AccountKey|SharedAccessKey|SharedAccessSignature)=([^\s;"']+)/gi,
   /\b(?:JSESSIONID|PHPSESSID|ASP\.NET_SessionId|connect\.sid|sessionid_token|ESTSAUTH\w*)=([^\s;,"']+)/gi,
   // Compound names such as aws_secret_access_key. Policy and expiry fields stay readable.

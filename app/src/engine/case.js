@@ -128,10 +128,12 @@ const CaseTools = (() => {
       r.findings=OutputCheck.run(r.text,{visible:r.visible,keep,dictionary,secrets,catalog,off});
       r.vendorReview=snapshot.notes[i]||[];
       r.verified=true;
-      r.status=RunStatus.of(snapshot.coverage,r.findings,r.reviewSpans.length);
+      // Line of the first text that belongs to no known source or field, or 0.
+      r.unknownLine=KnownSource.firstUnknown(r.text);
+      r.status=RunStatus.of(snapshot.coverage,r.findings,r.reviewSpans.length,r.unknownLine>0);
     });
     progress(100,'Review ready');
-    const total=RunStatus.of(snapshot.coverage,results.flatMap(r=>r.findings),results.reduce((n,r)=>n+r.reviewSpans.length,0));
+    const total=RunStatus.of(snapshot.coverage,results.flatMap(r=>r.findings),results.reduce((n,r)=>n+r.reviewSpans.length,0),results.some(r=>r.unknownLine>0));
     return {results,coverage:snapshot.coverage,status:total,secrets:snapshot.secrets,seed:snapshot.seed};
   }
   function process(docs, terms=[], options={}, progress=()=>{}, saved=null) {

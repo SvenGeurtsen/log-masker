@@ -44,6 +44,56 @@ const Positions=(()=>{
   const key=w.slice(-2).join(' ');
   return /\p{L}{2}/u.test(key)?key:null;
  }
+ // Cells of rows with the same number of cells, per column. busy(a,b) skips known places.
+ function columns(text,spans,fits,put){
+  const groups=new Map(),busy=finder(spans),types=new Map(spans.map(s=>[s.start,s]));
+  for(const row of text.matchAll(/[^\r\n\u2028]+/g)){
+   const line=row[0];if(line.length>4000)continue;
+   const sep=['|','\t',';',','].find(x=>line.split(x).length>3);if(!sep||/^\s*[{[]/.test(line))continue;
+   const cells=line.split(sep),key=sep+cells.length;let at=row.index;
+   const list=cells.map(c=>{const v=c.trim().replace(/^"|"$/g,''),x={v,start:at+c.indexOf(v)};at+=c.length+1;return x});
+   (groups.get(key)||groups.set(key,[]).get(key)).push(list);
+  }
+  for(const rows of groups.values()){
+   if(rows.length<2)continue;
+   for(let k=0;k<rows[0].length;k++){
+    const known={};let filled=0;
+    for(const r of rows){const c=r[k],s=c.v&&types.get(c.start);if(c.v)filled++;if(s&&s.end===c.start+c.v.length)known[s.type]=(known[s.type]||0)+1}
+    const [type,n]=Object.entries(known).sort((a,b)=>b[1]-a[1])[0]||[];
+    if(!type||n<filled/4)continue;
+    // A column of rules or jobs with one wrong guess in it.
+    if(rows.filter(r=>r[k].v&&Roles.object(r[k].v)&&/[-_.]/.test(r[k].v)).length>=n)continue;
+    rows.forEach((r,i)=>{const c=r[k];
+     // The first row can hold the names of the columns.
+     if(!i&&(Roles.field(c.v)||r.filter(x=>Roles.field(x.v)).length>1))return;
+     if(c.v&&/^[\p{L}][\p{L}\d_.$-]*$/u.test(c.v)&&fits(c.v)&&!busy(c.start,c.start+c.v.length))put(type,c.start,c.v)});
+   }
+  }
+ }
+ // Values behind the same words. places: words -> number per type.
+ const collect=(text,spans,places)=>{for(const s of spans)if(s.type==='HOST'||s.type==='USER'){
+  const key=phrase(text,s.start);if(!key)continue;
+  const x=places.get(key)||{HOST:0,USER:0};x[s.type]++;places.set(key,x);
+ }return places};
+ function phrases(text,spans,places,fits,put){
+  if(!places.size)return;
+  const busy=finder(spans);
+  for(const m of text.matchAll(token)){
+   const v=m[0];if(v.length<3||/^\p{Lu}\p{Ll}+$/u.test(v)||!fits(v))continue;
+   const key=phrase(text,m.index),x=key&&places.get(key);
+   if(!x||x.HOST&&x.USER||busy(m.index,m.index+v.length))continue;
+   if(Roles.labelled(text.slice(Math.max(0,m.index-48),m.index),text.slice(m.index+v.length,m.index+v.length+24)))continue;
+   put(x.HOST?'HOST':'USER',m.index,v);
+  }
+ }
+ // For the final check: readable text in a place where the same output has labels.
+ function hints(text){
+  const spans=[...text.matchAll(/\[(HOST|FIREWALL|USER|PERSON)_\d+\]/g)].map(m=>({type:m[1]==='FIREWALL'?'HOST':m[1],start:m.index,end:m.index+m[0].length})),out=[];
+  if(!spans.length)return out;
+  const put=(type,start,v)=>out.push({type,start,end:start+v.length});
+  columns(text,spans,fits,put);phrases(text,spans,collect(text,spans,new Map()),fits,put);
+  return out;
+ }
  function learn(docs,all,policy){
   const wanted=t=>policy[t]!==false,{accounts,parts}=people(docs,all),added=docs.map(()=>[]);
   const put=(i,type,start,v,field)=>{if(wanted(type)&&!policy.keep?.(v)&&!IdentityRules.genericUser(v))added[i].push({type,start,end:start+v.length,field})};
@@ -58,43 +108,11 @@ const Positions=(()=>{
    }
   });
   // 2. Columns without a header: other rows show what a column holds.
-  docs.forEach((text,i)=>{
-   const spans=all[i].filter(s=>['HOST','USER'].includes(s.type));if(!spans.length)return;
-   const groups=new Map(),busy=finder(all[i]),types=new Map(spans.map(s=>[s.start,s]));
-   for(const row of text.matchAll(/[^\r\n\u2028]+/g)){
-    const line=row[0];if(line.length>4000)continue;
-    const sep=['|','\t',';',','].find(x=>line.split(x).length>3);if(!sep||/^\s*[{[]/.test(line))continue;
-    const cells=line.split(sep),key=sep+cells.length;let at=row.index;
-    const list=cells.map(c=>{const v=c.trim().replace(/^"|"$/g,''),x={v,start:at+c.indexOf(v)};at+=c.length+1;return x});
-    (groups.get(key)||groups.set(key,[]).get(key)).push(list);
-   }
-   for(const rows of groups.values()){
-    if(rows.length<2)continue;
-    for(let k=0;k<rows[0].length;k++){
-     const known={};let filled=0;
-     for(const r of rows){const c=r[k],s=c.v&&types.get(c.start);if(c.v)filled++;if(s&&s.end===c.start+c.v.length)known[s.type]=(known[s.type]||0)+1}
-     const [type,n]=Object.entries(known).sort((a,b)=>b[1]-a[1])[0]||[];
-     if(!type||n<filled/4)continue;
-     for(const r of rows){const c=r[k];if(c.v&&/^[\p{L}][\p{L}\d_.$-]*$/u.test(c.v)&&fits(c.v)&&!busy(c.start,c.start+c.v.length))put(i,type,c.start,c.v,'Same column')}
-    }
-   }
-  });
+  docs.forEach((text,i)=>{if(all[i].some(s=>s.type==='HOST'||s.type==='USER'))columns(text,all[i],fits,(type,start,v)=>{if(type==='HOST'||type==='USER')put(i,type,start,v,'Same column')})});
   // 3. The same words in front of a value.
-  const places=new Map();
-  docs.forEach((text,i)=>{for(const s of all[i])if(s.type==='HOST'||s.type==='USER'){
-   const key=phrase(text,s.start);if(!key)continue;
-   const x=places.get(key)||{HOST:0,USER:0};x[s.type]++;places.set(key,x);
-  }});
-  if(places.size)docs.forEach((text,i)=>{
-   const busy=finder(all[i]);
-   for(const m of text.matchAll(token)){
-    const v=m[0];if(v.length<3||/^\p{Lu}\p{Ll}+$/u.test(v)||!fits(v)||!(/[\d_.-]/.test(v)||!Lexicon.known(v)||Roles.theme(v)))continue;
-    const key=phrase(text,m.index),x=key&&places.get(key);
-    if(!x||x.HOST&&x.USER||busy(m.index,m.index+v.length))continue;
-    if(Roles.labelled(text.slice(Math.max(0,m.index-48),m.index),text.slice(m.index+v.length,m.index+v.length+24)))continue;
-    put(i,x.HOST?'HOST':'USER',m.index,v,'Same place');
-   }
-  });
+  const places=new Map();docs.forEach((text,i)=>collect(text,all[i],places));
+  const name=v=>fits(v)&&(/[\d_.-]/.test(v)||!Lexicon.known(v)||Roles.theme(v));
+  docs.forEach((text,i)=>phrases(text,all[i],places,name,(type,start,v)=>put(i,type,start,v,'Same place')));
   added.forEach((list,i)=>{
    if(!list.length)return;
    const busy=finder(all[i]);let end=-1;const extra=[];
@@ -102,5 +120,5 @@ const Positions=(()=>{
    all[i]=all[i].concat(extra).sort((a,b)=>a.start-b.start);
   });
  }
- return {learn};
+ return {learn,hints};
 })();

@@ -83,7 +83,8 @@ const LogMasker = (() => {
     // Explicit vendor fields take precedence over guesses from surrounding prose.
     for(const m of source.matchAll(/\b((?:tenant|company|customer|client|org(?:ani[sz]ation)?|klant)[ _-]?(?:name|naam|display[ _-]?name)|(?:firewall|fw|device|gateway)[ _-]?(?:name|hostname)|(?:device|firewall)[ _-]?serial(?:[ _-]?number)?)["']?[ \t]*[:=][ \t]*(?:"([^"\r\n]{2,96})"|'([^'\r\n]{2,96})'|([\p{L}\d][\p{L}\d_.-]{1,95}))/giu)){
       const val=m[2]||m[3]||m[4],start=m.index+m[0].length-val.length-(m[4]?0:1);
-      const type=/serial/i.test(m[1])?'SERIAL':/^(?:firewall|device|fw|gateway)/i.test(m[1])?'FIREWALL':'ORG';
+      // "deviceName" in JSON is an endpoint, "device_name" and "Device Name" a firewall.
+      const type=/serial/i.test(m[1])?'SERIAL':/^device(?:Name|Hostname)$/.test(m[1])?'HOST':/^(?:firewall|device|fw|gateway)/i.test(m[1])?'FIREWALL':'ORG';
       if(!/^(?:unknown|null|none|true|false|n\/a|default)$/i.test(val)&&!ip.parse(val)&&/^[\p{L}\d][\p{L}\d &’'()._-]+$/u.test(val)&&!(type==='ORG'&&/^\d+$/.test(val)))
         record({type,start,end:start+val.length,field:m[1]});
     }
@@ -244,15 +245,16 @@ const LogMasker = (() => {
           if(/^\[\d+\]/.test(after)&&/(?:^|\s)$/.test(before))return false;
           // A rule, job, release or interface keeps its name, whatever a model says.
           const one=/^[\w.-]+$/.test(v)&&/[\d_.-]/.test(v);
-          if(one&&(Roles.port(v)||Roles.object(v)||Roles.labelled(before,after)&&!placeOf(before)))return false;
+          if(Products.known(v)||one&&(Roles.port(v)||Roles.object(v)||Roles.labelled(before,after)&&!placeOf(before)))return false;
           // Capitals and field names in a log are words of the log.
-          if(['PERSON','ORG','LOCATION'].includes(c.type)&&words.length===1&&(/^[A-Z]{4,}$/.test(v)&&Lexicon.certain(v)||Roles.field(v)&&!placeOf(before)))return false;
+          if(['PERSON','ORG','LOCATION'].includes(c.type)&&words.length===1&&(/^[A-Z]{4,}$/.test(v)&&(Lexicon.certain(v)||/VPN|SSL|LDAP|SAML|DHCP|HTTP/.test(v))||/^(?:CET|CEST|UTC|GMT|EST|PST|MET)$/.test(v)||Roles.field(v)&&!placeOf(before)))return false;
           if(words.every(w=>w.length===1||/^\d+$/.test(w)||Lexicon.strict(w))){
             // Ordinary words need a place that asks for a machine or an account, and the form of a name.
             const place=['HOST','USER'].includes(c.type)&&one&&Roles.nameLike(v)&&placeOf(before);
             if(!place)return false;
           }
           if(['PERSON','LOCATION'].includes(c.type)&&/^[A-Z]{4,}$/.test(v))return false;
+          if(['PERSON','ORG','LOCATION'].includes(c.type)&&(words.length===1&&Lexicon.compound(v)||words.every(w=>Lexicon.certain(w)||Products.certain(w))))return false;
           const opening=!before.trim()||/(?:^|[.!?:\r\n\]])\s*$/.test(before);
           if(words.length===1&&opening&&c.engine==='v10'&&Lexicon.known(words[0]))return false;
           if(['INCIDENT','IDENTIFIER'].includes(c.type)&&!/\d/.test(v)&&(c.type==='INCIDENT'||words.every(w=>Lexicon.known(w))))return false;
@@ -261,6 +263,8 @@ const LogMasker = (() => {
         if(c.type==='LICENSE'&&!/(?:licen[cs]e|registration|kenteken|plate|zaaknummer|case[ _-]?(?:id|number))[\s"':=#]*$/i.test(before)&&!(/[\p{L}]/u.test(v)&&/\d/.test(v)&&v.length>=5&&!/[:/_]/.test(v)&&!Roles.object(v)&&!Roles.port(v)))return false;
         if(!/[\p{L}\d]/u.test(v))return false;
         if(!/\p{L}/u.test(v)&&!['DATE','MONEY','LICENSE'].includes(c.type)&&!/(?:user|account|client|customer|incident|case|ticket|id)[\s"':=#]*$/i.test(before))return false;
+        // Part of a word or of a compound name.
+        if(/[\p{L}\d]$/u.test(before)&&/^[-_./:][\p{L}\d]/u.test(v))return false;
         if(/[\p{L}\d_]$/u.test(before)&&/^[\p{L}\d_]/u.test(v)||/[\p{L}\d_]$/u.test(v)&&/^[\p{L}\d_]/u.test(after))return false;
         if(/^(?:source|destination|client|device|address|signal|time|host|log|event|user|name|date|id|dBm|network|server|router|switch|kernel|timestamp|message)$/i.test(v.trim()))return false;
         if(c.type==='ORG'&&/^[\w.-]+$/.test(v)&&!/(?:company|org|organization|klant|customer)[\s"':=]*$/i.test(before)&&(/^\s*[|\t,;]/.test(after)||/[|\t,;]\s*$/.test(before)))c.type='IDENTIFIER';
@@ -333,6 +337,14 @@ const LogMasker = (() => {
         if(['ORG','PERSON','LOCATION'].includes(candidate.type)){
           const prefix=source.slice(candidate.start,candidate.end).match(/^(?:klant|customer|organisatie|company)\s+(?=[A-Z])/uim);
           if(prefix&&prefix.index===0)candidate.start+=prefix[0].length;
+          // Ordinary words in front of a name: "Bij Vlierzoom Groep", "Status Mila Bos". Words
+          // that also start a name, such as Van and De, stay.
+          for(let m;m=/^(\p{Lu}[\p{L}-]*)[ ]+(?:(?:van|voor|namens|bij|met|aan|from|for|by|at|with|to)[ ]+)?(?=\p{Lu}[\p{L}'’.-]*(?:[ ]|$))/u.exec(source.slice(candidate.start,candidate.end));){
+            if(/^(?:De|Den|Der|Van|Het|Ter|Ten|Te|El|Al|La|Le|Di|Da|Von|St|The|Sint)$/.test(m[1])||Lexicon.name(m[1])||!Lexicon.certain(m[1])&&!Lexicon.compound(m[1]))break;
+            // "Management Consultants" has nothing but ordinary words.
+            if(source.slice(candidate.start+m[0].length,candidate.end).split(/[ ]+/).every(w=>Lexicon.certain(w)))break;
+            candidate.start+=m[0].length;
+          }
           // "Report by Jane Doe": the lead-in explains the event and is not part of the name.
           const lead=/^(?:Melding|Ticket|Verzoek|Vraag|Bericht|Mail|E-mail|Telefoontje|Aanvraag|Report|Message|Call|Request|Email|Notitie|Reactie|Klacht|Terugbellen|Gesproken|Dossier)[ ]+(?:van|door|met|namens|from|by|with|for)[ ]+(?=\p{Lu})/u.exec(source.slice(candidate.start,candidate.end));
           if(lead)candidate.start+=lead[0].length;

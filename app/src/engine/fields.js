@@ -22,11 +22,11 @@ const Fields=(()=>{
   }
   for(const m of text.matchAll(/<([A-Za-z][\w:.-]{0,60})\s([^<>]{1,800})/g)){
    const list=[...m[2].matchAll(/([A-Za-z_][\w:.-]{0,60})\s*=\s*(?:"([^"]*)"|'([^']*)')/g)],at=x=>m.index+m[0].length-m[2].length+x.index+x[0].length-1-(x[2]??x[3]).length;
-   const label=list.find(x=>/^(?:name|key|field)$/i.test(x[1])),content=list.find(x=>/^(?:value|val|content)$/i.test(x[1]));
+   const label=list.find(x=>/^(?:name|naam|key|field)$/i.test(x[1])),content=list.find(x=>/^(?:value|val|content)$/i.test(x[1]));
    for(const x of list){
     const value=x[2]??x[3];
     if(x===content&&label)visit({key:label[2]??label[3],value,start:at(x)});
-    else if(/^(?:name|id)$/i.test(x[1]))visit({key:m[1],inner:x[1],value,start:at(x)});
+    else if(/^(?:name|naam|id)$/i.test(x[1]))visit({key:m[1],inner:x[1],value,start:at(x)});
     else visit({key:x[1],value,start:at(x)});
    }
   }
@@ -68,5 +68,32 @@ const Fields=(()=>{
   }
  }
  function each(text,visit){json(text,visit);xml(text,visit);pairs(text,visit);labelled(text,visit)}
- return {each};
+ // Cells below a header, for the final check. The header has at least one column whose
+ // name is known, and the next row has as many cells.
+ function table(text,visit){
+  let header=null;
+  const cut=(line,sep)=>{
+   if(sep==='  ')return [...line.matchAll(/\S+(?: \S+)*/g)].map(x=>[x.index,x[0]]);
+   let at=0,rows=[];const re=sep===','||sep===';'?new RegExp('(?:^|'+sep+')(?:"((?:[^"]|"")*)"|([^'+sep+']*))','g'):null;
+   if(re){for(const m of line.matchAll(re)){const v=m[1]??m[2]??'';rows.push([m.index+m[0].length-v.length-(m[1]!==undefined?1:0),v])}}
+   else for(const c of line.split(sep)){rows.push([at,c]);at+=c.length+1}
+   return sep==='|'&&/^\s*\|.*\|\s*$/.test(line)?rows.slice(1,-1):rows;
+  };
+  for(const m of text.matchAll(/[^\r\n\u2028]+/g)){
+   const line=m[0];if(line.length>4000){header=null;continue}
+   if(/^[\s|:+-]*-{2,}[\s|:+-]*$/.test(line))continue;
+   if(header){
+    const row=cut(line,header.sep);
+    if(row.length===header.names.length){row.forEach(([i,v],k)=>{const t=v.trim();if(t)visit({key:header.names[k],value:t,start:m.index+i+v.indexOf(t),cell:true})});continue}
+    header=null;
+   }
+   for(const sep of ['\t','|',';',',','  ']){
+    if(!line.includes(sep))continue;
+    const names=cut(line,sep).map(c=>c[1].trim());
+    if(names.length<3||!names.every(n=>/^[\p{L}_][\p{L}\d_ ./()#-]{0,47}$/u.test(n))||new Set(names).size!==names.length||names.filter(n=>Roles.field(n)).length<Math.min(2,names.length/2))continue;
+    header={sep,names};break;
+   }
+  }
+ }
+ return {each,table};
 })();

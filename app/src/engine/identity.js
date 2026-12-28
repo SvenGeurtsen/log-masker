@@ -68,6 +68,8 @@ const IdentityRules = (() => {
       if (/^["']/.test(raw)) {start++;end--;}
       if (raw.endsWith('@') && type==='SECRET') end--;
       if (type==='SECRET' && /^PWD\b/.test(m[0]) && /^[/~]/.test(raw)) continue; // working directory
+      // ssh://mbos@maple holds an account. In a web address it can be a token.
+      if (type==='SECRET' && raw.endsWith('@') && !raw.includes(':') && /^(?:ssh|sftp|ftp|scp|rsync|rdp|telnet|smb|git\+ssh|svn\+ssh|ldaps?|sip)/i.test(m[0])) {emit({type:'USER',start,end});continue;}
       if(end>start && !benign(text.slice(start,end))) emit({type,start,end});
     }
   }
