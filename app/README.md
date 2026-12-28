@@ -1,4 +1,4 @@
-# Log Masker v12
+# Log Masker v13
 
 Maskeert gevoelige waarden in logs op je eigen computer. Controleer het resultaat altijd voordat je het deelt: de scans kunnen waarden missen. De output is gepseudonimiseerd, niet anoniem.
 
@@ -6,6 +6,16 @@ Maskeert gevoelige waarden in logs op je eigen computer. Controleer het resultaa
 
 - **Alleen de browser:** open `Log-Masker.html`.
 - **Met extra modellen:** installeer 64-bit Python 3.11 of 3.12 en start `Start-Log-Masker.bat` (Windows) of `bash Start-Log-Masker.command` (Mac met Apple Silicon). Kies bij de eerste start Y. Reserveer 6 GB schijfruimte. Daarna werkt het offline.
+
+## Nieuw in v13
+
+- **Logbronnen:** vaste velden uit Windows-events, Defender, Entra ID, Sysmon, FortiGate, CEF, syslog, Cisco ASA, LDAP, GlobalProtect en Nederlandse CSV-bestanden worden zonder model herkend.
+- **Eén label per entiteit:** `ws1`, `ws1.klant.example` en `WS1$` krijgen hetzelfde label, net als een account en het bijbehorende e-mailadres. Bij twijfel blijven ze gescheiden.
+- **Ontvanger:** kies "Alles maskeren", "Leverancier" of "Interne overdracht".
+- **Waarden die zichtbaar blijven:** houd domeinen, IP-adressen en netwerken van een aanvaller leesbaar.
+- **Kopiëren met legenda:** voegt uitleg van de labels toe, zonder originele waarden.
+- **Nederlands en Engels:** wissel rechtsboven van taal.
+- **Evaluatie:** `eval/` meet recall, precision en F1 met betrouwbaarheidsintervallen. Zie [de resultaten](eval/RESULTS.md).
 
 ## Nieuw in v12
 
@@ -21,8 +31,8 @@ Maskeert gevoelige waarden in logs op je eigen computer. Controleer het resultaa
 ## Beperkingen
 
 - 64 bestanden, 8 MiB en 150.000 matches per project. De Python-modellen bekijken maximaal 512 unieke tekstvensters.
-- Dezelfde persoon of host kan nog meerdere labels krijgen als de notatie verschilt.
-- Er is geen onafhankelijke meting van de nauwkeurigheid. De tests bewaken bekend gedrag.
+- Een naam in lopende tekst wordt niet gekoppeld aan een account. `Sanne Bakker` en `sbakker` krijgen dus elk een eigen label.
+- De nauwkeurigheid is alleen op synthetische logs gemeten, door de ontwikkelaar zelf. Een onafhankelijke meting op echte logs ontbreekt.
 - De herkomst van de trainingsdata van de ingebouwde modellen is niet gedocumenteerd.
 
 ## Ontwikkelen
@@ -30,7 +40,7 @@ Maskeert gevoelige waarden in logs op je eigen computer. Controleer het resultaa
 De app wordt gebouwd uit `src/`. Wijzig `Log-Masker.html` niet met de hand.
 
 ```sh
-node --test test/engine.test.mjs
+node --test test/engine.test.mjs test/sources.test.mjs
 python -m unittest discover -s test
 node build.mjs
 node test/full-stack.mjs   # na installatie van de modellen

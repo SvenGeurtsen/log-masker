@@ -1,0 +1,84 @@
+
+// One label per real-world entity. Works on the spans of the whole project before
+// any text is replaced, so the first file already benefits from later evidence.
+const Entities=(()=>{
+ const low=s=>s.toLowerCase();
+ function link(docs,all,policy){
+  const text=(i,s)=>docs[i].slice(s.start,s.end);
+  // 1. A named field decides the type of the same value in free text.
+  const strong=new Map(),votes=new Map();
+  all.forEach((spans,i)=>spans.forEach(s=>{
+   if(s.hex||['SECRET','CUSTOM','CLIENT'].includes(s.type))return;
+   const v=low(text(i,s));
+   if(s.detector!=='ner'){
+    const old=strong.get(v);
+    if(!old||(s.sure&&!old.sure))strong.set(v,{type:s.type,sure:!!s.sure});
+   }else{const m=votes.get(v)||new Map();m.set(s.type,(m.get(s.type)||0)+1);votes.set(v,m)}
+  }));
+  all.forEach((spans,i)=>spans.forEach(s=>{
+   if(s.hex||['SECRET','CUSTOM','CLIENT'].includes(s.type))return;
+   const v=low(text(i,s)),known=strong.get(v);
+   if(known&&(s.detector==='ner'||(known.sure&&!s.sure&&['USER','HOST','DOMAIN','PERSON','ORG'].includes(s.type))))s.type=known.type;
+   else if(!known&&votes.get(v)?.size>1)s.type=[...votes.get(v)].sort((a,b)=>b[1]-a[1])[0][0];
+   // FS01$ is the machine account of host FS01.
+   if(['USER','PERSON','HOST'].includes(s.type)&&/^[\w-]{2,15}\$$/.test(v)){s.type='HOST';s.canon=v.slice(0,-1)}
+  }));
+  // 2. Repeat known identities that appear without a field name.
+  spread(docs,all,policy);
+  // 3. Join notations of one host or account when the match is unambiguous.
+  const bare=new Set(),full=new Map(),users=new Set(),mail=new Map();
+  const canon=(i,s)=>s.canon||low(text(i,s));
+  all.forEach((spans,i)=>spans.forEach(s=>{
+   if(s.hex)return;
+   const v=canon(i,s);
+   if(s.type==='HOST'&&!v.includes('.'))bare.add(v);
+   if((s.type==='HOST'||s.type==='DOMAIN')&&v.includes('.')){const k=v.split('.')[0];(full.get(k)||full.set(k,new Set()).get(k)).add(v)}
+   if(s.type==='USER')users.add(v);
+   if(s.type==='EMAIL'){const k=v.split('@')[0];(mail.get(k)||mail.set(k,new Set()).get(k)).add(v)}
+  }));
+  all.forEach((spans,i)=>spans.forEach(s=>{
+   if(s.hex||s.client)return;
+   const v=canon(i,s);
+   if(s.type==='HOST'||s.type==='DOMAIN'){
+    const k=v.split('.')[0];
+    const saved=policy.workspace?.labels;
+    if(saved?.has('HOST/'+v)&&!saved.has(s.type+'/'+v)){s.type='HOST';s.keys=['HOST/'+v]}
+    else if(bare.has(k)&&full.get(k)?.size===1&&(v===k||v.includes('.'))){s.type='HOST';s.keys=['HOST/'+k,'HOST/'+[...full.get(k)][0]]}
+   }else if(s.type==='USER'||s.type==='EMAIL'){
+    const k=v.split('@')[0];
+    if(users.has(k)&&mail.get(k)?.size===1&&!IdentityRules.genericUser(k)){s.linked=true;s.keys=['USER/'+k,'EMAIL/'+[...mail.get(k)][0]]}
+   }
+  }));
+  return all;
+ }
+ function spread(docs,all,policy){
+  const single=new Map(),phrases=new Map();
+  all.forEach((spans,i)=>spans.forEach(s=>{
+   if(s.hex||policy[s.type]===false)return;
+   const v=docs[i].slice(s.start,s.end),k=low(v);
+   if(['USER','HOST','FIREWALL','SERIAL'].includes(s.type)&&/^[\w.$-]+$/.test(v)){
+    if(IdentityRules.genericUser(k)||/^\d+$/.test(k)&&k.length<8)return;
+    if(/[\d_.-]/.test(k)&&/[a-z\d]{3}/.test(k)?k.length>=4:k.length>=5&&!IC.isWord(k))single.set(k,s.type);
+   }else if(['PERSON','ORG'].includes(s.type)&&/^\p{Lu}[\p{L}.'-]*(?: [\p{L}.'-]+)+$/u.test(v)&&v.length>=6&&(s.detector!=='ner'||s.score>=.8))phrases.set(v,s.type);
+  }));
+  docs.forEach((text,i)=>{
+   const spans=all[i],found=[];let at=0;
+   if(single.size)for(const m of text.matchAll(/[\p{L}\d_$-]+(?:\.[\p{L}\d_$-]+)*/gu)){
+    const take=(v,start)=>{const t=single.get(low(v));if(t)found.push({type:t,start,end:start+v.length});return !!t};
+    if(take(m[0],m.index)||!m[0].includes('.'))continue;
+    let p=m.index;for(const part of m[0].split('.')){if(part.length>=5)take(part,p);p+=part.length+1}
+   }
+   if(phrases.size&&phrases.size<=2000)for(const [v,t] of phrases)for(let a=text.indexOf(v);a>=0;a=text.indexOf(v,a+v.length))found.push({type:t,start:a,end:a+v.length});
+   const added=[];
+   for(const f of found.sort((a,b)=>a.start-b.start||b.end-a.end)){
+    while(at<spans.length&&spans[at].end<=f.start)at++;
+    if(spans[at]?.start<f.end||added.at(-1)?.end>f.start)continue;
+    const before=text[f.start-1]||'',after=text.slice(f.end,f.end+3);
+    if(/[\p{L}\d_@[]/u.test(before)||/^(?:[\p{L}\d_@]|\s?[=:](?!\d)|"\s?:)/u.test(after)||policy.keep?.(text.slice(f.start,f.end)))continue;
+    added.push({...f,field:'Repeated identity'});
+   }
+   if(added.length)all[i]=spans.concat(added).sort((a,b)=>a.start-b.start);
+  });
+ }
+ return {link};
+})();

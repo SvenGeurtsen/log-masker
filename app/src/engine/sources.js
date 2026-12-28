@@ -1,0 +1,204 @@
+
+// Field knowledge per log source. A named field beats any model prediction, so
+// these matches are recorded first and carry the source that supplied them.
+const SourceRules=(()=>{
+ const ip=AddressPolicy;
+ const names={
+  USER:`targetusername subjectusername samaccountname accountname initiatingprocessaccountname requestaccountname username useraccount
+   suser duser srcuser dstuser sourceusername destinationusername usrname login loginname logonname logonaccount calleruser clientuser
+   gebruiker gebruikersnaam aanmeldnaam inlognaam actoruser user.name winlog.eventdata.targetusername winlog.eventdata.subjectusername
+   acct auid_name userprincipalname accountupn initiatingprocessaccountupn upn useridentity useremail targetaccount userid initiatedbyuser`,
+  HOST:`workstationname workstation sourceworkstation computer computername callercomputername shost dhost dvchost sourcehostname
+   destinationhostname srcname dstname srchost dsthost hostname host.name host.hostname remotedevicename machinename clientname
+   werkstation computernaam apparaatnaam server targetserver targetservername endpointname agenthostname devicehostname observer.name
+   winlog.computername devicedisplayname remotehostname nethostname`,
+  DOMAIN:`targetdomainname subjectdomainname accountdomain initiatingprocessaccountdomain sntdom dntdom userdomain domainname ntdomain
+   user.domain host.domain domein suppliedrealmname`,
+  PERSON:`userdisplayname accountdisplayname targetdisplayname fullname volledigenaam contactpersoon medewerker manager
+   initiatingprocessaccountdisplayname`,
+  LOCATION:'city stad woonplaats vestiging',
+  ORG:'klant klantnaam organisatie bedrijf bedrijfsnaam companyname tenantdisplayname customername'
+ };
+ const types=new Map(Object.entries(names).flatMap(([t,s])=>s.trim().split(/\s+/).map(k=>[k,t])));
+ const plain=k=>k.toLowerCase().replace(/[^a-z0-9.]/g,'');
+ function typeFor(key){
+  // "DeviceName" is an endpoint in Defender. "device_name" is a firewall in PAN-OS.
+  if(/^(?:Remote|Target)?DeviceName$/.test(key.trim()))return 'HOST';
+  const k=plain(key);
+  return types.get(k)||(k.includes('.')?types.get(k.split('.').slice(-2).join('.')):null)||null;
+ }
+ const empty=/^(?:-|--|n\/?a|null|none|unknown|onbekend|true|false|%%\d+|0x[\da-f]+|\*|\(null\)|\[.*\]|<[^>]*>)$/i;
+ const system=/^(?:(?:NT AUTHORITY|NT SERVICE|BUILTIN|Window Manager|Font Driver Host)(?:\\.*)?|DWM-\d+|UMFD-\d+)$/i;
+
+ // Fields that describe the event itself. Models tend to read these as names.
+ const technicalKey=/^(?:event(?:type|name|source|category|action|id)?|operation|action(?:type)?|category|type|subtype|kind|provider|service(?:name)?|signature(?:_id)?|rule(?:_?id|_?name)?|severity|level|status|result|outcome|reason|protocol|app(?:lication|displayname|name)?|user_?agent|exe|process_?name|file_?name|terminal)$/i;
+ function each(text,known,emit,protect,technical){
+  const put=(type,start,end,field,extra)=>emit({type,start,end,field,sure:true,...extra});
+  function value(type,start,raw,field){
+   const v=raw.trim();start+=raw.indexOf(v);
+   if(!v||v.length>200||empty.test(v))return;
+   if(system.test(v)||(['USER','PERSON'].includes(type)&&IdentityRules.genericUser(v))){protect(start,start+v.length);return}
+   if(/^S-1-\d/.test(v)||/^[\da-f]{8}-[\da-f]{4}-/i.test(v))return;
+   if(/^[^\s@\\]+@[^\s@\\]+\.[^\s@\\]+$/.test(v))return put('EMAIL',start,start+v.length,field);
+   if(type==='USER'){
+    const du=/^([^\\/\s]+)(\\+)([^\\]+)$/.exec(v);
+    if(du){value('DOMAIN',start,du[1],field);return value('USER',start+du[1].length+du[2].length,du[3],field)}
+   }
+   if(type==='HOST'){
+    const host=/^(?:tcp:|\\\\+)?([^\s:,\\/()\]]+)/i.exec(v);
+    if(!host)return;
+    start+=host[0].length-host[1].length;
+    if(ip.parse(host[1])||/^\d+$/.test(host[1])||/^localhost$/i.test(host[1]))return;
+    return put('HOST',start,start+host[1].length,field);
+   }
+   if(ip.parse(v)||(type!=='USER'&&!/\p{L}/u.test(v)))return;
+   put(type,start,start+v.length,field);
+  }
+  const at=(m,i)=>m.index+m[0].length-m[i].length;
+
+  for(const m of text.matchAll(/"([\w.-]{2,60})"\s*:\s*(?:"((?:[^"\\]|\\.)*)(?=")|(\d+))/g))
+   if(technicalKey.test(m[1].split('.').at(-1))){const v=m[2]??m[3];if(v)technical(m.index+m[0].length-v.length,m.index+m[0].length)}
+  // Windows event text, on separate lines or flattened by a SIEM.
+  const label='(?:Account Name|Account Domain|Workstation Name|Source Workstation|Logon Account|Caller Computer Name|Supplied Realm Name|Computer Name|Client Name|Target Server Name|User Name|Computer|User|Accountnaam|Accountdomein|Werkstationnaam)';
+  if(/\b(?:Account (?:Name|Domain)|Workstation|Logon Account|Computer|User|Accountnaam)\b[^\S\r\n]*:/.test(text))
+   for(const m of text.matchAll(new RegExp('(?<![\\w"])('+label+'):[ \\t]+([^\\s:][^\\r\\n]*?)(?=[ \\t]{2,}|[ \\t]+[A-Z][\\w/-]*(?: [A-Z][\\w/-]*){0,3}:|[ \\t]*(?:[\\r\\n]|$))','g'))){
+    const k=m[1],type=/User$|Account Name|Logon Account|Accountnaam|User Name/.test(k)?'USER':/Domain|Realm|domein/.test(k)?'DOMAIN':'HOST';
+    if(type!=='HOST'||!/\s/.test(m[2]))value(type,at(m,2),m[2],k);
+   }
+  // Windows event XML.
+  for(const m of text.matchAll(/<Data Name=["'](\w+)["']>([^<]*)(?=<\/Data>)/g)){
+   protect(m.index,m.index+m[0].length-m[2].length);
+   const t=typeFor(m[1]);if(t)value(t,at(m,2),m[2],m[1]);
+  }
+  for(const m of text.matchAll(/<Computer>([^<]*)(?=<\/Computer>)/g))value('HOST',at(m,1),m[1],'Computer');
+  // JSON strings, also when the document is escaped inside another string.
+  for(const re of [/"([\w.@ -]{2,80})"\s*:\s*"((?:[^"\\]|\\.)*)(?=")/g,/\\"([\w.@ -]{2,80})\\"\s*:\s*\\"([^"]*?)(?=\\")/g])
+   for(const m of text.matchAll(re)){const t=typeFor(m[1]);if(t)value(t,at(m,2),m[2],m[1])}
+  for(const m of text.matchAll(/"(deviceDetail|host|user|agent|observer|device|workstation|endpoint)"\s*:\s*\{([^{}]*)/gi)){
+   const kind=/^user$/i.test(m[1])?'USER':'HOST';
+   for(const f of m[2].matchAll(/"(name|displayName|hostname|domain|full_name)"\s*:\s*"((?:[^"\\]|\\.)*)(?=")/g)){
+    const t=f[1]==='domain'?'DOMAIN':f[1]==='full_name'||(kind==='USER'&&f[1]==='displayName')?'PERSON':kind;
+    value(t,at(m,2)+f.index+f[0].length-f[2].length,f[2],m[1]+'.'+f[1]);
+   }
+  }
+  // key=value lines. CEF and LEEF values may contain spaces.
+  for(const row of text.matchAll(/[^\r\n]*=[^\r\n]*/g)){
+   const line=row[0],cef=/\b(?:CEF|LEEF):\d/.test(line);
+   const re=cef?/(?<![\w.])([A-Za-z][\w.]{1,60})=([^=]*?)(?=\s+[\w.]+=|\s*$)/g:/(?<![\w.%&?/-])([A-Za-z][\w.]{1,60})=(?:"([^"]*)(?=")|([^\s"',;|&]+))/g;
+   for(const m of line.matchAll(re)){
+    const t=typeFor(m[1]),v=m[2]??m[3];
+    if(t&&v&&!(t==='HOST'&&/^server$/i.test(m[1])&&/[/ ]/.test(v)))value(t,row.index+m.index+m[0].length-v.length,v,m[1]);
+   }
+   if(/(?:password|pwd|database|initial catalog|integrated security)\s*=/i.test(line)&&line.includes(';'))
+    for(const m of line.matchAll(/(?<=^|[;"'\s])(Server|Data Source|Address|User Id|Uid)\s*=\s*([^;"']+)/gi))
+     value(/^u/i.test(m[1])?'USER':'HOST',row.index+at(m,2),m[2],m[1]);
+  }
+  tables(text,value,protect);
+  // Directory names. The last DC part is usually a public suffix or "local".
+  for(const row of text.matchAll(/[^\r\n]*\bDC=[^\r\n]*/gi)){
+   const line=row[0];
+   for(const m of line.matchAll(/(?<![\w])(CN|DC)=((?:\\.|[^,;"\\+<>=\r\n|])+)/gi)){
+    const start=row.index+at(m,2),v=m[2],rest=line.slice(m.index+m[0].length,m.index+m[0].length+400);
+    if(m[1].toUpperCase()==='DC'){
+     if(/^\s*,\s*DC=/i.test(rest)||!/^(?:local|lan|intern|internal|corp|nl|be|de|com|net|org|eu|example)\s*$/i.test(v))value('DOMAIN',start,v,'DC');
+    }else if(!/^(?:Users|Computers|Builtin|System|Configuration|Schema|Services|Sites|Managed Service Accounts|(?:Domain|Enterprise|Schema) (?:Admins|Users|Computers|Controllers)|Administrators|Remote Desktop Users|Everyone)$/i.test(v.trim()))
+     value(/(?:OU|CN)=[^,]*(?:computer|server|workstation|domain controllers|laptop)/i.test(rest)?'HOST':'PERSON',start,v,'CN');
+   }
+  }
+  // Unix authentication messages.
+  for(const re of [
+   /\b(?:Accepted|Failed) \S+ for (?:invalid user )?([\w.@$-]{1,64}) from /g,
+   /\b(?:Invalid|Illegal) user ([\w.@$-]{1,64}) from /g,
+   /\bsession (?:opened|closed) for user ([\w.@$-]{1,64})/g,
+   /\b(?:Disconnected from|Connection closed by)(?: (?:authenticating|invalid))? user ([\w.@$-]{1,64}) /g,
+   /\bsudo(?:\[\d+\])?:\s+([\w.@$-]{1,64})(?= : )/g,
+   /\bsu(?:\[\d+\])?: \(to \S+\) ([\w.@$-]{1,64})/g,
+    // Web server access log: client, identity, user, [date].
+   /^\S+ \S+ ([\w.@\\-]{2,64}) \[\d\d\/\w{3}\/\d{4}:/gm,
+   // Cisco ASA and FTD.
+   /%(?:ASA|FTD)-\d-\d+:[^\r\n]*?\b[Uu]ser(?:name)?\s*[<'"=]\s*([^>'"\s,]+)/g,
+   /%(?:ASA|FTD)-\d-\d+:[^\r\n]*?\((?:LOCAL|\w+)\\([^)\s]+)\)/g
+  ])for(const m of text.matchAll(re)){const i=m.index+m[0].lastIndexOf(m[1]);value('USER',i,m[1],'Authentication message')}
+  // Prose in tickets.
+  for(const m of text.matchAll(/\b(?:[Aa]ccount|[Gg]ebruiker(?:saccount)?|[Uu]ser(?:name)?|[Ll]ogin) ([\w.-]{3,64})(?= (?:is|was|werd|wordt|has|heeft|kan|kon|could|cannot|got|logde|logged|failed)\b)/g))
+   if(/[\d._-]/.test(m[1])||!IC.isWord(m[1].toLowerCase())&&m[1]===m[1].toLowerCase())value('USER',at(m,1),m[1],'Account in text');
+  // Device names such as LT-SALES-12. Standards and advisories use the same shape.
+  for(const m of text.matchAll(/(?<![\w.\/\\@-])(?=[A-Z0-9-]*\d)[A-Z]{2,}[A-Z0-9]*(?:-[A-Z0-9]{2,}){1,4}(?![\w-]|\.\w)/g))
+   if(!/^(?:SHA|MD|AES|RSA|DES|HMAC|UTF|ISO|IEC|NEN|RFC|CVE|CWE|KB|MS\d|TLS|SSL|USB|HTTP|PAN|ASA|FTD|XDR|EDR|GPO|WIN|IPV|EVENT|ERROR|CODE|TA|COM|LPT|PORT|VLAN|ECDSA|ECDHE|DHE|TA\d|ID|NO|NR|COVID|WPA|HMACSHA|S|X)-/.test(m[0]))value('HOST',m.index,m[0],'Device name');
+  // GlobalProtect logs have a fixed column order.
+  for(const row of text.matchAll(/^[^\r\n]*,GLOBALPROTECT,[^\r\n]*/gmi)){
+   const cells=row[0].split(',');if(cells.length<15||cells[3].toUpperCase()!=='GLOBALPROTECT')continue;
+   let p=row.index;cells.forEach((c,i)=>{const t={2:'SERIAL',12:'USER',14:'HOST'}[i];if(t==='SERIAL'){if(/^[\w-]{6,31}$/.test(c))put('SERIAL',p,p+c.length,'GlobalProtect')}else if(t)value(t,p,c,'GlobalProtect');p+=c.length+1});
+  }
+  // Hardware addresses without separators need a field or the Windows DHCP layout.
+  for(const re of [/^\d{1,3},\d\d\/\d\d\/\d\d,[^\r\n]*?,([\dA-F]{12})(?=,)/gmi,/\b(?:\w*mac\w*|hwaddr|ether|bssid)["']?\s*[:=]\s*["']?([\da-f]{12})\b/gi])
+   for(const m of text.matchAll(re))put('MAC',at(m,1),m.index+m[0].length,'Hardware address');
+  // Syslog sender: RFC 3164 with optional year, RFC 5424 and ISO timestamps.
+  for(const m of text.matchAll(/^(?:<\d{1,3}>)?(?:1 )?(?:(?:Jan|Feb|Mar|Apr|May|Jun|Jul|Aug|Sep|Oct|Nov|Dec) {1,2}\d{1,2}(?: \d{4})? \d\d:\d\d:\d\d(?:\.\d+)?|\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d(?:\.\d+)?(?:Z|[+-]\d\d:?\d\d)) ([a-z0-9][\w.-]{0,252})(?= (?:: ?%|[\w./()-]{1,48}(?:\[\d+\])?:|CEF:|LEEF:|(?<=^<\d{1,3}>1 \S+ \S+ )[\w./-]{1,48} (?:\d+|-) ))/gim))
+   if(!/^(?:info|warn\w*|error|debug|trace|fatal|notice)$/i.test(m[1]))value('HOST',at(m,1),m[1],'Syslog sender');
+  rewritten(text,known,put);
+ }
+
+ // Delimited exports with a header row, including Dutch headers.
+ function tables(text,value,protect){
+  const extra={account:'USER',user:'USER',actor:'USER',host:'HOST',device:'HOST',domain:'DOMAIN',naam:'PERSON',plaats:'LOCATION',company:'ORG'};
+  const split=(line,sep)=>{
+   const out=[];
+   for(let i=0;i<=line.length;){
+    const q=line[i]==='"';let a=q?i+1:i,b;
+    if(q){b=a;while(b<line.length&&!(line[b]==='"'&&line[b+1]!=='"'))b+=line[b]==='"'?2:1;i=b+1;if(i<line.length&&line[i]!==sep)return []}
+    else{b=line.indexOf(sep,i);if(b<0)b=line.length;i=b}
+    out.push([a,line.slice(a,b)]);i++;
+   }
+   return out;
+  };
+  let header=null;
+  for(const m of text.matchAll(/[^\r\n]+/g)){
+   const line=m[0].replace(/^\uFEFF/,''),base=m.index+m[0].length-line.length;
+   if(header){
+    const row=split(line,header.sep);
+    if(row.length===header.types.length){
+     row.forEach(([i,v],k)=>{if(header.types[k])value(header.types[k],base+i,v,header.names[k])});
+     continue;
+    }
+    header=null;
+   }
+   for(const sep of [';','\t','|',',']){
+    if(!line.includes(sep))continue;
+    const row=split(line,sep),names=row.map(c=>c[1].trim());
+    if(row.length<2||!names.every(n=>/^[\p{L}_][\p{L}\d_ ./()#-]{0,47}$/u.test(n))||new Set(names).size!==names.length)continue;
+    const kinds=names.map(n=>typeFor(n)||extra[plain(n)]||null);
+    // PAN-OS and Cortex exports have their own parsers with stricter checks.
+    if(!kinds.some(Boolean)||(kinds.filter(Boolean).length<2&&names.length<3)||/(?:device|firewall)[ _]name|serial|initiat(?:ed|or) |behaviou?r|(?:^|,)"?(?:event_id|description)/i.test(line))continue;
+    // A header repeats no value that looks like data.
+    if(names.some(n=>/\d{3}|@/.test(n)))continue;
+    header={sep,types:kinds,names};protect(base,base+line.length);break;
+   }
+  }
+ }
+
+ // Other spellings of an address share the label of the plain form.
+ function rewritten(text,known,put){
+  const dot='(?:\\[\\.\\]|\\(\\.\\)|\\[dot\\]|\\(dot\\))';
+  for(const m of text.matchAll(new RegExp('(?<![\\w.\\]])\\d{1,3}(?:(?:'+dot+'|\\.)\\d{1,3}){3}(?![\\w])','gi'))){
+   if(!/[[(]/.test(m[0]))continue;
+   const a=ip.parse(m[0].replace(new RegExp(dot,'gi'),'.'));if(a)put(a.type,m.index,m.index+m[0].length,'Defanged address',a);
+  }
+  for(const m of text.matchAll(/(?<![\w.])(\d{1,3}(?:\.\d{1,3}){3})(?=\.in-addr\.arpa)/gi)){
+   const a=ip.parse(m[1].split('.').reverse().join('.'));if(a)put(a.type,m.index,m.index+m[1].length,'Reverse DNS',a);
+  }
+  for(const m of text.matchAll(/(?<!\d)(?<!\d[-_])(\d{1,3}(?:[-_]\d{1,3}){3})(?![\d]|[-_]\d)/g)){
+   const a=ip.parse(m[1].replace(/[-_]/g,'.'));
+   if(a&&(known?.has(a.hex)||/(?:^|[^a-z])ip[-_]?$/i.test(text.slice(Math.max(0,m.index-4),m.index))))put(a.type,m.index,m.index+m[0].length,'Address in name',a);
+  }
+  for(const m of text.matchAll(/(?<![\w.%+-])([\w.+-]{1,64})(\[@\]|\(at\)|\[at\]|@|%40)([a-z0-9-]+(?:(?:\[\.\]|\(\.\)|\[dot\]|\.)[a-z0-9-]+)+)/gi)){
+   if(m[2]==='@'&&!/[[(]/.test(m[3]))continue;
+   put('EMAIL',m.index,m.index+m[0].length,'Rewritten email',{canon:(m[1]+'@'+m[3].replace(/\[\.\]|\(\.\)|\[dot\]/gi,'.')).toLowerCase()});
+  }
+  for(const m of text.matchAll(/(?<![\w.@\]-])(?:[a-z0-9-]{1,63}(?:\[\.\]|\(\.\)|\[dot\]|\.)){1,8}[a-z]{2,24}(?![\w-])/gi)){
+   if(!/[[(]/.test(m[0])||/@$|\]$/.test(text.slice(Math.max(0,m.index-1),m.index)))continue;
+   put('DOMAIN',m.index,m.index+m[0].length,'Defanged domain',{canon:m[0].replace(/\[\.\]|\(\.\)|\[dot\]/gi,'.').toLowerCase()});
+  }
+ }
+ return {each,typeFor};
+})();

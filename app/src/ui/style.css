@@ -283,3 +283,10 @@ header .bar{gap:16px}
 @media(max-width:800px){header .bar{gap:6px}#mlBadge{font-size:11px;padding:5px 9px}}
 #message.failed{background:#3a1c24;border-left:4px solid #ff8997;color:#ffdce1;font-size:15px;padding:12px 16px;border-radius:8px;width:100%}
 #toolsDrawer #mapPass{width:100%;padding:14px;background:#080f18;font:13px/1.7 monospace;border-radius:9px}
+#keep{display:block;width:100%;margin-top:12px;height:90px;resize:vertical;border-radius:8px;padding:12px;background:#0c131d;color:#eef6fa;border:1px solid var(--edge);font:14px/1.5 monospace}
+#keepCount{color:var(--accent)}
+#profileRow{display:flex;align-items:center;gap:12px;flex-wrap:wrap;margin:14px 0 4px;font-size:14px}
+#profileRow label{font-weight:600}
+#profileRow small{font:13px system-ui}
+.resultMode #profileRow{display:none}
+#language{min-width:44px}

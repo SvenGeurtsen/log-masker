@@ -3,8 +3,8 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-IFZoYO0ktSZI7h3VnLqUkPTU6epn10QcgVpF35kSf6M=' 'sha256-1s0hefoRdSg+TjMafre8KZ5i3iROIk91nVWPH864VW8=' 'sha256-T0BTZBTWCfy8mIYLG/JnADdRCsUSi5RULxe+spF5+j0=' 'sha256-5/MG+NRhBxQUvAjdJOYGDEbo9ZoQYX312swWmL0RaE4=' 'sha256-yRpxrovcikfPYuX8tmsqYwiKn3U/8WH2JDk9Lcc8wsI=' 'sha256-HvGin83AjotSeWsV+2dNKpX+jF+LzMh4dhsYkqjn/hQ=' 'sha256-NeibtXFyzjUi7PWQ4ApIX+FDjNnwpNyEil1dI5gQIYw=' 'sha256-Ko1ZfvEOAREd7vnP1+UsPGcalZ28pIrT/QFk+o6pup0=' 'sha256-I8qG0zXae+dW10laSNzpaEsjtIk2Wi17jBI7mja2LwY=' 'sha256-rDg2nDlnQucMxMHyUOUtW1xAHYitIKRiNXb26giZurg='; style-src 'sha256-a9j6NUCkxMYdxlCjZJKy49hzl5+QKziUx8Oho5UXRhk='; connect-src 'self'; worker-src blob:; form-action 'none'; base-uri 'none'; object-src 'none'">
-  <title>Log Masker · v12.0.0</title>
+  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-IFZoYO0ktSZI7h3VnLqUkPTU6epn10QcgVpF35kSf6M=' 'sha256-1s0hefoRdSg+TjMafre8KZ5i3iROIk91nVWPH864VW8=' 'sha256-T0BTZBTWCfy8mIYLG/JnADdRCsUSi5RULxe+spF5+j0=' 'sha256-c/XTumSqe53ov3iV5PSuiT69kyr/oTAvEGsdYHT1gJk=' 'sha256-yRpxrovcikfPYuX8tmsqYwiKn3U/8WH2JDk9Lcc8wsI=' 'sha256-HvGin83AjotSeWsV+2dNKpX+jF+LzMh4dhsYkqjn/hQ=' 'sha256-NeibtXFyzjUi7PWQ4ApIX+FDjNnwpNyEil1dI5gQIYw=' 'sha256-T7Hqz2B+BSEt+DVeJ+CUH7jwt6JaQdkeNUvSftVeNA0=' 'sha256-YbnPWI45KAo5ONzZV/2khpiPrPZynTY8IH4iDnLEczQ=' 'sha256-p097gN1YluIX2OEwvt7o66EudKSE8dLDZt65ry7pBX4='; style-src 'sha256-f4Jmw3QtQfR7vbB+/4ccp5TalSpxpCoaYSEPgtrvdLA='; connect-src 'self'; worker-src blob:; form-action 'none'; base-uri 'none'; object-src 'none'">
+  <title>Log Masker · v13.0.0</title>
   <style>
 * { box-sizing: border-box }
 body { background:#f4f7f7; color:#132e35; font:15px/1.5 system-ui,sans-serif; margin:0 }
@@ -290,6 +290,13 @@ header .bar{gap:16px}
 @media(max-width:800px){header .bar{gap:6px}#mlBadge{font-size:11px;padding:5px 9px}}
 #message.failed{background:#3a1c24;border-left:4px solid #ff8997;color:#ffdce1;font-size:15px;padding:12px 16px;border-radius:8px;width:100%}
 #toolsDrawer #mapPass{width:100%;padding:14px;background:#080f18;font:13px/1.7 monospace;border-radius:9px}
+#keep{display:block;width:100%;margin-top:12px;height:90px;resize:vertical;border-radius:8px;padding:12px;background:#0c131d;color:#eef6fa;border:1px solid var(--edge);font:14px/1.5 monospace}
+#keepCount{color:var(--accent)}
+#profileRow{display:flex;align-items:center;gap:12px;flex-wrap:wrap;margin:14px 0 4px;font-size:14px}
+#profileRow label{font-weight:600}
+#profileRow small{font:13px system-ui}
+.resultMode #profileRow{display:none}
+#language{min-width:44px}
 </style>
 </head>
 <body>
@@ -331,6 +338,10 @@ header .bar{gap:16px}
         </div>
       </fieldset>
       <button id="defaults">Restore defaults</button>
+    </details>
+    <details id="kept"><summary>Values to keep visible <span id="keepCount"></span></summary>
+      <p>Attacker infrastructure and other indicators, one per line. A domain includes its subdomains. A network such as 203.0.113.0/24 includes its addresses. Credentials are always redacted.</p>
+      <textarea id="keep" aria-label="Values to keep visible" autocomplete="off" spellcheck="false" placeholder="evil.example&#10;203.0.113.0/24"></textarea>
     </details>
     <details id="clients"><summary>Customer names &amp; aliases <span id="clientCount"></span></summary>
       <p>One customer per line. Aliases also match parts of CamelCase filenames. Separate aliases with | to share a label. Matching ignores case and respects word boundaries. Use distinctive names. Check the preview for accidental matches.</p>
@@ -392,7 +403,7 @@ header .bar{gap:16px}
       <div class="actions"><input id="pass" type="password" placeholder="Passphrase (12+ characters)" aria-label="Passphrase" autocomplete="new-password">
       <button id="lock" disabled>Save protected labels</button><button id="unlock">Load protected labels</button><input id="vault" type="file" hidden accept=".lmcase"></div><p id="vaultStatus" role="status"></p>
     </details>
-    <footer><span>Log Masker v12.0.0 · Local processing</span><span>Reloading clears this session.</span></footer>
+    <footer><span>Log Masker v13.0.0 · Local processing</span><span>Reloading clears this session.</span></footer>
   </main>
   <script data-engine>
 'use strict';
@@ -794,14 +805,14 @@ const IdentityRules = (() => {
     ['USER',/\b[a-z]:\\+Users\\+([^\\/"'\r\n,;:*?<>|]{1,64}(?=\\)|[^\\/"'\s,;]+)/gi],
     ['USER',/\/(?:home|Users)\/([^\\/"'\s,;]+)/gi],
     ['HOST',/(?:^|[\s"'=])\\{2,4}([\w.-]+)(?=\\)/g],
-    // Sender in a classic syslog header.
-    ['HOST',/^(?:<\d{1,3}>)?(?:Jan|Feb|Mar|Apr|May|Jun|Jul|Aug|Sep|Oct|Nov|Dec) {1,2}\d{1,2} \d\d:\d\d:\d\d ((?!\d+\.\d+\.)[a-z0-9][\w.-]{0,252})(?= (?:[\w./-]{1,48}(?:\[\d+\])?:|CEF:|LEEF:))/gim],
     ['SECRET',/\b(?:refresh_token|client_secret|id_token|passwd|pwd|session_token|x-auth-token)["']?\s*[:=]\s*("(?:[^"\\\r\n]|\\.)*"|'[^'\r\n]*'|[^\s,;"}']+)/gi],
     ['SECRET',/\b[a-z][a-z0-9+.-]{1,14}:\/\/([^\s/@]+@)/gi]
   ];
   // Values that identify nobody: JSON literals and built-in Windows principals.
   const builtinSid=/^S-1-(?:0-0|1-0|2-[01]|3-[0-4]|5-(?:[1-9]|1\d|20|32-\d{3})|16-\d+)$/i;
-  const benign=v=>/^(?:null|true|false|undefined)$/i.test(v)||builtinSid.test(v);
+  const benign=v=>/^(?:null|true|false|undefined|[-.*]+|0\.0\.0\.0|::|255\.255\.255\.255)$/i.test(v)||builtinSid.test(v);
+  // Built-in account names exist on every system and explain an event.
+  const genericUser=v=>/^(?:root|system|administrator|guest|nobody|daemon|www-data|local service|network service|anonymous(?: logon)?)$/i.test(v);
   function scan(text, known, emit) {
     if (!known) {known=new Set();collect(text,known);}
     expanded(text,known,emit);
@@ -813,7 +824,7 @@ const IdentityRules = (() => {
       if(end>start && !benign(text.slice(start,end))) emit({type,start,end});
     }
   }
-  return {scan,collect,benign};
+  return {scan,collect,benign,genericUser};
 })();
 if (typeof module!=='undefined') module.exports=IdentityRules;
 
@@ -5774,7 +5785,7 @@ function combine(text,raw,info){
   return {...c,origin:m.style,agreement:m.engines.length>1&&m.engines.every(e=>winners.has(m.start+'-'+m.end+'-'+m.type+'-'+e))};
  });
 }
-return {inspect,combine};
+return {inspect,combine,isWord:w=>WORD_VOCAB.has(w)};
 
 })();
 // Cortex process-event CSV. Offsets refer to the unmodified source, even inside
@@ -5981,7 +5992,7 @@ const SecretRules=(()=>{
  const make=(s,f='gi')=>new RegExp(s,f);
  const captured=[
   /\bhooks\.slack\.com\/services\/([A-Za-z0-9/_-]{12,})/gi,
-  /[?&;](?:sig|signature|x-amz-signature|x-amz-security-token|code|client_secret|id_token|access_token|refresh_token|token|api_?key|password|pwd)=([^\s&#"'<>]+)/gi,
+  /[?&;](?:sig|signature|x-amz-signature|x-amz-security-token|code|client_secret|id_token|access_token|refresh_token|token|api_?key|password|pwd)=([^\s&;#"'<>]+)/gi,
   /\b(?:AccountKey|SharedAccessKey|SharedAccessSignature)=([^\s;"']+)/gi,
   /\b(?:JSESSIONID|PHPSESSID|ASP\.NET_SessionId|connect\.sid|sessionid_token|ESTSAUTH\w*)=([^\s;,"']+)/gi,
   // Compound names such as aws_secret_access_key. Policy and expiry fields stay readable.
@@ -5993,6 +6004,9 @@ const SecretRules=(()=>{
   make('(?<!\\S)/(?:pass(?:word)?|rp):'+value),
   make('\\bschtasks\\b[^\\r\\n]*?\\s/rp\\s+'+value),
   make('\\b(?:curl|wget)(?:\\.exe)?\\b[^\\r\\n|;&]*?\\s(?:-u|--user)\\s+[^\\s:"\']+:'+value),
+  // Script variables and sentences in tickets. Prose needs a letter, a digit and six characters.
+  /\$(?:p|pw|pwd|pass\w*|secret|token|cred\w*|wachtwoord)\s*=\s*("[^"\r\n$]+"|'[^'\r\n]+')/gi,
+  /\b(?:password|passphrase|wachtwoord|pincode)\b[^.:=\r\n]{0,40}?\b(?:is|was|to|naar)\s+((?=[^\s"']*\d)(?=[^\s"']*[a-z])[^\s"',;]{6,})(?<![.])/gi,
   make('\\bConvertTo-SecureString\\s+(?:-String\\s+)?(?!-)'+value)
  ];
  const benign=/^(?:null|true|false|none|undefined|\*+|x{3,}|\[REDACTED\]|<[^>]*>|\$[\w({].*|%\w+%|-)$/i;
@@ -6096,6 +6110,210 @@ const PersonalRules=(()=>{
  }
  return {each,bsn,iban,luhn};
 })();
+
+// Field knowledge per log source. A named field beats any model prediction, so
+// these matches are recorded first and carry the source that supplied them.
+const SourceRules=(()=>{
+ const ip=AddressPolicy;
+ const names={
+  USER:`targetusername subjectusername samaccountname accountname initiatingprocessaccountname requestaccountname username useraccount
+   suser duser srcuser dstuser sourceusername destinationusername usrname login loginname logonname logonaccount calleruser clientuser
+   gebruiker gebruikersnaam aanmeldnaam inlognaam actoruser user.name winlog.eventdata.targetusername winlog.eventdata.subjectusername
+   acct auid_name userprincipalname accountupn initiatingprocessaccountupn upn useridentity useremail targetaccount userid initiatedbyuser`,
+  HOST:`workstationname workstation sourceworkstation computer computername callercomputername shost dhost dvchost sourcehostname
+   destinationhostname srcname dstname srchost dsthost hostname host.name host.hostname remotedevicename machinename clientname
+   werkstation computernaam apparaatnaam server targetserver targetservername endpointname agenthostname devicehostname observer.name
+   winlog.computername devicedisplayname remotehostname nethostname`,
+  DOMAIN:`targetdomainname subjectdomainname accountdomain initiatingprocessaccountdomain sntdom dntdom userdomain domainname ntdomain
+   user.domain host.domain domein suppliedrealmname`,
+  PERSON:`userdisplayname accountdisplayname targetdisplayname fullname volledigenaam contactpersoon medewerker manager
+   initiatingprocessaccountdisplayname`,
+  LOCATION:'city stad woonplaats vestiging',
+  ORG:'klant klantnaam organisatie bedrijf bedrijfsnaam companyname tenantdisplayname customername'
+ };
+ const types=new Map(Object.entries(names).flatMap(([t,s])=>s.trim().split(/\s+/).map(k=>[k,t])));
+ const plain=k=>k.toLowerCase().replace(/[^a-z0-9.]/g,'');
+ function typeFor(key){
+  // "DeviceName" is an endpoint in Defender. "device_name" is a firewall in PAN-OS.
+  if(/^(?:Remote|Target)?DeviceName$/.test(key.trim()))return 'HOST';
+  const k=plain(key);
+  return types.get(k)||(k.includes('.')?types.get(k.split('.').slice(-2).join('.')):null)||null;
+ }
+ const empty=/^(?:-|--|n\/?a|null|none|unknown|onbekend|true|false|%%\d+|0x[\da-f]+|\*|\(null\)|\[.*\]|<[^>]*>)$/i;
+ const system=/^(?:(?:NT AUTHORITY|NT SERVICE|BUILTIN|Window Manager|Font Driver Host)(?:\\.*)?|DWM-\d+|UMFD-\d+)$/i;
+
+ // Fields that describe the event itself. Models tend to read these as names.
+ const technicalKey=/^(?:event(?:type|name|source|category|action|id)?|operation|action(?:type)?|category|type|subtype|kind|provider|service(?:name)?|signature(?:_id)?|rule(?:_?id|_?name)?|severity|level|status|result|outcome|reason|protocol|app(?:lication|displayname|name)?|user_?agent|exe|process_?name|file_?name|terminal)$/i;
+ function each(text,known,emit,protect,technical){
+  const put=(type,start,end,field,extra)=>emit({type,start,end,field,sure:true,...extra});
+  function value(type,start,raw,field){
+   const v=raw.trim();start+=raw.indexOf(v);
+   if(!v||v.length>200||empty.test(v))return;
+   if(system.test(v)||(['USER','PERSON'].includes(type)&&IdentityRules.genericUser(v))){protect(start,start+v.length);return}
+   if(/^S-1-\d/.test(v)||/^[\da-f]{8}-[\da-f]{4}-/i.test(v))return;
+   if(/^[^\s@\\]+@[^\s@\\]+\.[^\s@\\]+$/.test(v))return put('EMAIL',start,start+v.length,field);
+   if(type==='USER'){
+    const du=/^([^\\/\s]+)(\\+)([^\\]+)$/.exec(v);
+    if(du){value('DOMAIN',start,du[1],field);return value('USER',start+du[1].length+du[2].length,du[3],field)}
+   }
+   if(type==='HOST'){
+    const host=/^(?:tcp:|\\\\+)?([^\s:,\\/()\]]+)/i.exec(v);
+    if(!host)return;
+    start+=host[0].length-host[1].length;
+    if(ip.parse(host[1])||/^\d+$/.test(host[1])||/^localhost$/i.test(host[1]))return;
+    return put('HOST',start,start+host[1].length,field);
+   }
+   if(ip.parse(v)||(type!=='USER'&&!/\p{L}/u.test(v)))return;
+   put(type,start,start+v.length,field);
+  }
+  const at=(m,i)=>m.index+m[0].length-m[i].length;
+
+  for(const m of text.matchAll(/"([\w.-]{2,60})"\s*:\s*(?:"((?:[^"\\]|\\.)*)(?=")|(\d+))/g))
+   if(technicalKey.test(m[1].split('.').at(-1))){const v=m[2]??m[3];if(v)technical(m.index+m[0].length-v.length,m.index+m[0].length)}
+  // Windows event text, on separate lines or flattened by a SIEM.
+  const label='(?:Account Name|Account Domain|Workstation Name|Source Workstation|Logon Account|Caller Computer Name|Supplied Realm Name|Computer Name|Client Name|Target Server Name|User Name|Computer|User|Accountnaam|Accountdomein|Werkstationnaam)';
+  if(/\b(?:Account (?:Name|Domain)|Workstation|Logon Account|Computer|User|Accountnaam)\b[^\S\r\n]*:/.test(text))
+   for(const m of text.matchAll(new RegExp('(?<![\\w"])('+label+'):[ \\t]+([^\\s:][^\\r\\n]*?)(?=[ \\t]{2,}|[ \\t]+[A-Z][\\w/-]*(?: [A-Z][\\w/-]*){0,3}:|[ \\t]*(?:[\\r\\n]|$))','g'))){
+    const k=m[1],type=/User$|Account Name|Logon Account|Accountnaam|User Name/.test(k)?'USER':/Domain|Realm|domein/.test(k)?'DOMAIN':'HOST';
+    if(type!=='HOST'||!/\s/.test(m[2]))value(type,at(m,2),m[2],k);
+   }
+  // Windows event XML.
+  for(const m of text.matchAll(/<Data Name=["'](\w+)["']>([^<]*)(?=<\/Data>)/g)){
+   protect(m.index,m.index+m[0].length-m[2].length);
+   const t=typeFor(m[1]);if(t)value(t,at(m,2),m[2],m[1]);
+  }
+  for(const m of text.matchAll(/<Computer>([^<]*)(?=<\/Computer>)/g))value('HOST',at(m,1),m[1],'Computer');
+  // JSON strings, also when the document is escaped inside another string.
+  for(const re of [/"([\w.@ -]{2,80})"\s*:\s*"((?:[^"\\]|\\.)*)(?=")/g,/\\"([\w.@ -]{2,80})\\"\s*:\s*\\"([^"]*?)(?=\\")/g])
+   for(const m of text.matchAll(re)){const t=typeFor(m[1]);if(t)value(t,at(m,2),m[2],m[1])}
+  for(const m of text.matchAll(/"(deviceDetail|host|user|agent|observer|device|workstation|endpoint)"\s*:\s*\{([^{}]*)/gi)){
+   const kind=/^user$/i.test(m[1])?'USER':'HOST';
+   for(const f of m[2].matchAll(/"(name|displayName|hostname|domain|full_name)"\s*:\s*"((?:[^"\\]|\\.)*)(?=")/g)){
+    const t=f[1]==='domain'?'DOMAIN':f[1]==='full_name'||(kind==='USER'&&f[1]==='displayName')?'PERSON':kind;
+    value(t,at(m,2)+f.index+f[0].length-f[2].length,f[2],m[1]+'.'+f[1]);
+   }
+  }
+  // key=value lines. CEF and LEEF values may contain spaces.
+  for(const row of text.matchAll(/[^\r\n]*=[^\r\n]*/g)){
+   const line=row[0],cef=/\b(?:CEF|LEEF):\d/.test(line);
+   const re=cef?/(?<![\w.])([A-Za-z][\w.]{1,60})=([^=]*?)(?=\s+[\w.]+=|\s*$)/g:/(?<![\w.%&?/-])([A-Za-z][\w.]{1,60})=(?:"([^"]*)(?=")|([^\s"',;|&]+))/g;
+   for(const m of line.matchAll(re)){
+    const t=typeFor(m[1]),v=m[2]??m[3];
+    if(t&&v&&!(t==='HOST'&&/^server$/i.test(m[1])&&/[/ ]/.test(v)))value(t,row.index+m.index+m[0].length-v.length,v,m[1]);
+   }
+   if(/(?:password|pwd|database|initial catalog|integrated security)\s*=/i.test(line)&&line.includes(';'))
+    for(const m of line.matchAll(/(?<=^|[;"'\s])(Server|Data Source|Address|User Id|Uid)\s*=\s*([^;"']+)/gi))
+     value(/^u/i.test(m[1])?'USER':'HOST',row.index+at(m,2),m[2],m[1]);
+  }
+  tables(text,value,protect);
+  // Directory names. The last DC part is usually a public suffix or "local".
+  for(const row of text.matchAll(/[^\r\n]*\bDC=[^\r\n]*/gi)){
+   const line=row[0];
+   for(const m of line.matchAll(/(?<![\w])(CN|DC)=((?:\\.|[^,;"\\+<>=\r\n|])+)/gi)){
+    const start=row.index+at(m,2),v=m[2],rest=line.slice(m.index+m[0].length,m.index+m[0].length+400);
+    if(m[1].toUpperCase()==='DC'){
+     if(/^\s*,\s*DC=/i.test(rest)||!/^(?:local|lan|intern|internal|corp|nl|be|de|com|net|org|eu|example)\s*$/i.test(v))value('DOMAIN',start,v,'DC');
+    }else if(!/^(?:Users|Computers|Builtin|System|Configuration|Schema|Services|Sites|Managed Service Accounts|(?:Domain|Enterprise|Schema) (?:Admins|Users|Computers|Controllers)|Administrators|Remote Desktop Users|Everyone)$/i.test(v.trim()))
+     value(/(?:OU|CN)=[^,]*(?:computer|server|workstation|domain controllers|laptop)/i.test(rest)?'HOST':'PERSON',start,v,'CN');
+   }
+  }
+  // Unix authentication messages.
+  for(const re of [
+   /\b(?:Accepted|Failed) \S+ for (?:invalid user )?([\w.@$-]{1,64}) from /g,
+   /\b(?:Invalid|Illegal) user ([\w.@$-]{1,64}) from /g,
+   /\bsession (?:opened|closed) for user ([\w.@$-]{1,64})/g,
+   /\b(?:Disconnected from|Connection closed by)(?: (?:authenticating|invalid))? user ([\w.@$-]{1,64}) /g,
+   /\bsudo(?:\[\d+\])?:\s+([\w.@$-]{1,64})(?= : )/g,
+   /\bsu(?:\[\d+\])?: \(to \S+\) ([\w.@$-]{1,64})/g,
+    // Web server access log: client, identity, user, [date].
+   /^\S+ \S+ ([\w.@\\-]{2,64}) \[\d\d\/\w{3}\/\d{4}:/gm,
+   // Cisco ASA and FTD.
+   /%(?:ASA|FTD)-\d-\d+:[^\r\n]*?\b[Uu]ser(?:name)?\s*[<'"=]\s*([^>'"\s,]+)/g,
+   /%(?:ASA|FTD)-\d-\d+:[^\r\n]*?\((?:LOCAL|\w+)\\([^)\s]+)\)/g
+  ])for(const m of text.matchAll(re)){const i=m.index+m[0].lastIndexOf(m[1]);value('USER',i,m[1],'Authentication message')}
+  // Prose in tickets.
+  for(const m of text.matchAll(/\b(?:[Aa]ccount|[Gg]ebruiker(?:saccount)?|[Uu]ser(?:name)?|[Ll]ogin) ([\w.-]{3,64})(?= (?:is|was|werd|wordt|has|heeft|kan|kon|could|cannot|got|logde|logged|failed)\b)/g))
+   if(/[\d._-]/.test(m[1])||!IC.isWord(m[1].toLowerCase())&&m[1]===m[1].toLowerCase())value('USER',at(m,1),m[1],'Account in text');
+  // Device names such as LT-SALES-12. Standards and advisories use the same shape.
+  for(const m of text.matchAll(/(?<![\w.\/\\@-])(?=[A-Z0-9-]*\d)[A-Z]{2,}[A-Z0-9]*(?:-[A-Z0-9]{2,}){1,4}(?![\w-]|\.\w)/g))
+   if(!/^(?:SHA|MD|AES|RSA|DES|HMAC|UTF|ISO|IEC|NEN|RFC|CVE|CWE|KB|MS\d|TLS|SSL|USB|HTTP|PAN|ASA|FTD|XDR|EDR|GPO|WIN|IPV|EVENT|ERROR|CODE|TA|COM|LPT|PORT|VLAN|ECDSA|ECDHE|DHE|TA\d|ID|NO|NR|COVID|WPA|HMACSHA|S|X)-/.test(m[0]))value('HOST',m.index,m[0],'Device name');
+  // GlobalProtect logs have a fixed column order.
+  for(const row of text.matchAll(/^[^\r\n]*,GLOBALPROTECT,[^\r\n]*/gmi)){
+   const cells=row[0].split(',');if(cells.length<15||cells[3].toUpperCase()!=='GLOBALPROTECT')continue;
+   let p=row.index;cells.forEach((c,i)=>{const t={2:'SERIAL',12:'USER',14:'HOST'}[i];if(t==='SERIAL'){if(/^[\w-]{6,31}$/.test(c))put('SERIAL',p,p+c.length,'GlobalProtect')}else if(t)value(t,p,c,'GlobalProtect');p+=c.length+1});
+  }
+  // Hardware addresses without separators need a field or the Windows DHCP layout.
+  for(const re of [/^\d{1,3},\d\d\/\d\d\/\d\d,[^\r\n]*?,([\dA-F]{12})(?=,)/gmi,/\b(?:\w*mac\w*|hwaddr|ether|bssid)["']?\s*[:=]\s*["']?([\da-f]{12})\b/gi])
+   for(const m of text.matchAll(re))put('MAC',at(m,1),m.index+m[0].length,'Hardware address');
+  // Syslog sender: RFC 3164 with optional year, RFC 5424 and ISO timestamps.
+  for(const m of text.matchAll(/^(?:<\d{1,3}>)?(?:1 )?(?:(?:Jan|Feb|Mar|Apr|May|Jun|Jul|Aug|Sep|Oct|Nov|Dec) {1,2}\d{1,2}(?: \d{4})? \d\d:\d\d:\d\d(?:\.\d+)?|\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d(?:\.\d+)?(?:Z|[+-]\d\d:?\d\d)) ([a-z0-9][\w.-]{0,252})(?= (?:: ?%|[\w./()-]{1,48}(?:\[\d+\])?:|CEF:|LEEF:|(?<=^<\d{1,3}>1 \S+ \S+ )[\w./-]{1,48} (?:\d+|-) ))/gim))
+   if(!/^(?:info|warn\w*|error|debug|trace|fatal|notice)$/i.test(m[1]))value('HOST',at(m,1),m[1],'Syslog sender');
+  rewritten(text,known,put);
+ }
+
+ // Delimited exports with a header row, including Dutch headers.
+ function tables(text,value,protect){
+  const extra={account:'USER',user:'USER',actor:'USER',host:'HOST',device:'HOST',domain:'DOMAIN',naam:'PERSON',plaats:'LOCATION',company:'ORG'};
+  const split=(line,sep)=>{
+   const out=[];
+   for(let i=0;i<=line.length;){
+    const q=line[i]==='"';let a=q?i+1:i,b;
+    if(q){b=a;while(b<line.length&&!(line[b]==='"'&&line[b+1]!=='"'))b+=line[b]==='"'?2:1;i=b+1;if(i<line.length&&line[i]!==sep)return []}
+    else{b=line.indexOf(sep,i);if(b<0)b=line.length;i=b}
+    out.push([a,line.slice(a,b)]);i++;
+   }
+   return out;
+  };
+  let header=null;
+  for(const m of text.matchAll(/[^\r\n]+/g)){
+   const line=m[0].replace(/^\uFEFF/,''),base=m.index+m[0].length-line.length;
+   if(header){
+    const row=split(line,header.sep);
+    if(row.length===header.types.length){
+     row.forEach(([i,v],k)=>{if(header.types[k])value(header.types[k],base+i,v,header.names[k])});
+     continue;
+    }
+    header=null;
+   }
+   for(const sep of [';','\t','|',',']){
+    if(!line.includes(sep))continue;
+    const row=split(line,sep),names=row.map(c=>c[1].trim());
+    if(row.length<2||!names.every(n=>/^[\p{L}_][\p{L}\d_ ./()#-]{0,47}$/u.test(n))||new Set(names).size!==names.length)continue;
+    const kinds=names.map(n=>typeFor(n)||extra[plain(n)]||null);
+    // PAN-OS and Cortex exports have their own parsers with stricter checks.
+    if(!kinds.some(Boolean)||(kinds.filter(Boolean).length<2&&names.length<3)||/(?:device|firewall)[ _]name|serial|initiat(?:ed|or) |behaviou?r|(?:^|,)"?(?:event_id|description)/i.test(line))continue;
+    // A header repeats no value that looks like data.
+    if(names.some(n=>/\d{3}|@/.test(n)))continue;
+    header={sep,types:kinds,names};protect(base,base+line.length);break;
+   }
+  }
+ }
+
+ // Other spellings of an address share the label of the plain form.
+ function rewritten(text,known,put){
+  const dot='(?:\\[\\.\\]|\\(\\.\\)|\\[dot\\]|\\(dot\\))';
+  for(const m of text.matchAll(new RegExp('(?<![\\w.\\]])\\d{1,3}(?:(?:'+dot+'|\\.)\\d{1,3}){3}(?![\\w])','gi'))){
+   if(!/[[(]/.test(m[0]))continue;
+   const a=ip.parse(m[0].replace(new RegExp(dot,'gi'),'.'));if(a)put(a.type,m.index,m.index+m[0].length,'Defanged address',a);
+  }
+  for(const m of text.matchAll(/(?<![\w.])(\d{1,3}(?:\.\d{1,3}){3})(?=\.in-addr\.arpa)/gi)){
+   const a=ip.parse(m[1].split('.').reverse().join('.'));if(a)put(a.type,m.index,m.index+m[1].length,'Reverse DNS',a);
+  }
+  for(const m of text.matchAll(/(?<!\d)(?<!\d[-_])(\d{1,3}(?:[-_]\d{1,3}){3})(?![\d]|[-_]\d)/g)){
+   const a=ip.parse(m[1].replace(/[-_]/g,'.'));
+   if(a&&(known?.has(a.hex)||/(?:^|[^a-z])ip[-_]?$/i.test(text.slice(Math.max(0,m.index-4),m.index))))put(a.type,m.index,m.index+m[0].length,'Address in name',a);
+  }
+  for(const m of text.matchAll(/(?<![\w.%+-])([\w.+-]{1,64})(\[@\]|\(at\)|\[at\]|@|%40)([a-z0-9-]+(?:(?:\[\.\]|\(\.\)|\[dot\]|\.)[a-z0-9-]+)+)/gi)){
+   if(m[2]==='@'&&!/[[(]/.test(m[3]))continue;
+   put('EMAIL',m.index,m.index+m[0].length,'Rewritten email',{canon:(m[1]+'@'+m[3].replace(/\[\.\]|\(\.\)|\[dot\]/gi,'.')).toLowerCase()});
+  }
+  for(const m of text.matchAll(/(?<![\w.@\]-])(?:[a-z0-9-]{1,63}(?:\[\.\]|\(\.\)|\[dot\]|\.)){1,8}[a-z]{2,24}(?![\w-])/gi)){
+   if(!/[[(]/.test(m[0])||/@$|\]$/.test(text.slice(Math.max(0,m.index-1),m.index)))continue;
+   put('DOMAIN',m.index,m.index+m[0].length,'Defanged domain',{canon:m[0].replace(/\[\.\]|\(\.\)|\[dot\]/gi,'.').toLowerCase()});
+  }
+ }
+ return {each,typeFor};
+})();
 const LogMasker = (() => {
   const ip = typeof module !== 'undefined' ? require('./core/ip.js') : AddressPolicy;
   const formats = typeof module !== 'undefined' ? require('./core/formats.js') : LogFormats;
@@ -6127,6 +6345,8 @@ const LogMasker = (() => {
       if (match.type!=='CUSTOM' && match.type!=='CLIENT') {
         const v=source.slice(match.start,match.end);
         if (extended.benign(v)) return;
+        if (match.type!=='SECRET' && policy.keep?.(v)) return;
+        if ((match.type==='USER'||match.type==='PERSON') && extended.genericUser(v)) return;
         // An unquoted object or array after a JSON key is structure, not a value.
         if (/^[[{]/.test(v) && /"\s*:\s*$/.test(source.slice(Math.max(0,match.start-8),match.start))) return;
         if (match.type==='SECRET' && /^authentication$/i.test(v)) return;
@@ -6156,6 +6376,8 @@ const LogMasker = (() => {
       record({ type, start, end });
     }
     customers.each(source,policy.catalog,record);
+    const fieldBarriers=[],eventFields=[];
+    SourceRules.each(source,policy.known,record,(a,b)=>fieldBarriers.push([a,b]),(a,b)=>eventFields.push([a,b]));
     if (policy.extended) extended.scan(source,policy.known,record);
     SecretRules.each(source,record);
     PersonalRules.each(source,record);
@@ -6221,9 +6443,12 @@ const LogMasker = (() => {
       }
     }
     const info=IC.inspect(source);
+    fieldBarriers.push(...eventFields);
+    eventFields.sort((a,b)=>a[0]-b[0]);
+    const inEventField=(a,b)=>{let l=0,h=eventFields.length;while(l<h){const m=(l+h)>>1;if(eventFields[m][1]<=a)l=m+1;else h=m}return l<eventFields.length&&eventFields[l][0]<b};
     // Standalone FQDNs can start with technical words like vpn or dns.
     for(const m of source.matchAll(/(?<![\w.@-])(?:[a-z\d](?:[a-z\d-]{0,61}[a-z\d])?\.){2,}[a-z]{2,63}(?![\w.-]|\.\w)/gi)){
-      if(m[0].length>253||/\.(?:exe|dll|log|xml|json|txt|csv|bat|cmd|conf|yaml|js|py|ps1|zip|gz|html|sys|bin|ini|sh|pdf)$/i.test(m[0]))continue;
+      if(m[0].length>253||/\.(?:exe|dll|log|xml|json|txt|csv|bat|cmd|conf|yaml|js|py|ps1|zip|gz|html|sys|bin|ini|sh|pdf)$/i.test(m[0])||inEventField(m.index,m.index+m[0].length))continue;
       info.hits.push({type:'DOMAIN',start:m.index,end:m.index+m[0].length,key:'FQDN'});
     }
     // Keep existing secrets, IP addresses, aliases and parsed fields authoritative.
@@ -6266,7 +6491,7 @@ const LogMasker = (() => {
     if (policy.hybrid && ner) {
       // Even excluded structured detections protect their boundaries from ML.
       // Suppress ML overlap with log syntax, including predictions starting mid-token.
-      const barriers=info.protect.concat(xdr.headers,xdr.technical,xdr.barriers);
+      const barriers=info.protect.concat(xdr.headers,xdr.technical,xdr.barriers,fieldBarriers);
       for(const m of source.matchAll(/\bNT (?:AUTHORITY|SERVICE)\\+(?:SYSTEM|LOCAL SERVICE|NETWORK SERVICE|ANONYMOUS LOGON|\w+)|\b(?:HKLM|HKCU|HKCR|HKU|HKEY_[A-Z_]+)\b(?:\\+(?:Software|System)\b)?(?:\\+(?:Microsoft|Policies|Wow6432Node|CurrentControlSet|Windows(?: NT)?|CurrentVersion|Run(?:Once)?|Services)\b)*/gi))barriers.push([m.index,m.index+m[0].length]);
       for(const row of source.matchAll(/^[^\r\n]{1,2048}$/gm)){
         const names=row[0].split(',').map(x=>x.trim().replace(/^"|"$/g,''));
@@ -6294,6 +6519,7 @@ const LogMasker = (() => {
         if(barriers[bi]?.[0]<c.end)return false;
         const v=source.slice(c.start,c.end),before=source.slice(Math.max(0,c.start-64),c.start),after=source.slice(c.end,c.end+32);
         if(/\bC\s*=\s*$/i.test(before)&&/^[A-Z]{2}$/.test(v))return false;
+        if(/^\W*(?:an? )?(?:kerberos|ntlm|saml|oauth|ldap|tgt|tgs|root|forwardto|param\w*)\W*$/i.test(v))return false;
         if(/^(?:pan-os|logon type|authentication|noerror|nxdomain|servfail|refused|rpc|vsys\d+|powershell|windowspowershell|pwsh|cmd|mandatory|integrity level|(?:low|medium|high|system) mandatory level|local rpc|process start|process end|amsi event)$/i.test(v)||/\b(?:mandatory level|process start|process termination|source vlan|source mac)\b/i.test(v))return false;
         if(c.type==='DATE'&&!dateKey.test(before))return false;
         if(c.type==='MONEY'&&!/(?:\p{Sc}|\b(?:EUR|USD|GBP|CAD|CHF|AUD|JPY)\b)/iu.test(v)&&!/(?:amount|price|totaal|total|bedrag|cost)[\s"':=]*$/i.test(before))return false;
@@ -6362,7 +6588,7 @@ const LogMasker = (() => {
         if (match.end > previous.end) delete previous.hex;
         previous.end = Math.max(previous.end, match.end);
         if (match.type === 'SECRET') previous.type = 'SECRET';
-        else if(previous.type!=='SECRET'&&['FIREWALL','SERIAL'].includes(match.type)&&previous.start===match.start&&previous.end===match.end&&!previous.hex){previous.type=match.type;previous.field=match.field}
+        else if(previous.type!=='SECRET'&&!previous.sure&&['FIREWALL','SERIAL'].includes(match.type)&&previous.start===match.start&&previous.end===match.end&&!previous.hex){previous.type=match.type;previous.field=match.field}
       } else spans.push(match);
     }
     return spans;
@@ -6371,10 +6597,20 @@ const LogMasker = (() => {
   // True for an unquoted scalar after a JSON key. Its label needs quotes to stay valid.
   const jsonNumber=(source,start)=>/^-?\d/.test(source.slice(start,start+2)) && /"\s*:\s*$/.test(source.slice(Math.max(0,start-48),start));
 
-  function mask(source, extra = [], policy = {}) {
+  // Detection only. The caller can combine spans across files before masking.
+  function find(source, extra = [], policy = {}) {
+    check(source, extra, policy);
+    return scan(source, extra, policy);
+  }
+
+  function check(source, extra, policy) {
     if (source.length > (policy.workspace ? 8388608 : 1048576) || extra.length > 100 || extra.join('').length > 16384) {
       throw RangeError('Use up to 1 MiB of text and 100 terms (16 KiB total).');
     }
+  }
+
+  function mask(source, extra = [], policy = {}) {
+    check(source, extra, policy);
     const state=policy.workspace || {};
     const reserved = state.reserved || new Set(source.match(token));
     const counters = state.counters || new Map();
@@ -6387,7 +6623,7 @@ const LogMasker = (() => {
     let offset = 0;
     const chunks = [];
     let spansProcessed=0;
-    const spans = scan(source, extra, policy).filter(s=>s.type==='SECRET'||!policy.omit?.has(s.start));
+    const spans = (policy.spans || scan(source, extra, policy)).filter(s=>s.type==='SECRET'||!policy.omit?.has(s.start));
     for (const span of spans) {
       const { type, start, end, hex } = span;
       const value = source.slice(start, end);
@@ -6399,9 +6635,11 @@ const LogMasker = (() => {
         offset=end;
         continue;
       }
-      const canonical = span.client || hex || (type==='MAC' ? value.toLowerCase().replace(/[^\da-f]/g,'') : ['USER','HOST','FIREWALL','DOMAIN','MAC','GUID','SID'].includes(type) ? value.toLowerCase() : value);
-      const key = type + '/' + canonical;
-      let prefix = type + '_';
+      const canonical = span.client || hex || span.canon || (type==='MAC' ? value.toLowerCase().replace(/[^\da-f]/g,'') : ['USER','HOST','FIREWALL','DOMAIN','EMAIL','GUID','SID'].includes(type) ? value.toLowerCase() : value);
+      // Linked notations share every key, so a later session recognizes each of them.
+      const keys = span.keys || [type + '/' + canonical];
+      const key = keys.find(k => labels.has(k)) || keys[0];
+      let prefix = key.slice(0, key.indexOf('/')) + '_';
       if (policy.subnet && hex) {
         const bits = hex.length * 4;
         const length = bits === 32 ? (policy.prefix4 ?? 24) : (policy.prefix6 ?? 64);
@@ -6421,6 +6659,7 @@ const LogMasker = (() => {
 
       }
       span.label = labels.get(key);
+      for (const k of keys) if (!labels.has(k)) labels.set(k, span.label);
       if (!mapping.has(span.label)) {
         mapping.set(span.label, value);
         originals.set(span.label, []);
@@ -6501,10 +6740,94 @@ const LogMasker = (() => {
     return restore(text, mapping);
   }
 
-  return { mask, restore, pack, unpack, parseIP:ip.parse };
+  return { find, mask, restore, pack, unpack, parseIP:ip.parse };
 })();
 if (typeof module !== 'undefined') module.exports = LogMasker;
 
+
+// One label per real-world entity. Works on the spans of the whole project before
+// any text is replaced, so the first file already benefits from later evidence.
+const Entities=(()=>{
+ const low=s=>s.toLowerCase();
+ function link(docs,all,policy){
+  const text=(i,s)=>docs[i].slice(s.start,s.end);
+  // 1. A named field decides the type of the same value in free text.
+  const strong=new Map(),votes=new Map();
+  all.forEach((spans,i)=>spans.forEach(s=>{
+   if(s.hex||['SECRET','CUSTOM','CLIENT'].includes(s.type))return;
+   const v=low(text(i,s));
+   if(s.detector!=='ner'){
+    const old=strong.get(v);
+    if(!old||(s.sure&&!old.sure))strong.set(v,{type:s.type,sure:!!s.sure});
+   }else{const m=votes.get(v)||new Map();m.set(s.type,(m.get(s.type)||0)+1);votes.set(v,m)}
+  }));
+  all.forEach((spans,i)=>spans.forEach(s=>{
+   if(s.hex||['SECRET','CUSTOM','CLIENT'].includes(s.type))return;
+   const v=low(text(i,s)),known=strong.get(v);
+   if(known&&(s.detector==='ner'||(known.sure&&!s.sure&&['USER','HOST','DOMAIN','PERSON','ORG'].includes(s.type))))s.type=known.type;
+   else if(!known&&votes.get(v)?.size>1)s.type=[...votes.get(v)].sort((a,b)=>b[1]-a[1])[0][0];
+   // FS01$ is the machine account of host FS01.
+   if(['USER','PERSON','HOST'].includes(s.type)&&/^[\w-]{2,15}\$$/.test(v)){s.type='HOST';s.canon=v.slice(0,-1)}
+  }));
+  // 2. Repeat known identities that appear without a field name.
+  spread(docs,all,policy);
+  // 3. Join notations of one host or account when the match is unambiguous.
+  const bare=new Set(),full=new Map(),users=new Set(),mail=new Map();
+  const canon=(i,s)=>s.canon||low(text(i,s));
+  all.forEach((spans,i)=>spans.forEach(s=>{
+   if(s.hex)return;
+   const v=canon(i,s);
+   if(s.type==='HOST'&&!v.includes('.'))bare.add(v);
+   if((s.type==='HOST'||s.type==='DOMAIN')&&v.includes('.')){const k=v.split('.')[0];(full.get(k)||full.set(k,new Set()).get(k)).add(v)}
+   if(s.type==='USER')users.add(v);
+   if(s.type==='EMAIL'){const k=v.split('@')[0];(mail.get(k)||mail.set(k,new Set()).get(k)).add(v)}
+  }));
+  all.forEach((spans,i)=>spans.forEach(s=>{
+   if(s.hex||s.client)return;
+   const v=canon(i,s);
+   if(s.type==='HOST'||s.type==='DOMAIN'){
+    const k=v.split('.')[0];
+    const saved=policy.workspace?.labels;
+    if(saved?.has('HOST/'+v)&&!saved.has(s.type+'/'+v)){s.type='HOST';s.keys=['HOST/'+v]}
+    else if(bare.has(k)&&full.get(k)?.size===1&&(v===k||v.includes('.'))){s.type='HOST';s.keys=['HOST/'+k,'HOST/'+[...full.get(k)][0]]}
+   }else if(s.type==='USER'||s.type==='EMAIL'){
+    const k=v.split('@')[0];
+    if(users.has(k)&&mail.get(k)?.size===1&&!IdentityRules.genericUser(k)){s.linked=true;s.keys=['USER/'+k,'EMAIL/'+[...mail.get(k)][0]]}
+   }
+  }));
+  return all;
+ }
+ function spread(docs,all,policy){
+  const single=new Map(),phrases=new Map();
+  all.forEach((spans,i)=>spans.forEach(s=>{
+   if(s.hex||policy[s.type]===false)return;
+   const v=docs[i].slice(s.start,s.end),k=low(v);
+   if(['USER','HOST','FIREWALL','SERIAL'].includes(s.type)&&/^[\w.$-]+$/.test(v)){
+    if(IdentityRules.genericUser(k)||/^\d+$/.test(k)&&k.length<8)return;
+    if(/[\d_.-]/.test(k)&&/[a-z\d]{3}/.test(k)?k.length>=4:k.length>=5&&!IC.isWord(k))single.set(k,s.type);
+   }else if(['PERSON','ORG'].includes(s.type)&&/^\p{Lu}[\p{L}.'-]*(?: [\p{L}.'-]+)+$/u.test(v)&&v.length>=6&&(s.detector!=='ner'||s.score>=.8))phrases.set(v,s.type);
+  }));
+  docs.forEach((text,i)=>{
+   const spans=all[i],found=[];let at=0;
+   if(single.size)for(const m of text.matchAll(/[\p{L}\d_$-]+(?:\.[\p{L}\d_$-]+)*/gu)){
+    const take=(v,start)=>{const t=single.get(low(v));if(t)found.push({type:t,start,end:start+v.length});return !!t};
+    if(take(m[0],m.index)||!m[0].includes('.'))continue;
+    let p=m.index;for(const part of m[0].split('.')){if(part.length>=5)take(part,p);p+=part.length+1}
+   }
+   if(phrases.size&&phrases.size<=2000)for(const [v,t] of phrases)for(let a=text.indexOf(v);a>=0;a=text.indexOf(v,a+v.length))found.push({type:t,start:a,end:a+v.length});
+   const added=[];
+   for(const f of found.sort((a,b)=>a.start-b.start||b.end-a.end)){
+    while(at<spans.length&&spans[at].end<=f.start)at++;
+    if(spans[at]?.start<f.end||added.at(-1)?.end>f.start)continue;
+    const before=text[f.start-1]||'',after=text.slice(f.end,f.end+3);
+    if(/[\p{L}\d_@[]/u.test(before)||/^(?:[\p{L}\d_@]|\s?[=:](?!\d)|"\s?:)/u.test(after)||policy.keep?.(text.slice(f.start,f.end)))continue;
+    added.push({...f,field:'Repeated identity'});
+   }
+   if(added.length)all[i]=spans.concat(added).sort((a,b)=>a.start-b.start);
+  });
+ }
+ return {link};
+})();
 </script>
   <script data-engine>
 // Second opinion on the finished output. Deliberately shares no pattern or helper
@@ -6561,7 +6884,7 @@ const CaseTools = (() => {
     function flag(type,start,end,scope=type,level) {
       const raw=text.slice(start,end);
       if(!raw || /^\[(?:[A-Z0-9]+_(?:IP)?\d{3,}|REDACTED)\](?::\d+)?$/.test(raw)) return;
-      if(ids.benign(raw)||/^NT (?:AUTHORITY|SERVICE)\\/i.test(text.slice(start,start+13)))return;
+      if(ids.benign(raw)||policy.keep?.(raw)||(/USER|PERSON/.test(scope)&&ids.genericUser(raw))||/^NT (?:AUTHORITY|SERVICE)\\/i.test(text.slice(start,start+13)))return;
       const status=level?level:policy[scope]===false?'Excluded':type.endsWith('SECRET')?'Blocked':'Review';
       const location=start+'/'+end+'/'+scope;
       if(flagged.has(location))return;
@@ -6631,6 +6954,25 @@ const CaseTools = (() => {
     for(const f of vendor.identities) flag(f.category.toUpperCase(),f.start,f.end);
     return [...groups.values()];
   }
+  // Values the analyst needs to share, such as attacker infrastructure. A domain
+  // also covers its subdomains, a network in CIDR notation covers its addresses.
+  function keeper(list='') {
+    const clean=v=>v.trim().toLowerCase().replace(/^hxxp/,'http').replace(/\[\.\]|\(\.\)|\[dot\]/g,'.').replace(/^https?:\/\//,'').replace(/\/$/,'');
+    const exact=new Set(),nets=[],domains=[];
+    for(const row of String(list).split(/\r?\n/)) {
+      const v=clean(row);if(v.length<3)continue;
+      const net=/^([\d.]+|[\da-f:]+)\/(\d{1,3})$/.exec(v),base=net&&mask.parseIP(net[1]);
+      if(base){const bits=base.hex.length*4-Number(net[2]);if(bits>=0)nets.push([base.hex.length,BigInt(bits),BigInt('0x'+base.hex)>>BigInt(bits)]);continue}
+      const ip=mask.parseIP(v);exact.add(ip?ip.hex:v);
+      if(!ip&&/^[a-z0-9-]+(?:\.[a-z0-9-]+)+$/.test(v))domains.push('.'+v);
+    }
+    if(!exact.size&&!nets.length)return null;
+    return value=>{
+      const v=clean(value),ip=mask.parseIP(v);
+      if(ip)return exact.has(ip.hex)||nets.some(([w,s,n])=>w===ip.hex.length&&BigInt('0x'+ip.hex)>>s===n);
+      return exact.has(v)||domains.some(d=>v.endsWith(d)&&!v.includes('@'));
+    };
+  }
   const wordy=k=>k.slice(k.indexOf('/')+1).toLowerCase();
   function process(docs, terms=[], options={}, progress=()=>{}, saved=null) {
     // A credential can equal a username or appear again without its field name.
@@ -6648,20 +6990,26 @@ const CaseTools = (() => {
     if(!docs.length||docs.length>64||docs.reduce((a,t)=>a+t.length,0)>8388608)
       throw RangeError('Use up to 64 documents and 8 MiB total.');
     const known=new Set(), reserved=new Set(), dictionary=new Map(),originalAccounts=new Map();
-    const workspace={reserved,labels:new Map((saved?.labels||[]).map(([k,v])=>[k.startsWith('MAC/')?'MAC/'+k.slice(4).replace(/[^\da-f]/gi,''):k,v])),networks:new Map(saved?.networks),counters:new Map(saved?.counters)};
+    const workspace={reserved,labels:new Map((saved?.labels||[]).map(([k,v])=>[k.startsWith('MAC/')?'MAC/'+k.slice(4).replace(/[^\da-f]/gi,''):k.startsWith('EMAIL/')?'EMAIL/'+k.slice(6).toLowerCase():k,v])),networks:new Map(saved?.networks),counters:new Map(saved?.counters)};
     progress(2,'Indexing addresses');
     for(const text of docs) {
       ids.collect(text,known);for(const [v,t] of XDR.scan(text).accounts)originalAccounts.set(v,t);
       for(const [x] of text.matchAll(label)) reserved.add(x);
     }
     for(const x of workspace.labels.values()) if(reserved.has(x)) throw RangeError('Input contains a label from this project. Start a new project to avoid collisions.');
-    const policy={...options,originalAccounts,catalog:customers.compile(options.customerNames),strict:true,extended:true,SECRET:true,hybrid:!!options.hybrid,workspace,known};
+    const policy={...options,keep:keeper(options.keep),originalAccounts,catalog:customers.compile(options.customerNames),strict:true,extended:true,SECRET:true,hybrid:!!options.hybrid,workspace,known};
     policy.companies=CompanyClues.compile(docs,policy.catalog);
     let count=0;
     const secrets=new Set();
+    const found=docs.map((text,i)=>{
+      progress(5+Math.floor(50*i/docs.length),'Scanning file '+(i+1)+' / '+docs.length);
+      return mask.find(text,terms,{...policy,additional:options.remoteHits?.[i]||[],reportML:f=>progress(5+Math.floor(50*(i+f)/docs.length),'Local ML · File '+(i+1)+' / '+docs.length+' · '+Math.floor(f*100)+'%'),rejected:new Set(options.rejections?.[i])});
+    });
+    progress(56,'Linking identities');
+    Entities.link(docs,found,policy);
     const results=docs.map((text,i)=>{
-      progress(15+Math.floor(48*i/docs.length),'Masking file '+(i+1)+' / '+docs.length);
-      const r=mask.mask(text,terms,{...policy,additional:options.remoteHits?.[i]||[],reportML:f=>progress(15+Math.floor(48*(i+f)/docs.length),'Local ML · File '+(i+1)+' / '+docs.length+' · '+Math.floor(f*100)+'%'),omit:new Set(options.omit?.[i]),rejected:new Set(options.rejections?.[i])});
+      progress(57+Math.floor(8*i/docs.length),'Masking file '+(i+1)+' / '+docs.length);
+      const r=mask.mask(text,terms,{...policy,spans:found[i],omit:new Set(options.omit?.[i])});
       const learned=[];
       let delta=0;
       for(const s of r.spans){
@@ -6676,7 +7024,7 @@ const CaseTools = (() => {
         if(s.type==='SECRET') secrets.add(val);
         else if(!s.hex && val.length>=3) dictionary.set(val,s.type);
       }
-      return {reviewSpans:r.spans.map(s=>({type:s.type,start:s.start,end:s.end,label:s.label,field:s.field,agreement:s.agreement,origin:s.origin,ml:s.detector==="ner",engine:s.engine||"Context",score:s.score})),vendorReview:r.review,learned,text:r.text,counts:r.counts,pairs:[...r.mapping.originals],quoted:[...(r.mapping.quoted||[])]};
+      return {reviewSpans:r.spans.map(s=>({type:s.type,start:s.start,end:s.end,label:s.label,field:s.field,agreement:s.agreement,scope:s.scope,origin:s.origin,ml:s.detector==="ner",engine:s.engine||"Context",score:s.score})),vendorReview:r.review,learned,text:r.text,counts:r.counts,pairs:[...r.mapping.originals],quoted:[...(r.mapping.quoted||[])]};
     });
     // Do not export identities that also occur as exact credential values.
     const lower=new Set([...secrets].map(v=>v.toLowerCase()));
@@ -6713,8 +7061,8 @@ const CaseTools = (() => {
     const lookup=new Map();
     for(const r of results) for(const [k,vs] of r.pairs) {
       if(k.startsWith('[SECRET_')) continue;
-      if(!lookup.has(k))lookup.set(k,new Set());
-      for(const v of vs) lookup.get(k).add(v);
+      if(!lookup.has(k))lookup.set(k,new Map());
+      const n=lookup.get(k);for(const v of vs) n.set(v,(n.get(v)||0)+1);
     }
     const stats={exact:0,normalized:0,unknown:0,ambiguous:0};
     const regex=/(?<![\p{L}\d_])(?:\[([a-z]+\d*)[ _-]+(ip)?(\d{3,})\]|([a-z]+\d*)[ _-]+(ip)?(\d{3,}))(?![\p{L}\d_])/giu;
@@ -6723,20 +7071,112 @@ const CaseTools = (() => {
       const key=('['+(a||d)+'_'+(b||e||'')+(c||f)+']').toUpperCase();
       const values=lookup.get(key);
       if(!values){stats.unknown++;return raw;}
-      if(values.size!==1){stats.ambiguous++;return raw;}
+      // Spellings of one linked entity are equal. Use the most frequent one.
       stats[raw===key?'exact':'normalized']++;
-      const v=values.values().next().value;
+      const v=[...values].sort((a,b)=>b[1]-a[1])[0][0];
       if((size+=v.length)>4194304)throw RangeError('Preview too large.');
       return v;
     });
     return {preview,stats};
   }
-  return {process,audit,smart,mapping};
+  // Explains labels to a recipient without any original value.
+  const meaning={en:{IP:'IPv4 address',IPV6:'IPv6 address',USER:'account',HOST:'host',DOMAIN:'domain',EMAIL:'email address',PERSON:'person',ORG:'organization',CLIENT:'customer',LOCATION:'location',FIREWALL:'firewall',SERIAL:'device serial number',MAC:'MAC address',SID:'Windows SID',GUID:'GUID'},
+    nl:{IP:'IPv4-adres',IPV6:'IPv6-adres',USER:'account',HOST:'systeem',DOMAIN:'domein',EMAIL:'e-mailadres',PERSON:'persoon',ORG:'organisatie',CLIENT:'klant',LOCATION:'locatie',FIREWALL:'firewall',SERIAL:'serienummer',MAC:'MAC-adres',SID:'Windows-SID',GUID:'GUID'}};
+  const scopes={en:{PRIVATE:'private',PUBLIC:'public',SPECIAL:'special purpose'},nl:{PRIVATE:'intern',PUBLIC:'publiek',SPECIAL:'speciaal gebruik'}};
+  function legend(results,index,lang='en') {
+    const rows=new Map();
+    for(const s of results[index].reviewSpans){
+      if(s.type==='SECRET')continue;
+      const x=rows.get(s.label)||{label:s.label,types:new Set(),scope:s.scope,hits:0};
+      x.types.add(s.type);x.hits++;rows.set(s.label,x);
+    }
+    return [...rows.values()].map(x=>({label:x.label,hits:x.hits,
+      meaning:[...x.types].map(t=>meaning[lang][t]||t.toLowerCase()).join(' / ')+(x.scope?', '+scopes[lang][x.scope]:'')}));
+  }
+  function handover(results,index,lang='en') {
+    const dutch=lang==='nl',rows=legend(results,index,lang);
+    return (dutch?'Deze log is gepseudonimiseerd. Hetzelfde label staat steeds voor dezelfde waarde. [REDACTED] is een verwijderd geheim. Gebruik de labels letterlijk in je antwoord.\n\nLegenda:\n':
+      'This log is pseudonymized. The same label always stands for the same value. [REDACTED] is a removed credential. Repeat labels exactly in your answer.\n\nLegend:\n')+
+      rows.map(r=>r.label+' '+r.meaning+' ('+r.hits+'x)').join('\n')+'\n\nLog:\n'+results[index].text;
+  }
+  return {process,audit,smart,mapping,legend,handover};
 })();
 if(typeof module!=='undefined') module.exports=CaseTools;
 
 </script>
   <script>
+// Dutch interface text. Translates finished text nodes, so the English source stays
+// readable. Containers with log data are never touched.
+const Language=(()=>{
+ const nl=new Map(Object.entries({"+ New":"+ Nieuw","AI response":"AI-antwoord","Accounts & identity":"Accounts en identiteit","Addresses & postcodes":"Adressen en postcodes","Addresses":"Adressen","Adds a list of labels without original values, for a colleague or AI assistant":"Voegt een lijst met labels toe, zonder originele waarden, voor een collega of AI-assistent","Advanced tools":"Extra functies","Agreement":"Overeenkomst","All decisions reviewed":"Alles beoordeeld","All types":"Alle soorten","All":"Alles","Amounts":"Bedragen","All categories":"Alle categorieën","Analyze a log and finish Review to enable this tool.":"Analyseer een log en rond de beoordeling af om dit te gebruiken.","Analyze a log to save its labels.":"Analyseer een log om de labels op te slaan.","Analyze →":"Analyseren →","Anonymize log →":"Log maskeren →","Anonymize project →":"Project maskeren →","At least 12 characters":"Minstens 12 tekens","Bank accounts (IBAN)":"Bankrekeningen (IBAN)","Birth dates":"Geboortedata","Browse files":"Bestanden kiezen","Browse":"Bladeren","By frequency":"Op aantal","Blocked":"Geblokkeerd","Cancel":"Annuleren","Cancelled. Input retained.":"Geannuleerd. De invoer is bewaard.","Case numbers":"Zaaknummers","Check both subnet lengths.":"Controleer beide subnetlengtes.","Check the flagged values below.":"Controleer de gemarkeerde waarden hieronder.","Check the output for sensitive values before sharing.":"Controleer de uitvoer op gevoelige waarden voordat je die deelt.","Check your log for missed values before sharing.":"Controleer je log op gemiste waarden voordat je die deelt.","Check":"Controleren","Checked":"Gecontroleerd","Checking ML…":"ML controleren…","Checking with local CPU models…":"Controleren met lokale CPU-modellen…","Choose UTF-8 .txt files only.":"Kies alleen UTF-8-bestanden met .txt.","Choose UTF-8 text files only.":"Kies alleen UTF-8-tekstbestanden.","Choose up to 32 lists and 32 KiB total.":"Kies maximaal 32 lijsten en 32 KiB samen.","Choose up to 64 UTF-8 files, 8 MiB total.":"Kies maximaal 64 UTF-8-bestanden, samen 8 MiB.","Choose which values to mask.":"Kies welke waarden je maskeert.","Suggestions start selected.":"Suggesties staan al aan.","Locked values stay masked.":"Vergrendelde waarden blijven gemaskeerd.","Citizen service numbers (BSN)":"Burgerservicenummers (BSN)","Clear all files, mappings and project settings to start over?":"Alle bestanden, koppelingen en projectinstellingen wissen en opnieuw beginnen?","Clear all":"Alles wissen","Clear group":"Groep uitzetten","Clear list":"Lijst wissen","Clear shown":"Getoonde uitzetten","Select shown":"Getoonde aanzetten","Clear the current project before loading labels.":"Wis eerst het huidige project en laad daarna de labels.","Click to leave visible":"Klik om zichtbaar te laten","Click to mask":"Klik om te maskeren","Clipboard unavailable. Saved as a file.":"Klembord niet beschikbaar. Opgeslagen als bestand.","Clipboard unavailable. Use Download.":"Klembord niet beschikbaar. Gebruik Downloaden.","Close advanced tools":"Extra functies sluiten","Choose a tool":"Kies een functie","Collapse all":"Alles inklappen","Expand all":"Alles uitklappen","Copy output":"Uitvoer kopiëren","Copy with legend":"Kopiëren met legenda","Could not encrypt the mapping. No file was saved.":"Versleutelen is mislukt. Er is geen bestand opgeslagen.","Could not open or save protected labels. Check the passphrase, file and browser support.":"De labels konden niet worden geopend of opgeslagen. Controleer de wachtzin en het bestand.","Could not open this mapping. Check the passphrase and use the unedited masked file with its own mapping.":"Deze koppeling kon niet worden geopend. Controleer de wachtzin en gebruik het ongewijzigde gemaskeerde bestand met de bijbehorende koppeling.","Could not process this input. No output generated.":"Deze invoer kon niet worden verwerkt. Er is geen uitvoer gemaakt.","Could not process this response.":"Dit antwoord kon niet worden verwerkt.","Credentials & secrets":"Wachtwoorden en geheimen","Credentials":"Geheimen","Custom terms":"Eigen termen","Custom":"Aangepast","Customer IDs":"Klantnummers","Customer aliases":"Klantaliassen","Customer names & aliases":"Klantnamen en aliassen","Customer names and aliases":"Klantnamen en aliassen","Add customer lists (.txt)":"Klantlijsten toevoegen (.txt)","One customer per line. Aliases also match parts of CamelCase filenames. Separate aliases with | to share a label. Matching ignores case and respects word boundaries. Use distinctive names. Check the preview for accidental matches.":"Eén klant per regel. Scheid aliassen met | om ze hetzelfde label te geven. Aliassen worden ook in bestandsnamen herkend. Hoofdletters maken niet uit. Gebruik herkenbare namen en controleer op toevallige treffers.","Applies to all files, even when ML is unavailable. Keep the original .txt private and reload it for each new session.":"Geldt voor alle bestanden, ook zonder ML. Houd het originele .txt-bestand privé en laad het elke sessie opnieuw.","Default.":"Standaard.","Suitable for public AI assistants and unknown recipients.":"Geschikt voor publieke AI-assistenten en onbekende ontvangers.","☷   Detection guide":"Wat wordt herkend","Domains":"Domeinen","Edit input":"Invoer bewerken","Email addresses":"E-mailadressen","Email":"E-mail","Encrypted mapping saved. Keep the passphrase separate.":"Versleutelde koppeling opgeslagen. Bewaar de wachtzin apart.","Enter a passphrase of at least 12 characters.":"Voer een wachtzin van minstens 12 tekens in.","Enter the passphrase of this mapping first.":"Voer eerst de wachtzin van deze koppeling in.","Enter one exact, case-sensitive value per line. Select Analyze to apply changes.":"Eén exacte waarde per regel, hoofdlettergevoelig. Kies Analyseren om dit toe te passen.","Example only. Adding a file replaces this sample.":"Dit is een voorbeeld. Een bestand toevoegen vervangt het.","Export blocked":"Export geblokkeerd","Embedded models":"Ingebouwde modellen","Embedded ✓":"Ingebouwd ✓","spaCy unavailable":"spaCy niet beschikbaar","GLiNER unavailable":"GLiNER niet beschikbaar","Field rules + local ML":"Veldregels en lokale ML","Field rules only":"Alleen veldregels","Field":"Veld","File":"Bestand","Filter by value, type or group…":"Filter op waarde, soort of groep…","Filter findings":"Bevindingen filteren","Sort findings":"Bevindingen sorteren","Find pseudonym…":"Zoek een pseudoniem…","Find value or label…":"Zoek een waarde of label…","Finding preview":"Voorbeeld van bevinding","Finish the output review to save a mapping.":"Rond de controle af om een koppeling op te slaan.","Firewall names":"Firewallnamen","Firewall serials":"Serienummers van firewalls","Full width":"Volle breedte","Hide originals":"Originelen verbergen","Show originals":"Originelen tonen","Hostnames":"Hostnamen","Hosts":"Systemen","Hits":"Treffers","Hybrid":"Hybride","Rules":"Regels","Redact":"Verwijderd","Accounts & hosts":"Accounts en systemen","People & organizations":"Personen en organisaties","Locations & amounts":"Locaties en bedragen","Secrets & API keys":"Geheimen en API-sleutels","Review blue ML matches before sharing.":"Controleer blauwe ML-treffers voordat je deelt.","A clean check can still miss sensitive details.":"Ook een schone controle kan gevoelige details missen.","Hover or focus a value to locate it. Select a chip to toggle masking across the project.":"Wijs een waarde aan om die te vinden. Klik erop om maskeren in het hele project aan of uit te zetten.","I reviewed this file and accept the remaining visible values.":"Ik heb dit bestand gecontroleerd en accepteer de waarden die zichtbaar blijven.","Input":"Invoer","Inspect flagged values.":"Bekijk de gemarkeerde waarden.","Up to 100 examples per group.":"Maximaal 100 voorbeelden per groep.","Inspect vendor-specific warnings.":"Bekijk de leverancierspecifieke waarschuwingen.","Inspect scan details":"Scandetails bekijken","Internal handover":"Interne overdracht","Keeps public IPs, serial numbers and event IDs that a vendor needs.":"Laat publieke IP's, serienummers en event-ID's zichtbaar die een leverancier nodig heeft.","Keeps systems visible and hides people and customers.":"Laat systemen zichtbaar en verbergt personen en klanten.","Attacker infrastructure and other indicators, one per line. A domain includes its subdomains. A network such as 203.0.113.0/24 includes its addresses. Credentials are always redacted.":"Infrastructuur van de aanvaller en andere indicatoren, één per regel. Bij een domein horen ook de subdomeinen, bij een netwerk zoals 203.0.113.0/24 ook de adressen. Geheimen worden altijd verwijderd.","Values to keep visible":"Waarden die zichtbaar blijven","Keep categories checked to replace them. Explicit custom terms and credentials can overlap excluded categories.":"Aangevinkte categorieën worden vervangen. Eigen termen en geheimen gaan altijd voor.","Label dictionary too large.":"De labellijst is te groot.","Licences":"Licenties","List cleared. Mask again to update files.":"Lijst gewist. Analyseer opnieuw om de bestanden bij te werken.","List is empty.":"De lijst is leeg.","Load & restore":"Laden en herstellen","Load labels":"Labels laden","Load sample":"Voorbeeld laden","Local worker unavailable.":"De lokale verwerking is niet beschikbaar.","Local session":"Lokale sessie","Local processing":"Lokale verwerking","Reloading clears your data":"Herladen wist je gegevens","Reloading clears this session.":"Herladen wist deze sessie.","Local ML":"Lokale ML","Linking identities":"Identiteiten koppelen","Indexing addresses":"Adressen indexeren","Logs stay on this device. The launcher sends them to local CPU models over loopback. Reloading clears the session. Up to 64 files and 8 MiB per project.":"Logs blijven op dit apparaat. De starter stuurt ze alleen lokaal naar CPU-modellen. Herladen wist de sessie. Maximaal 64 bestanden en 8 MiB per project.","Locate":"Zoeken","Next":"Volgende","Next hit ↓":"Volgende treffer ↓","Reset view":"Weergave herstellen","Locations":"Locaties","Loopback, link-local & more":"Loopback, link-local en meer","MAC addresses":"MAC-adressen","ML Connected":"ML actief","ML Disconnected":"ML niet actief","ML Limited":"ML beperkt","ML disconnected.":"ML is niet actief.","Only field rules ran.":"Alleen veldregels zijn toegepast.","Review the output and retry Analyze.":"Controleer de uitvoer en analyseer opnieuw.","ML unavailable or over its size limit.":"ML is niet beschikbaar of de log is te groot.","Completed with rules only.":"Uitgevoerd met alleen regels.","ML unavailable.":"ML is niet beschikbaar.","Field rules only.":"Alleen veldregels.","Only rules were applied.":"Alleen regels zijn toegepast.","Only field rules available.":"Alleen veldregels beschikbaar.","Check the output carefully.":"Controleer de uitvoer goed.","Advanced coverage incomplete.":"De uitgebreide scan is niet volledig.","Check remaining values.":"Controleer de overige waarden.","Partial advanced scan":"Gedeeltelijke uitgebreide scan","Mapping too large.":"De koppeling is te groot.","Mapping":"Koppeling","Mapping category":"Soort koppeling","Search mappings":"Koppelingen zoeken","Mapping passphrase":"Wachtzin voor de koppeling","Mask everything":"Alles maskeren","Mask sensitive data":"Gevoelige gegevens maskeren","Mask these values":"Deze waarden maskeren","Mask value":"Waarde maskeren","+ Mask selection":"+ Selectie maskeren","Select text in the original log first":"Selecteer eerst tekst in de originele log","Masked hits":"Gemaskeerde treffers","Masked output":"Gemaskeerde uitvoer","Masked log":"Gemaskeerde log","Masked text and legend copied.":"Gemaskeerde tekst en legenda gekopieerd.","Masked text copied.":"Gemaskeerde tekst gekopieerd.","Model agreement":"Modellen eens","☷  Masking settings":"☷  Maskeren","More masking settings":"Meer instellingen","Network & infrastructure":"Netwerk en infrastructuur","Network relationships":"Netwerkverbanden","Preserve subnet groups in labels":"Subnetten herkenbaar houden in labels","Reveals which masked endpoints share a subnet.":"Laat zien welke gemaskeerde adressen in hetzelfde subnet zitten.","Restore defaults":"Standaardinstellingen","No known issues found":"Geen bekende problemen gevonden","No matches in this view.":"Geen treffers in deze weergave.","Try All or clear the search.":"Kies Alles of wis de zoekopdracht.","No matching pseudonyms.":"Geen passende pseudoniemen.","No reversible mappings.":"Geen omkeerbare koppelingen.","Credentials stay redacted.":"Geheimen blijven verwijderd.","No rule-based warnings.":"Geen waarschuwingen van de regels.","Check the output for missed values.":"Controleer de uitvoer op gemiste waarden.","No values detected":"Geen waarden gevonden","None":"Geen","Nothing was masked. Check the log yourself":"Er is niets gemaskeerd. Controleer de log zelf","Organizations & company clues":"Organisaties en bedrijfsnamen","Organizations & locations":"Organisaties en locaties","Organizations":"Organisaties","Original":"Origineel","Original log":"Originele log","Original values visible.":"Originele waarden zijn zichtbaar.","Run Analyze to hide them.":"Kies Analyseren om ze te verbergen.","Other values":"Overige waarden","Output needs review":"Uitvoer moet worden gecontroleerd","Own selection of categories.":"Eigen keuze van categorieën.","Output scan found no rule-based warnings.":"De controle vond geen waarschuwingen.","Two scans found no known patterns.":"Twee scans vonden geen bekende patronen.","They can miss sensitive values.":"Ze kunnen gevoelige waarden missen.","Review before sharing.":"Controleer voordat je deelt.","Passphrase":"Wachtzin","Paste a log or add files first.":"Plak eerst een log of voeg bestanden toe.","Paste a log or drop a file":"Plak een log of sleep een bestand hierheen","Use a text-based log, JSON, CSV or TXT file.":"Gebruik een tekstlog, JSON-, CSV- of TXT-bestand.","Paste a reply that uses labels from this project. Check the matches before revealing private values.":"Plak een antwoord met labels uit dit project. Controleer de treffers voordat je originele waarden toont.","Payment cards":"Betaalkaarten","People":"Personen","Phone numbers":"Telefoonnummers","Partial preview":"Gedeeltelijke weergave","Possible credential remaining.":"Mogelijk staat er nog een geheim in.","Export blocked.":"Export geblokkeerd.","Post-check complete":"Nacontrole klaar","Preview is limited to 96,000 characters.":"De weergave toont maximaal 96.000 tekens.","Preview original identities":"Originele identiteiten tonen","Previous mappings":"Vorige koppelingen","Next mappings":"Volgende koppelingen","Private IPs":"Interne IP's","Private mapping":"Privé-koppeling","Private preview":"Privéweergave","Private":"Privé","restored":"hersteld","Process another →":"Volgende log →","Processing locally…":"Lokaal verwerken…","Project labels loaded. Add files and mask with the original policy.":"Projectlabels geladen. Voeg bestanden toe en gebruik dezelfde instellingen.","Project limit is 64 documents and 8 MiB total.":"Maximaal 64 bestanden en samen 8 MiB per project.","Project limit is 8 MiB.":"Maximaal 8 MiB per project.","Project":"Project","Protected labels exported. Keep the passphrase separate.":"Labels versleuteld opgeslagen. Bewaar de wachtzin apart.","Pseudonym":"Pseudoniem","Pseudonyms":"Pseudoniemen","Pseudonym mapping":"Pseudoniemen en originelen","Public IPs":"Publieke IP's","Public IPv4 & IPv6":"Publieke IPv4 en IPv6","Recipient":"Ontvanger","Remove":"Verwijderen","Remove this input and recalculate labels on the next run?":"Deze invoer verwijderen en de labels bij de volgende analyse opnieuw bepalen?","Replace sensitive values with consistent labels.":"Vervang gevoelige waarden door vaste labels.","Detected credentials stay redacted.":"Gevonden geheimen blijven verwijderd.","Restore":"Herstellen","Restore an AI response":"Een AI-antwoord herstellen","Result":"Resultaat","Reuse project labels":"Projectlabels hergebruiken","Reuse the same labels across files. The protected dictionary excludes logs, custom terms and settings. Load it in an empty project.":"Gebruik dezelfde labels voor nieuwe bestanden. De versleutelde lijst bevat geen logs, eigen termen of instellingen. Laad die in een leeg project.","Reveal matching private identities from this project?":"De bijbehorende originele waarden uit dit project tonen?","Review findings":"Bevindingen beoordelen","Review":"Controle","Rules only":"Alleen regels","Rule":"Regel","Run Analyze to update all files.":"Kies Analyseren om alle bestanden bij te werken.","Sample kept separate. Clear the project first to load it.":"Wis eerst het project om het voorbeeld te laden.","Save encrypted":"Versleuteld opslaan","Save labels":"Labels opslaan","Scan details":"Scandetails","Secrets redacted":"Verwijderde geheimen","Select a value on one line.":"Selecteer een waarde op één regel.","Select group":"Groep aanzetten","Show full preview":"Volledige weergave","Show mapping":"Koppelingen tonen","Show more":"Meer tonen","Some ML suggestions were left visible.":"Sommige ML-suggesties zijn zichtbaar gelaten.","Some categories were excluded.":"Sommige categorieën zijn uitgezonderd.","Some project values were left visible.":"Sommige waarden zijn zichtbaar gelaten.","Special-purpose IPs":"Speciale IP's","Starting local worker":"Lokale verwerking starten","Suggested":"Suggestie","This encrypted file reverses the masking. Keep it and the passphrase apart from shared logs. There is no recovery without the passphrase.":"Dit versleutelde bestand maakt de maskering ongedaan. Bewaar het en de wachtzin apart van gedeelde logs. Zonder wachtzin is herstel onmogelijk.","To restore a file, open its masked text as input, enter the passphrase and load the matching mapping. Older plain JSON mappings still open. Credentials stay redacted.":"Open de gemaskeerde tekst als invoer, voer de wachtzin in en laad de bijbehorende koppeling. Oude JSON-koppelingen werken nog. Geheimen blijven verwijderd.","UTF-8":"UTF-8","200 aliases":"200 aliassen","8,192 characters":"8.192 tekens","Unclassified IDs":"Overige ID's","Use UTF-8 text. List unchanged.":"Gebruik UTF-8-tekst. De lijst is niet gewijzigd.","Use the unedited masked file and its own private mapping.":"Gebruik het ongewijzigde gemaskeerde bestand met de eigen koppeling.","Usernames":"Gebruikersnamen","Vendor support":"Leverancier","Visible":"Zichtbaar","Windows SIDs":"Windows-SID's","Worker failed. No export created.":"De verwerking is mislukt. Er is geen export gemaakt.","Wrap off":"Afbreken uit","Wrap on":"Afbreken aan","XDR correlation IDs":"XDR-correlatie-ID's","XDR event IDs":"XDR-event-ID's","You left values visible.":"Je hebt waarden zichtbaar gelaten.","Check your choices before sharing.":"Controleer je keuzes voordat je deelt.","Redacted":"Verwijderd","›_   Log input":"›_   Log","← Back to masked log":"← Terug naar gemaskeerde log","← Back":"← Terug","↓ Download":"↓ Downloaden","↶ Refine selection":"↶ Selectie aanpassen","◆ Always masked":"◆ Altijd gemaskeerd","◆ Locked":"◆ Vergrendeld","Always masked":"Altijd gemaskeerd","Excluded":"Uitgezonderd","Log input":"Log","Result ":"Resultaat","Token prefix":"Tokenkenmerk","Private key":"Private key","Possible password":"Mogelijk wachtwoord","Possible command-line password":"Mogelijk wachtwoord op opdrachtregel","Obfuscated IP address":"Verhuld IP-adres","Obfuscated email address":"Verhuld e-mailadres","Possible MAC address":"Mogelijk MAC-adres","Long number near personal data":"Lang nummer bij persoonsgegevens","Partly masked user folder":"Deels gemaskeerde gebruikersmap","Random-looking value":"Willekeurig ogende waarde","Possible customer":"Mogelijke klant","Possible company":"Mogelijk bedrijf","Known customer":"Bekende klant","A credential was reused elsewhere in this project.":"Een geheim kwam ook elders in dit project voor.","Every match is redacted":"Alle voorkomens zijn verwijderd"}));
+ const rules=[
+  [/^(\d[\d.,]*) lines$/,'$1 regels'],[/^(\d[\d.,]*) bytes$/,'$1 bytes'],[/^(\d+) matches$/,'$1 treffers'],
+  [/^(\d+) values? to review$/,'$1 te beoordelen'],[/^(\d+) files?$/,'$1 bestand(en)'],[/^File (\d+)$/,'Bestand $1'],
+  [/^Masked log {2}$/,'Gemaskeerde log  '],[/^File (\d+) of (\d+)$/,'Bestand $1 van $2'],
+  [/^(\d+) of (\d+) selected$/,'$1 van $2 geselecteerd'],[/^(\d+) selected$/,'$1 geselecteerd'],[/^(\d+) locked$/,'$1 vergrendeld'],[/^(\d+) (?:left )?visible$/,'$1 zichtbaar'],
+  [/^(\d+) left visible$/,'$1 blijft zichtbaar'],[/^(\d+) flags?$/,'$1 waarschuwingen'],[/^(\d+) ML (?:hits|matches)$/,'$1 ML-treffers'],
+  [/^(\d+) mappings?$/,'$1 koppelingen'],[/^(\d+) excluded$/,'$1 uitgezonderd'],[/^(\d+) active$/,'$1 actief'],
+  [/^✓ Apply suggestions \((\d+)\)$/,'✓ Suggesties toepassen ($1)'],[/^Apply (\d+)$/,'Pas $1 toe'],
+  [/^(All|Suggested|Selected|Unreviewed|Visible) {2}(\d+)$/,(_,a,n)=>({All:'Alles',Suggested:'Suggesties',Selected:'Geselecteerd',Unreviewed:'Niet beoordeeld',Visible:'Zichtbaar'})[a]+'  '+n],
+  [/^(\d+) remaining warnings?\. /,'$1 resterende waarschuwing(en). '],[/^Scanning file (\d+) \/ (\d+)$/,'Bestand $1 / $2 scannen'],
+  [/^Masking file (\d+) \/ (\d+)$/,'Bestand $1 / $2 maskeren'],[/^Verifying file (\d+) \/ (\d+)$/,'Bestand $1 / $2 controleren'],
+  [/^Line (\d+)$/,'Regel $1'],[/^(\d+) occurrences?$/,'$1 keer'],[/^(\d+) aliases loaded\. Run Analyze to apply\.$/,'$1 aliassen geladen. Kies Analyseren om ze toe te passen.'],
+  [/^Masking would break the JSON on line (\d+)\. .*$/,'Maskeren zou de JSON op regel $1 breken. Controleer eigen termen die in de JSON-opmaak voorkomen.']
+ ];
+ const skip='#source,#result,#maprows .maprow span,#maprows code,.chip span,#context mark,#context .raw,#privateText,textarea,script,style,#docs';
+ const attributes=['aria-label','title','placeholder'];
+ let active='en';
+ const original=new WeakMap(),written=new WeakMap();
+ function phrase(s){
+  const exact=nl.get(s.trim());
+  if(exact!==undefined)return s.replace(s.trim(),()=>exact);
+  for(const [re,to] of rules)if(re.test(s.trim()))return s.replace(s.trim(),()=>s.trim().replace(re,to));
+  const counted=/^(\D+?) {2}(\d[\d.,]*)$/.exec(s.trim());
+  if(counted&&nl.has(counted[1]))return nl.get(counted[1])+'  '+counted[2];
+  return null;
+ }
+ function tr(s){
+  if(active==='en'||!/[A-Za-z]{2}/.test(s))return s;
+  const whole=phrase(s);if(whole!==null)return whole;
+  // Status lines join independent phrases with a middle dot or a multiplication sign.
+  if(/ [·×] /.test(s))return s.split(/( [·×] )/).map(p=>phrase(p)??p).join('');
+  const left=/^(.*?)May remain visible: (.*)$/s.exec(s);
+  if(left)return (left[1]&&tr(left[1].trim())+' ')+'Kan zichtbaar blijven: '+left[2].split(', ').map(p=>phrase(p)??p).join(', ');
+  // Descriptions join complete sentences.
+  return s.split(/(?<=[.!?]) /).map(p=>phrase(p)??p).join(' ');
+ }
+ function node(n){
+  if(!n.data.trim()||n.parentElement?.closest(skip))return;
+  if(written.get(n)!==n.data)original.set(n,n.data);
+  const v=tr(original.get(n));written.set(n,v);if(n.data!==v)n.data=v;
+ }
+ function attrs(e){
+  const saved=original.get(e)||{},last=written.get(e)||{};
+  for(const a of attributes){
+   const v=e.getAttribute(a);if(v===null||(a==='title'&&e.matches('.maprow')))continue;
+   if(last[a]!==v)saved[a]=v;
+   last[a]=tr(saved[a]);if(last[a]!==v)e.setAttribute(a,last[a]);
+  }
+  original.set(e,saved);written.set(e,last);
+ }
+ function tree(root){
+  if(root.nodeType===3)return node(root);
+  if(root.nodeType!==1||root.matches('script,style'))return;
+  attrs(root);
+  const walk=document.createTreeWalker(root,5);
+  while(walk.nextNode()){const n=walk.currentNode;n.nodeType===3?node(n):attrs(n)}
+ }
+ const watch=new MutationObserver(list=>{for(const m of list){if(m.type==='characterData')node(m.target);else if(m.type==='attributes')attrs(m.target);else m.addedNodes.forEach(tree)}});
+ function set(code){
+  active=code==='nl'?'nl':'en';document.documentElement.lang=active;tree(document.body);
+ }
+ function start(){
+  watch.observe(document.body,{subtree:true,childList:true,characterData:true,attributes:true,attributeFilter:attributes});
+  set(/^nl\b/i.test(navigator.language)?'nl':'en');
+ }
+ return {tr,set,start,get:()=>active};
+})();
+
 'use strict';
 
 const el = id => document.getElementById(id);
@@ -6746,7 +7186,7 @@ const terms = el('terms');
 const say = text => { const m=el('message');m.classList.remove('failed');m.setAttribute('role','status');m.textContent = text; };
 // Errors that stop the work. Announced immediately and shown prominently.
 const fail = text => { say('');const m=el('message');m.classList.add('failed');m.setAttribute('role','alert');m.textContent = text;m.scrollIntoView({block:'nearest'}); };
-let docs=[''], active=0, batch=null, seed=null, job=null, revision=0;
+let docs=[''], names=[''], active=0, batch=null, seed=null, job=null, revision=0;
 const current=()=>batch?.results[active];
 const maxBytes=8*1024*1024;
 const categories = {
@@ -6784,6 +7224,7 @@ function settings() {
   const result = Object.fromEntries(switches.map(box => [box.id, box.checked]));
 
   result.customerNames=el('clientNames').value;
+  result.keep=el('keep').value;
   result.subnet = el('subnet').checked;
   for (const key of ['prefix4','prefix6']) {
     if (result.subnet && !el(key).validity.valid) throw RangeError('Check both subnet lengths.');
@@ -6796,8 +7237,26 @@ function updatePolicy() {
   const skipped = switches.filter(box => !box.checked).map(box => categories[box.id]);
   el('policyStatus').textContent = skipped.length ? ' · ' + skipped.length + ' excluded' : ' · All categories';
   el('warning').hidden = !skipped.length;
-  el('warning').textContent = 'May remain visible — ' + skipped.join(', ');
+  el('warning').textContent = 'May remain visible: ' + skipped.join(', ');
+  if (el('profile')) showProfile();
   reset();
+}
+// Fixed starting points for common recipients. Lists the categories left visible.
+const profiles = {
+  full:{title:'Mask everything',about:'Default. Suitable for public AI assistants and unknown recipients.',visible:''},
+  vendor:{title:'Vendor support',about:'Keeps public IPs, serial numbers and event IDs that a vendor needs.',visible:'PUBLIC SPECIAL SERIAL GUID EVENT INSTANCE'},
+  team:{title:'Internal handover',about:'Keeps systems visible and hides people and customers.',visible:'PRIVATE PUBLIC SPECIAL HOST FIREWALL SERIAL DOMAIN MAC SID GUID EVENT INSTANCE INCIDENT'}
+};
+function applyProfile(id) {
+  const visible=new Set(profiles[id].visible.split(' '));
+  for (const box of switches) box.checked=!visible.has(box.id);
+  updatePolicy();
+}
+function showProfile() {
+  const off=switches.filter(b=>!b.checked).map(b=>b.id).sort().join(' ');
+  const id=Object.keys(profiles).find(k=>profiles[k].visible.split(' ').sort().join(' ')===off);
+  el('profile').value=id||'custom';
+  el('profileAbout').textContent=id?profiles[id].about:'Own selection of categories.';
 }
 el('ipControls').onchange = updatePolicy;
 el('settings').onchange = updatePolicy;
@@ -6879,7 +7338,7 @@ function empty(){resetBoard();phase(1);
   el('groups').replaceChildren();el('checks').hidden=true;
   el('counts').replaceChildren();el('total').textContent='';
   el('agree').checked=false;
-  for(const key of ['save','copy','export','restore','preview','lock'])el(key).disabled=true;
+  for(const key of ['save','copy','explain','export','restore','preview','lock'])if(el(key))el(key).disabled=true;
   clearPreview();
 }
 function reset(keep=false){if(!keep){el("filters").replaceChildren();el("collapse").onclick=null;rv=null;shown=[];el("sections").replaceChildren();el("query").value="";context();el("apply").onclick=null;}
@@ -6890,7 +7349,7 @@ function reset(keep=false){if(!keep){el("filters").replaceChildren();el("collaps
   list();say('');
 }
 function list(){
-  el('docs').replaceChildren(...docs.map((_,i)=>new Option((docs[i]===demoLog?'Sample':'File '+(i+1))+(batch?' · '+((batch.results[i].findings.length||batch.results[i].vendorReview.length||batch.results[i].learned.length)?'Review':'Checked'):''),String(i))));
+  el('docs').replaceChildren(...docs.map((_,i)=>new Option((docs[i]===demoLog?'Sample':names[i]||Language.tr('File '+(i+1)))+(batch?' · '+((batch.results[i].findings.length||batch.results[i].vendorReview.length||batch.results[i].learned.length)?'Review':'Checked'):''),String(i))));
   el('docs').value=String(active);
 }
 function change(){
@@ -6898,9 +7357,10 @@ function change(){
   el('lines').textContent=docs[active]?(docs[active].match(/\n/g)?.length||0)+1+' lines':'';
   empty();if(batch)render();
 }
-function add(parts) {  const demo=docs.length===1&&docs[0]===demoLog;
+function add(parts,titles=[]) {  const demo=docs.length===1&&docs[0]===demoLog;
   const all=docs.length===1&&(!docs[0]||demo) ? parts : docs.concat(parts);
   if(all.length>64||all.reduce((a,s)=>a+new Blob([s]).size,0)>maxBytes)return fail('Project limit is 64 documents and 8 MiB total.');
+  names=(all.length===parts.length?[]:names).concat(parts.map((_,i)=>titles[i]||''));
   docs=all;active=docs.length-parts.length;reset();change();say('Run Analyze to update all files.');
 }
 input.oninput=()=>{docs[active]=input.value;reset();list();};
@@ -6908,6 +7368,10 @@ el('clientNames').oninput=()=>{
   const n=el('clientNames').value.split(/[|\n]/).filter(s=>s.trim()).length;
   el('clientCount').textContent=n?' · '+n+' active':'';
   reset();
+};
+el('keep').oninput=()=>{
+  const n=el('keep').value.split('\n').filter(s=>s.trim()).length;
+  el('keepCount').textContent=n?' · '+n+' active':'';reset();
 };
 el('clientOpen').onclick=()=>el('clientFiles').click();
 el('clientClear').onclick=()=>{
@@ -6942,13 +7406,13 @@ terms.oninput=()=>{reset();list();};
 el('docs').onchange=()=>{active=Number(el('docs').value);change();};
 el('blank').onclick=()=>add(['']);
 el('remove').onclick=()=>{
-  if(docs[active]&&!confirm('Remove this input and recalculate labels on the next run?'))return;
-  docs.splice(active,1);if(!docs.length)docs=[''];active=Math.min(active,docs.length-1);reset();change();
+  if(docs[active]&&!confirm(Language.tr('Remove this input and recalculate labels on the next run?')))return;
+  docs.splice(active,1);names.splice(active,1);if(!docs.length){docs=[''];names=['']}active=Math.min(active,docs.length-1);reset();change();
 };
 function clear(){
-  docs=[''];active=0;seed=null;
-  for(const id of ['source','clientNames','terms','reply','pass','mapPass','files','vault','mapping'])el(id).value='';
-  el('clientNote').textContent='UTF-8 · 200 aliases · 8,192 characters';el('clientCount').textContent='';el('vaultStatus').textContent='';
+  docs=[''];names=[''];active=0;seed=null;
+  for(const id of ['source','keep','clientNames','terms','reply','pass','mapPass','files','vault','mapping'])el(id).value='';
+  el('clientNote').textContent='UTF-8 · 200 aliases · 8,192 characters';el('clientCount').textContent=el('keepCount').textContent='';el('vaultStatus').textContent='';
   el('defaults').click();change();
 }
 el('clear').onclick=clear;
@@ -6972,7 +7436,7 @@ el('files').onchange=async e=>{
       if(s.includes('\0'))throw Error('Binary input');
       parts.push(s);
     }
-    if(id===revision)add(parts);
+    if(id===revision)add(parts,files.map(f=>f.name));
   }catch{fail('Choose UTF-8 text files only.');}
 };
 function manual(s) {
@@ -6999,7 +7463,7 @@ async function run(keep=false,omit=null){
       setML(options.hybrid&&!data.fallback);
       const excluded=switches.filter(b=>!b.checked).map(b=>categories[b.id]);
       el('warning').hidden=ml&&!excluded.length;
-      el('warning').textContent=(ml?'':'ML disconnected. Only field rules ran. Review the output and retry Analyze. ')+(excluded.length?'May remain visible — '+excluded.join(', '):'');
+      el('warning').textContent=(ml?'':'ML disconnected. Only field rules ran. Review the output and retry Analyze. ')+(excluded.length?'May remain visible: '+excluded.join(', '):'');
       data.batch.rulesOnly=!!data.fallback||!!rv?.data.rulesOnly;
       if(omit){batch=data.batch;batch.omitted=true;list();render()}else startReview(data.batch);
       if(data.fallback){say('ML unavailable or over its size limit. Completed with rules only.');}
@@ -7034,7 +7498,7 @@ function approval(){
   // A clean scan is not proof. Every export needs an explicit confirmation.
   const pending=!!r;
   el('agreeBox').hidden=blocked||!pending;
-  for(const id of ['copy','save','export'])el(id).disabled=!!(blocked||(pending&&!el('agree').checked));
+  for(const id of ['copy','save','export','explain'])if(el(id))el(id).disabled=!!(blocked||(pending&&!el('agree').checked));
 }
 el('agree').onchange=approval;
 function showText(text,origin=0){
@@ -7136,7 +7600,7 @@ el('preview').onclick=()=>{
   try{
     const {preview,stats}=CaseTools.smart(el('reply').value,batch.results);
     el('stats').textContent=Object.entries(stats).map(([k,v])=>v+' '+k).join(' · ');
-    if((stats.exact||stats.normalized)&&confirm('Reveal matching private identities from this project?')){
+    if((stats.exact||stats.normalized)&&confirm(Language.tr('Reveal matching private identities from this project?'))){
       el('privateText').textContent=preview;el('privateText').hidden=false;
     }
   }catch{el('stats').textContent='Could not process this response.';}
@@ -7221,7 +7685,7 @@ left.querySelector('.foot').prepend(el('lines'));
 el('run').textContent='Analyze →';
 const sidebar=document.createElement('aside');
 sidebar.innerHTML='<section><h2>☷   Detection guide</h2><ul><li>MAC addresses<b>Rules</b></li><li>Email addresses<b>Rules</b></li><li>Secrets &amp; API keys<b>Redact</b></li><li>Accounts &amp; hosts<b>Hybrid</b></li><li>People &amp; organizations<b>Hybrid</b></li><li>Locations &amp; amounts<b>ML</b></li></ul><p>Review blue ML matches before sharing. A clean check can still miss sensitive details.</p></section>';
-sidebar.append(el('clients'),el('settings'),el('manual'));
+sidebar.append(el('kept'),el('clients'),el('settings'),el('manual'));
 const privacy=document.createElement('section');privacy.className='privacy';privacy.innerHTML='<h2>Local processing</h2><p>Logs stay on this device. The launcher sends them to local CPU models over loopback. Reloading clears the session. Up to 64 files and 8 MiB per project.</p>';sidebar.append(privacy);
 grid.append(sidebar);main.append(el('remove'));$('.options').remove();
 left.querySelector('.foot').insertBefore(el('remove'),el('select'));
@@ -7254,11 +7718,11 @@ function startReview(data){
  const index=new Map();
  data.results.forEach((r,i)=>{
   for(const s of r.reviewSpans){
-   const secret=s.type==='SECRET',key=secret?'redacted':s.label;
+   const secret=s.type==='SECRET',key=secret?'redacted':s.label+'/'+s.type;
    if(!index.has(key)){
     const g=groupsInfo.findIndex(a=>a[2].split(' ').includes(s.type));
     const locked=secret||['IP','IPV6','MAC','EMAIL','CUSTOM','CLIENT'].includes(s.type);
-    index.set(key,{key,type:s.type,g:g<0?4:g,locked,selected:true,seen:locked,suggest:!locked&&(!s.ml||s.score>=.75),source:s.field?'Field · '+s.field:s.ml?(s.agreement?'Model agreement · ':'')+s.engine+(s.engine==='spaCy'?'': ' raw '+s.score.toFixed(2))+' · '+s.origin:'Rule',values:new Set(),hits:[]});
+    index.set(key,{key,label:s.label,type:s.type,g:g<0?4:g,locked,selected:true,seen:locked,suggest:!locked&&(!s.ml||s.score>=.75),source:s.field?'Field · '+s.field:s.ml?(s.agreement?'Model agreement · ':'')+s.engine+(s.engine==='spaCy'?'': ' raw '+s.score.toFixed(2))+' · '+s.origin:'Rule',values:new Set(),hits:[]});
    }
    const x=index.get(key);x.hits.push([i,s.start,s.end]);
    if(!secret)x.values.add(docs[i].slice(s.start,s.end));
@@ -7280,10 +7744,10 @@ function context(x){
  if(!x){box.textContent='Hover or focus a value to locate it. Select a chip to toggle masking across the project.';return}
  const [i,a,b]=x.hits[0];
  box.textContent='File '+(i+1)+'  ·  '+x.hits.length+' occurrence'+(x.hits.length===1?'':'s')+'  ·  '+x.source+'  ·  ';
- const r=rv.data.results[i],text=r.text,at=x.type==='SECRET'?text.indexOf('[REDACTED]'):text.indexOf(x.key);
- const label=x.type==='SECRET'?'[REDACTED]':x.key;
+ const r=rv.data.results[i],text=r.text,at=x.type==='SECRET'?text.indexOf('[REDACTED]'):text.indexOf(x.label);
+ const label=x.type==='SECRET'?'[REDACTED]':x.label;
  if(at<0)return;
- box.append(text.slice(Math.max(0,at-52),at),node('mark','',label),text.slice(at+label.length,at+label.length+52));
+ box.append(node('span','raw',text.slice(Math.max(0,at-52),at)),node('mark','',label),node('span','raw',text.slice(at+label.length,at+label.length+52)));
 }
 function renderReview(){
  const rows=rv.rows,n=rows.length,locked=count(rows,x=>x.locked),chosen=count(rows,x=>x.selected),left=n-chosen,unseen=count(rows,x=>!x.seen),suggest=rows.filter(x=>x.suggest);
@@ -7379,8 +7843,13 @@ navline.append(navbuttons);right.append(navline);
 const buttons=node('div','bar'),primaryActions=node('div','actions'),otherActions=node('div','actions');
 el('save').className='primary';el('save').textContent='↓ Download';el('copy').textContent='Copy output';
 editReview.textContent='↶ Refine selection';editReview.id='refine';
-primaryActions.append(el('save'),el('copy'),editReview);
-const another=button('Process another →',()=>{if(confirm('Clear all files, mappings and project settings to start over?')){clear();window.scrollTo(0,0)}});
+const explain=button('Copy with legend',async()=>{
+ const text=CaseTools.handover(batch.results,active,Language.get());
+ try{await navigator.clipboard.writeText(text);say('Masked text and legend copied.')}catch{download(text,'masked-'+(active+1)+'-legend.txt');say('Clipboard unavailable. Saved as a file.')}
+});
+explain.id='explain';explain.title='Adds a list of labels without original values, for a colleague or AI assistant';
+primaryActions.append(el('save'),el('copy'),explain,editReview);
+const another=button('Process another →',()=>{if(confirm(Language.tr('Clear all files, mappings and project settings to start over?'))){clear();window.scrollTo(0,0)}});
 another.id='another';otherActions.append(el('restore'),another);
 buttons.append(primaryActions,otherActions);
 toolbar.append(el('agreeBox'),buttons,el('message'));
@@ -7526,7 +7995,7 @@ function phase(n){
 
  const reviewing=n===2;
  review.hidden=!reviewing;grid.hidden=n!==1;
- for(const x of [ip,$('.info'),el('docs'),el('blank'),tabs])x.hidden=reviewing;
+ for(const x of [ip,el('profileRow'),$('.info'),el('docs'),el('blank'),tabs])if(x)x.hidden=reviewing;
  $('h1').textContent=reviewing?'Review findings':n===3?'Masked log  ·  File '+(active+1)+' of '+docs.length:'Mask sensitive data';
  intro.querySelector('p').textContent=reviewing?'Choose which values to mask. Suggestions start selected. Locked values stay masked.':n===3?'Check the output for sensitive values before sharing.':'Replace sensitive values with consistent labels. Detected credentials stay redacted.';
  editReview.hidden=!rv;
@@ -7538,7 +8007,16 @@ function phase(n){
 
 const modelLine=document.createElement('p');modelLine.id='modelLine';
 modelLine.setAttribute('role','status');el('warning').before(modelLine);
-clear();testLocalML();
+const profileRow=document.createElement('div');profileRow.id='profileRow';
+profileRow.innerHTML='<label for="profile">Recipient</label><select id="profile"></select><small id="profileAbout" role="status"></small>';
+ip.before(profileRow);
+el('profile').append(...Object.entries(profiles).map(([k,p])=>new Option(p.title,k)),new Option('Custom','custom'));
+el('profile').lastElementChild.disabled=true;
+el('profile').onchange=()=>applyProfile(el('profile').value);
+const language=button('',()=>{Language.set(Language.get()==='nl'?'en':'nl');paintLanguage();list()});language.id='language';
+function paintLanguage(){language.textContent=Language.get()==='nl'?'EN':'NL';language.setAttribute('aria-label',Language.get()==='nl'?'Switch to English':'Schakel naar Nederlands')}
+header.lastElementChild.append(language);
+clear();Language.start();paintLanguage();list();testLocalML();
 if(localService)fetch('/health',{cache:'no-store'}).then(r=>r.json()).then(list=>{
  if(!job&&!batch){advanced=list;if(ml)setML(true)}
 }).catch(()=>{});

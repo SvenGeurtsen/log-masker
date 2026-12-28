@@ -52,14 +52,14 @@ const IdentityRules = (() => {
     ['USER',/\b[a-z]:\\+Users\\+([^\\/"'\r\n,;:*?<>|]{1,64}(?=\\)|[^\\/"'\s,;]+)/gi],
     ['USER',/\/(?:home|Users)\/([^\\/"'\s,;]+)/gi],
     ['HOST',/(?:^|[\s"'=])\\{2,4}([\w.-]+)(?=\\)/g],
-    // Sender in a classic syslog header.
-    ['HOST',/^(?:<\d{1,3}>)?(?:Jan|Feb|Mar|Apr|May|Jun|Jul|Aug|Sep|Oct|Nov|Dec) {1,2}\d{1,2} \d\d:\d\d:\d\d ((?!\d+\.\d+\.)[a-z0-9][\w.-]{0,252})(?= (?:[\w./-]{1,48}(?:\[\d+\])?:|CEF:|LEEF:))/gim],
     ['SECRET',/\b(?:refresh_token|client_secret|id_token|passwd|pwd|session_token|x-auth-token)["']?\s*[:=]\s*("(?:[^"\\\r\n]|\\.)*"|'[^'\r\n]*'|[^\s,;"}']+)/gi],
     ['SECRET',/\b[a-z][a-z0-9+.-]{1,14}:\/\/([^\s/@]+@)/gi]
   ];
   // Values that identify nobody: JSON literals and built-in Windows principals.
   const builtinSid=/^S-1-(?:0-0|1-0|2-[01]|3-[0-4]|5-(?:[1-9]|1\d|20|32-\d{3})|16-\d+)$/i;
-  const benign=v=>/^(?:null|true|false|undefined)$/i.test(v)||builtinSid.test(v);
+  const benign=v=>/^(?:null|true|false|undefined|[-.*]+|0\.0\.0\.0|::|255\.255\.255\.255)$/i.test(v)||builtinSid.test(v);
+  // Built-in account names exist on every system and explain an event.
+  const genericUser=v=>/^(?:root|system|administrator|guest|nobody|daemon|www-data|local service|network service|anonymous(?: logon)?)$/i.test(v);
   function scan(text, known, emit) {
     if (!known) {known=new Set();collect(text,known);}
     expanded(text,known,emit);
@@ -71,7 +71,7 @@ const IdentityRules = (() => {
       if(end>start && !benign(text.slice(start,end))) emit({type,start,end});
     }
   }
-  return {scan,collect,benign};
+  return {scan,collect,benign,genericUser};
 })();
 if (typeof module!=='undefined') module.exports=IdentityRules;
 

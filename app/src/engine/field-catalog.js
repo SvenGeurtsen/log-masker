@@ -4759,6 +4759,6 @@ function combine(text,raw,info){
   return {...c,origin:m.style,agreement:m.engines.length>1&&m.engines.every(e=>winners.has(m.start+'-'+m.end+'-'+m.type+'-'+e))};
  });
 }
-return {inspect,combine};
+return {inspect,combine,isWord:w=>WORD_VOCAB.has(w)};
 
 })();

@@ -8,7 +8,7 @@ const terms = el('terms');
 const say = text => { const m=el('message');m.classList.remove('failed');m.setAttribute('role','status');m.textContent = text; };
 // Errors that stop the work. Announced immediately and shown prominently.
 const fail = text => { say('');const m=el('message');m.classList.add('failed');m.setAttribute('role','alert');m.textContent = text;m.scrollIntoView({block:'nearest'}); };
-let docs=[''], active=0, batch=null, seed=null, job=null, revision=0;
+let docs=[''], names=[''], active=0, batch=null, seed=null, job=null, revision=0;
 const current=()=>batch?.results[active];
 const maxBytes=8*1024*1024;
 const categories = {
@@ -46,6 +46,7 @@ function settings() {
   const result = Object.fromEntries(switches.map(box => [box.id, box.checked]));
 
   result.customerNames=el('clientNames').value;
+  result.keep=el('keep').value;
   result.subnet = el('subnet').checked;
   for (const key of ['prefix4','prefix6']) {
     if (result.subnet && !el(key).validity.valid) throw RangeError('Check both subnet lengths.');
@@ -58,8 +59,26 @@ function updatePolicy() {
   const skipped = switches.filter(box => !box.checked).map(box => categories[box.id]);
   el('policyStatus').textContent = skipped.length ? ' · ' + skipped.length + ' excluded' : ' · All categories';
   el('warning').hidden = !skipped.length;
-  el('warning').textContent = 'May remain visible — ' + skipped.join(', ');
+  el('warning').textContent = 'May remain visible: ' + skipped.join(', ');
+  if (el('profile')) showProfile();
   reset();
+}
+// Fixed starting points for common recipients. Lists the categories left visible.
+const profiles = {
+  full:{title:'Mask everything',about:'Default. Suitable for public AI assistants and unknown recipients.',visible:''},
+  vendor:{title:'Vendor support',about:'Keeps public IPs, serial numbers and event IDs that a vendor needs.',visible:'PUBLIC SPECIAL SERIAL GUID EVENT INSTANCE'},
+  team:{title:'Internal handover',about:'Keeps systems visible and hides people and customers.',visible:'PRIVATE PUBLIC SPECIAL HOST FIREWALL SERIAL DOMAIN MAC SID GUID EVENT INSTANCE INCIDENT'}
+};
+function applyProfile(id) {
+  const visible=new Set(profiles[id].visible.split(' '));
+  for (const box of switches) box.checked=!visible.has(box.id);
+  updatePolicy();
+}
+function showProfile() {
+  const off=switches.filter(b=>!b.checked).map(b=>b.id).sort().join(' ');
+  const id=Object.keys(profiles).find(k=>profiles[k].visible.split(' ').sort().join(' ')===off);
+  el('profile').value=id||'custom';
+  el('profileAbout').textContent=id?profiles[id].about:'Own selection of categories.';
 }
 el('ipControls').onchange = updatePolicy;
 el('settings').onchange = updatePolicy;
@@ -141,7 +160,7 @@ function empty(){resetBoard();phase(1);
   el('groups').replaceChildren();el('checks').hidden=true;
   el('counts').replaceChildren();el('total').textContent='';
   el('agree').checked=false;
-  for(const key of ['save','copy','export','restore','preview','lock'])el(key).disabled=true;
+  for(const key of ['save','copy','explain','export','restore','preview','lock'])if(el(key))el(key).disabled=true;
   clearPreview();
 }
 function reset(keep=false){if(!keep){el("filters").replaceChildren();el("collapse").onclick=null;rv=null;shown=[];el("sections").replaceChildren();el("query").value="";context();el("apply").onclick=null;}
@@ -152,7 +171,7 @@ function reset(keep=false){if(!keep){el("filters").replaceChildren();el("collaps
   list();say('');
 }
 function list(){
-  el('docs').replaceChildren(...docs.map((_,i)=>new Option((docs[i]===demoLog?'Sample':'File '+(i+1))+(batch?' · '+((batch.results[i].findings.length||batch.results[i].vendorReview.length||batch.results[i].learned.length)?'Review':'Checked'):''),String(i))));
+  el('docs').replaceChildren(...docs.map((_,i)=>new Option((docs[i]===demoLog?'Sample':names[i]||Language.tr('File '+(i+1)))+(batch?' · '+((batch.results[i].findings.length||batch.results[i].vendorReview.length||batch.results[i].learned.length)?'Review':'Checked'):''),String(i))));
   el('docs').value=String(active);
 }
 function change(){
@@ -160,9 +179,10 @@ function change(){
   el('lines').textContent=docs[active]?(docs[active].match(/\n/g)?.length||0)+1+' lines':'';
   empty();if(batch)render();
 }
-function add(parts) {  const demo=docs.length===1&&docs[0]===demoLog;
+function add(parts,titles=[]) {  const demo=docs.length===1&&docs[0]===demoLog;
   const all=docs.length===1&&(!docs[0]||demo) ? parts : docs.concat(parts);
   if(all.length>64||all.reduce((a,s)=>a+new Blob([s]).size,0)>maxBytes)return fail('Project limit is 64 documents and 8 MiB total.');
+  names=(all.length===parts.length?[]:names).concat(parts.map((_,i)=>titles[i]||''));
   docs=all;active=docs.length-parts.length;reset();change();say('Run Analyze to update all files.');
 }
 input.oninput=()=>{docs[active]=input.value;reset();list();};
@@ -170,6 +190,10 @@ el('clientNames').oninput=()=>{
   const n=el('clientNames').value.split(/[|\n]/).filter(s=>s.trim()).length;
   el('clientCount').textContent=n?' · '+n+' active':'';
   reset();
+};
+el('keep').oninput=()=>{
+  const n=el('keep').value.split('\n').filter(s=>s.trim()).length;
+  el('keepCount').textContent=n?' · '+n+' active':'';reset();
 };
 el('clientOpen').onclick=()=>el('clientFiles').click();
 el('clientClear').onclick=()=>{
@@ -204,13 +228,13 @@ terms.oninput=()=>{reset();list();};
 el('docs').onchange=()=>{active=Number(el('docs').value);change();};
 el('blank').onclick=()=>add(['']);
 el('remove').onclick=()=>{
-  if(docs[active]&&!confirm('Remove this input and recalculate labels on the next run?'))return;
-  docs.splice(active,1);if(!docs.length)docs=[''];active=Math.min(active,docs.length-1);reset();change();
+  if(docs[active]&&!confirm(Language.tr('Remove this input and recalculate labels on the next run?')))return;
+  docs.splice(active,1);names.splice(active,1);if(!docs.length){docs=[''];names=['']}active=Math.min(active,docs.length-1);reset();change();
 };
 function clear(){
-  docs=[''];active=0;seed=null;
-  for(const id of ['source','clientNames','terms','reply','pass','mapPass','files','vault','mapping'])el(id).value='';
-  el('clientNote').textContent='UTF-8 · 200 aliases · 8,192 characters';el('clientCount').textContent='';el('vaultStatus').textContent='';
+  docs=[''];names=[''];active=0;seed=null;
+  for(const id of ['source','keep','clientNames','terms','reply','pass','mapPass','files','vault','mapping'])el(id).value='';
+  el('clientNote').textContent='UTF-8 · 200 aliases · 8,192 characters';el('clientCount').textContent=el('keepCount').textContent='';el('vaultStatus').textContent='';
   el('defaults').click();change();
 }
 el('clear').onclick=clear;
@@ -234,7 +258,7 @@ el('files').onchange=async e=>{
       if(s.includes('\0'))throw Error('Binary input');
       parts.push(s);
     }
-    if(id===revision)add(parts);
+    if(id===revision)add(parts,files.map(f=>f.name));
   }catch{fail('Choose UTF-8 text files only.');}
 };
 function manual(s) {
@@ -261,7 +285,7 @@ async function run(keep=false,omit=null){
       setML(options.hybrid&&!data.fallback);
       const excluded=switches.filter(b=>!b.checked).map(b=>categories[b.id]);
       el('warning').hidden=ml&&!excluded.length;
-      el('warning').textContent=(ml?'':'ML disconnected. Only field rules ran. Review the output and retry Analyze. ')+(excluded.length?'May remain visible — '+excluded.join(', '):'');
+      el('warning').textContent=(ml?'':'ML disconnected. Only field rules ran. Review the output and retry Analyze. ')+(excluded.length?'May remain visible: '+excluded.join(', '):'');
       data.batch.rulesOnly=!!data.fallback||!!rv?.data.rulesOnly;
       if(omit){batch=data.batch;batch.omitted=true;list();render()}else startReview(data.batch);
       if(data.fallback){say('ML unavailable or over its size limit. Completed with rules only.');}
@@ -296,7 +320,7 @@ function approval(){
   // A clean scan is not proof. Every export needs an explicit confirmation.
   const pending=!!r;
   el('agreeBox').hidden=blocked||!pending;
-  for(const id of ['copy','save','export'])el(id).disabled=!!(blocked||(pending&&!el('agree').checked));
+  for(const id of ['copy','save','export','explain'])if(el(id))el(id).disabled=!!(blocked||(pending&&!el('agree').checked));
 }
 el('agree').onchange=approval;
 function showText(text,origin=0){
@@ -398,7 +422,7 @@ el('preview').onclick=()=>{
   try{
     const {preview,stats}=CaseTools.smart(el('reply').value,batch.results);
     el('stats').textContent=Object.entries(stats).map(([k,v])=>v+' '+k).join(' · ');
-    if((stats.exact||stats.normalized)&&confirm('Reveal matching private identities from this project?')){
+    if((stats.exact||stats.normalized)&&confirm(Language.tr('Reveal matching private identities from this project?'))){
       el('privateText').textContent=preview;el('privateText').hidden=false;
     }
   }catch{el('stats').textContent='Could not process this response.';}
@@ -483,7 +507,7 @@ left.querySelector('.foot').prepend(el('lines'));
 el('run').textContent='Analyze →';
 const sidebar=document.createElement('aside');
 sidebar.innerHTML='<section><h2>☷   Detection guide</h2><ul><li>MAC addresses<b>Rules</b></li><li>Email addresses<b>Rules</b></li><li>Secrets &amp; API keys<b>Redact</b></li><li>Accounts &amp; hosts<b>Hybrid</b></li><li>People &amp; organizations<b>Hybrid</b></li><li>Locations &amp; amounts<b>ML</b></li></ul><p>Review blue ML matches before sharing. A clean check can still miss sensitive details.</p></section>';
-sidebar.append(el('clients'),el('settings'),el('manual'));
+sidebar.append(el('kept'),el('clients'),el('settings'),el('manual'));
 const privacy=document.createElement('section');privacy.className='privacy';privacy.innerHTML='<h2>Local processing</h2><p>Logs stay on this device. The launcher sends them to local CPU models over loopback. Reloading clears the session. Up to 64 files and 8 MiB per project.</p>';sidebar.append(privacy);
 grid.append(sidebar);main.append(el('remove'));$('.options').remove();
 left.querySelector('.foot').insertBefore(el('remove'),el('select'));
@@ -516,11 +540,11 @@ function startReview(data){
  const index=new Map();
  data.results.forEach((r,i)=>{
   for(const s of r.reviewSpans){
-   const secret=s.type==='SECRET',key=secret?'redacted':s.label;
+   const secret=s.type==='SECRET',key=secret?'redacted':s.label+'/'+s.type;
    if(!index.has(key)){
     const g=groupsInfo.findIndex(a=>a[2].split(' ').includes(s.type));
     const locked=secret||['IP','IPV6','MAC','EMAIL','CUSTOM','CLIENT'].includes(s.type);
-    index.set(key,{key,type:s.type,g:g<0?4:g,locked,selected:true,seen:locked,suggest:!locked&&(!s.ml||s.score>=.75),source:s.field?'Field · '+s.field:s.ml?(s.agreement?'Model agreement · ':'')+s.engine+(s.engine==='spaCy'?'': ' raw '+s.score.toFixed(2))+' · '+s.origin:'Rule',values:new Set(),hits:[]});
+    index.set(key,{key,label:s.label,type:s.type,g:g<0?4:g,locked,selected:true,seen:locked,suggest:!locked&&(!s.ml||s.score>=.75),source:s.field?'Field · '+s.field:s.ml?(s.agreement?'Model agreement · ':'')+s.engine+(s.engine==='spaCy'?'': ' raw '+s.score.toFixed(2))+' · '+s.origin:'Rule',values:new Set(),hits:[]});
    }
    const x=index.get(key);x.hits.push([i,s.start,s.end]);
    if(!secret)x.values.add(docs[i].slice(s.start,s.end));
@@ -542,10 +566,10 @@ function context(x){
  if(!x){box.textContent='Hover or focus a value to locate it. Select a chip to toggle masking across the project.';return}
  const [i,a,b]=x.hits[0];
  box.textContent='File '+(i+1)+'  ·  '+x.hits.length+' occurrence'+(x.hits.length===1?'':'s')+'  ·  '+x.source+'  ·  ';
- const r=rv.data.results[i],text=r.text,at=x.type==='SECRET'?text.indexOf('[REDACTED]'):text.indexOf(x.key);
- const label=x.type==='SECRET'?'[REDACTED]':x.key;
+ const r=rv.data.results[i],text=r.text,at=x.type==='SECRET'?text.indexOf('[REDACTED]'):text.indexOf(x.label);
+ const label=x.type==='SECRET'?'[REDACTED]':x.label;
  if(at<0)return;
- box.append(text.slice(Math.max(0,at-52),at),node('mark','',label),text.slice(at+label.length,at+label.length+52));
+ box.append(node('span','raw',text.slice(Math.max(0,at-52),at)),node('mark','',label),node('span','raw',text.slice(at+label.length,at+label.length+52)));
 }
 function renderReview(){
  const rows=rv.rows,n=rows.length,locked=count(rows,x=>x.locked),chosen=count(rows,x=>x.selected),left=n-chosen,unseen=count(rows,x=>!x.seen),suggest=rows.filter(x=>x.suggest);
@@ -641,8 +665,13 @@ navline.append(navbuttons);right.append(navline);
 const buttons=node('div','bar'),primaryActions=node('div','actions'),otherActions=node('div','actions');
 el('save').className='primary';el('save').textContent='↓ Download';el('copy').textContent='Copy output';
 editReview.textContent='↶ Refine selection';editReview.id='refine';
-primaryActions.append(el('save'),el('copy'),editReview);
-const another=button('Process another →',()=>{if(confirm('Clear all files, mappings and project settings to start over?')){clear();window.scrollTo(0,0)}});
+const explain=button('Copy with legend',async()=>{
+ const text=CaseTools.handover(batch.results,active,Language.get());
+ try{await navigator.clipboard.writeText(text);say('Masked text and legend copied.')}catch{download(text,'masked-'+(active+1)+'-legend.txt');say('Clipboard unavailable. Saved as a file.')}
+});
+explain.id='explain';explain.title='Adds a list of labels without original values, for a colleague or AI assistant';
+primaryActions.append(el('save'),el('copy'),explain,editReview);
+const another=button('Process another →',()=>{if(confirm(Language.tr('Clear all files, mappings and project settings to start over?'))){clear();window.scrollTo(0,0)}});
 another.id='another';otherActions.append(el('restore'),another);
 buttons.append(primaryActions,otherActions);
 toolbar.append(el('agreeBox'),buttons,el('message'));
@@ -788,7 +817,7 @@ function phase(n){
 
  const reviewing=n===2;
  review.hidden=!reviewing;grid.hidden=n!==1;
- for(const x of [ip,$('.info'),el('docs'),el('blank'),tabs])x.hidden=reviewing;
+ for(const x of [ip,el('profileRow'),$('.info'),el('docs'),el('blank'),tabs])if(x)x.hidden=reviewing;
  $('h1').textContent=reviewing?'Review findings':n===3?'Masked log  ·  File '+(active+1)+' of '+docs.length:'Mask sensitive data';
  intro.querySelector('p').textContent=reviewing?'Choose which values to mask. Suggestions start selected. Locked values stay masked.':n===3?'Check the output for sensitive values before sharing.':'Replace sensitive values with consistent labels. Detected credentials stay redacted.';
  editReview.hidden=!rv;
@@ -800,7 +829,16 @@ function phase(n){
 
 const modelLine=document.createElement('p');modelLine.id='modelLine';
 modelLine.setAttribute('role','status');el('warning').before(modelLine);
-clear();testLocalML();
+const profileRow=document.createElement('div');profileRow.id='profileRow';
+profileRow.innerHTML='<label for="profile">Recipient</label><select id="profile"></select><small id="profileAbout" role="status"></small>';
+ip.before(profileRow);
+el('profile').append(...Object.entries(profiles).map(([k,p])=>new Option(p.title,k)),new Option('Custom','custom'));
+el('profile').lastElementChild.disabled=true;
+el('profile').onchange=()=>applyProfile(el('profile').value);
+const language=button('',()=>{Language.set(Language.get()==='nl'?'en':'nl');paintLanguage();list()});language.id='language';
+function paintLanguage(){language.textContent=Language.get()==='nl'?'EN':'NL';language.setAttribute('aria-label',Language.get()==='nl'?'Switch to English':'Schakel naar Nederlands')}
+header.lastElementChild.append(language);
+clear();Language.start();paintLanguage();list();testLocalML();
 if(localService)fetch('/health',{cache:'no-store'}).then(r=>r.json()).then(list=>{
  if(!job&&!batch){advanced=list;if(ml)setML(true)}
 }).catch(()=>{});

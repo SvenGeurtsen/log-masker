@@ -29,6 +29,8 @@ const LogMasker = (() => {
       if (match.type!=='CUSTOM' && match.type!=='CLIENT') {
         const v=source.slice(match.start,match.end);
         if (extended.benign(v)) return;
+        if (match.type!=='SECRET' && policy.keep?.(v)) return;
+        if ((match.type==='USER'||match.type==='PERSON') && extended.genericUser(v)) return;
         // An unquoted object or array after a JSON key is structure, not a value.
         if (/^[[{]/.test(v) && /"\s*:\s*$/.test(source.slice(Math.max(0,match.start-8),match.start))) return;
         if (match.type==='SECRET' && /^authentication$/i.test(v)) return;
@@ -58,6 +60,8 @@ const LogMasker = (() => {
       record({ type, start, end });
     }
     customers.each(source,policy.catalog,record);
+    const fieldBarriers=[],eventFields=[];
+    SourceRules.each(source,policy.known,record,(a,b)=>fieldBarriers.push([a,b]),(a,b)=>eventFields.push([a,b]));
     if (policy.extended) extended.scan(source,policy.known,record);
     SecretRules.each(source,record);
     PersonalRules.each(source,record);
@@ -123,9 +127,12 @@ const LogMasker = (() => {
       }
     }
     const info=IC.inspect(source);
+    fieldBarriers.push(...eventFields);
+    eventFields.sort((a,b)=>a[0]-b[0]);
+    const inEventField=(a,b)=>{let l=0,h=eventFields.length;while(l<h){const m=(l+h)>>1;if(eventFields[m][1]<=a)l=m+1;else h=m}return l<eventFields.length&&eventFields[l][0]<b};
     // Standalone FQDNs can start with technical words like vpn or dns.
     for(const m of source.matchAll(/(?<![\w.@-])(?:[a-z\d](?:[a-z\d-]{0,61}[a-z\d])?\.){2,}[a-z]{2,63}(?![\w.-]|\.\w)/gi)){
-      if(m[0].length>253||/\.(?:exe|dll|log|xml|json|txt|csv|bat|cmd|conf|yaml|js|py|ps1|zip|gz|html|sys|bin|ini|sh|pdf)$/i.test(m[0]))continue;
+      if(m[0].length>253||/\.(?:exe|dll|log|xml|json|txt|csv|bat|cmd|conf|yaml|js|py|ps1|zip|gz|html|sys|bin|ini|sh|pdf)$/i.test(m[0])||inEventField(m.index,m.index+m[0].length))continue;
       info.hits.push({type:'DOMAIN',start:m.index,end:m.index+m[0].length,key:'FQDN'});
     }
     // Keep existing secrets, IP addresses, aliases and parsed fields authoritative.
@@ -168,7 +175,7 @@ const LogMasker = (() => {
     if (policy.hybrid && ner) {
       // Even excluded structured detections protect their boundaries from ML.
       // Suppress ML overlap with log syntax, including predictions starting mid-token.
-      const barriers=info.protect.concat(xdr.headers,xdr.technical,xdr.barriers);
+      const barriers=info.protect.concat(xdr.headers,xdr.technical,xdr.barriers,fieldBarriers);
       for(const m of source.matchAll(/\bNT (?:AUTHORITY|SERVICE)\\+(?:SYSTEM|LOCAL SERVICE|NETWORK SERVICE|ANONYMOUS LOGON|\w+)|\b(?:HKLM|HKCU|HKCR|HKU|HKEY_[A-Z_]+)\b(?:\\+(?:Software|System)\b)?(?:\\+(?:Microsoft|Policies|Wow6432Node|CurrentControlSet|Windows(?: NT)?|CurrentVersion|Run(?:Once)?|Services)\b)*/gi))barriers.push([m.index,m.index+m[0].length]);
       for(const row of source.matchAll(/^[^\r\n]{1,2048}$/gm)){
         const names=row[0].split(',').map(x=>x.trim().replace(/^"|"$/g,''));
@@ -196,6 +203,7 @@ const LogMasker = (() => {
         if(barriers[bi]?.[0]<c.end)return false;
         const v=source.slice(c.start,c.end),before=source.slice(Math.max(0,c.start-64),c.start),after=source.slice(c.end,c.end+32);
         if(/\bC\s*=\s*$/i.test(before)&&/^[A-Z]{2}$/.test(v))return false;
+        if(/^\W*(?:an? )?(?:kerberos|ntlm|saml|oauth|ldap|tgt|tgs|root|forwardto|param\w*)\W*$/i.test(v))return false;
         if(/^(?:pan-os|logon type|authentication|noerror|nxdomain|servfail|refused|rpc|vsys\d+|powershell|windowspowershell|pwsh|cmd|mandatory|integrity level|(?:low|medium|high|system) mandatory level|local rpc|process start|process end|amsi event)$/i.test(v)||/\b(?:mandatory level|process start|process termination|source vlan|source mac)\b/i.test(v))return false;
         if(c.type==='DATE'&&!dateKey.test(before))return false;
         if(c.type==='MONEY'&&!/(?:\p{Sc}|\b(?:EUR|USD|GBP|CAD|CHF|AUD|JPY)\b)/iu.test(v)&&!/(?:amount|price|totaal|total|bedrag|cost)[\s"':=]*$/i.test(before))return false;
@@ -264,7 +272,7 @@ const LogMasker = (() => {
         if (match.end > previous.end) delete previous.hex;
         previous.end = Math.max(previous.end, match.end);
         if (match.type === 'SECRET') previous.type = 'SECRET';
-        else if(previous.type!=='SECRET'&&['FIREWALL','SERIAL'].includes(match.type)&&previous.start===match.start&&previous.end===match.end&&!previous.hex){previous.type=match.type;previous.field=match.field}
+        else if(previous.type!=='SECRET'&&!previous.sure&&['FIREWALL','SERIAL'].includes(match.type)&&previous.start===match.start&&previous.end===match.end&&!previous.hex){previous.type=match.type;previous.field=match.field}
       } else spans.push(match);
     }
     return spans;
@@ -273,10 +281,20 @@ const LogMasker = (() => {
   // True for an unquoted scalar after a JSON key. Its label needs quotes to stay valid.
   const jsonNumber=(source,start)=>/^-?\d/.test(source.slice(start,start+2)) && /"\s*:\s*$/.test(source.slice(Math.max(0,start-48),start));
 
-  function mask(source, extra = [], policy = {}) {
+  // Detection only. The caller can combine spans across files before masking.
+  function find(source, extra = [], policy = {}) {
+    check(source, extra, policy);
+    return scan(source, extra, policy);
+  }
+
+  function check(source, extra, policy) {
     if (source.length > (policy.workspace ? 8388608 : 1048576) || extra.length > 100 || extra.join('').length > 16384) {
       throw RangeError('Use up to 1 MiB of text and 100 terms (16 KiB total).');
     }
+  }
+
+  function mask(source, extra = [], policy = {}) {
+    check(source, extra, policy);
     const state=policy.workspace || {};
     const reserved = state.reserved || new Set(source.match(token));
     const counters = state.counters || new Map();
@@ -289,7 +307,7 @@ const LogMasker = (() => {
     let offset = 0;
     const chunks = [];
     let spansProcessed=0;
-    const spans = scan(source, extra, policy).filter(s=>s.type==='SECRET'||!policy.omit?.has(s.start));
+    const spans = (policy.spans || scan(source, extra, policy)).filter(s=>s.type==='SECRET'||!policy.omit?.has(s.start));
     for (const span of spans) {
       const { type, start, end, hex } = span;
       const value = source.slice(start, end);
@@ -301,9 +319,11 @@ const LogMasker = (() => {
         offset=end;
         continue;
       }
-      const canonical = span.client || hex || (type==='MAC' ? value.toLowerCase().replace(/[^\da-f]/g,'') : ['USER','HOST','FIREWALL','DOMAIN','MAC','GUID','SID'].includes(type) ? value.toLowerCase() : value);
-      const key = type + '/' + canonical;
-      let prefix = type + '_';
+      const canonical = span.client || hex || span.canon || (type==='MAC' ? value.toLowerCase().replace(/[^\da-f]/g,'') : ['USER','HOST','FIREWALL','DOMAIN','EMAIL','GUID','SID'].includes(type) ? value.toLowerCase() : value);
+      // Linked notations share every key, so a later session recognizes each of them.
+      const keys = span.keys || [type + '/' + canonical];
+      const key = keys.find(k => labels.has(k)) || keys[0];
+      let prefix = key.slice(0, key.indexOf('/')) + '_';
       if (policy.subnet && hex) {
         const bits = hex.length * 4;
         const length = bits === 32 ? (policy.prefix4 ?? 24) : (policy.prefix6 ?? 64);
@@ -323,6 +343,7 @@ const LogMasker = (() => {
 
       }
       span.label = labels.get(key);
+      for (const k of keys) if (!labels.has(k)) labels.set(k, span.label);
       if (!mapping.has(span.label)) {
         mapping.set(span.label, value);
         originals.set(span.label, []);
@@ -403,7 +424,7 @@ const LogMasker = (() => {
     return restore(text, mapping);
   }
 
-  return { mask, restore, pack, unpack, parseIP:ip.parse };
+  return { find, mask, restore, pack, unpack, parseIP:ip.parse };
 })();
 if (typeof module !== 'undefined') module.exports = LogMasker;
 

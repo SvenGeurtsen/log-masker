@@ -1,6 +1,6 @@
 # Log Masker
 
-**[Log Masker v12](app/README.md)** is the current version: a standalone browser app with optional local spaCy and GLiNER models. [v11](v11/README.md) remains available for comparison. [Download the repository](https://github.com/SvenGeurtsen/log-masker/archive/refs/heads/main.zip), extract it, then open the app folder.
+**[Log Masker v13](app/README.md)** is the current version: a standalone browser app with optional local spaCy and GLiNER models. [v11](v11/README.md) remains available for comparison. [Download the repository](https://github.com/SvenGeurtsen/log-masker/archive/refs/heads/main.zip), extract it, then open the app folder.
 
 ## Original browser edition
 

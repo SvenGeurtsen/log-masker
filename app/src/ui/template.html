@@ -47,6 +47,10 @@
       </fieldset>
       <button id="defaults">Restore defaults</button>
     </details>
+    <details id="kept"><summary>Values to keep visible <span id="keepCount"></span></summary>
+      <p>Attacker infrastructure and other indicators, one per line. A domain includes its subdomains. A network such as 203.0.113.0/24 includes its addresses. Credentials are always redacted.</p>
+      <textarea id="keep" aria-label="Values to keep visible" autocomplete="off" spellcheck="false" placeholder="evil.example&#10;203.0.113.0/24"></textarea>
+    </details>
     <details id="clients"><summary>Customer names &amp; aliases <span id="clientCount"></span></summary>
       <p>One customer per line. Aliases also match parts of CamelCase filenames. Separate aliases with | to share a label. Matching ignores case and respects word boundaries. Use distinctive names. Check the preview for accidental matches.</p>
       <div class="actions"><input id="clientFiles" type="file" accept=".txt,text/plain" hidden multiple>

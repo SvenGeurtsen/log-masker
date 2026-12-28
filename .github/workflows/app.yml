@@ -28,7 +28,7 @@ jobs:
         with:
           python-version: '3.12'
       - name: Engine tests
-        run: node --test test/engine.test.mjs
+        run: node --test test/engine.test.mjs test/sources.test.mjs
       - name: Server tests
         run: python -m unittest discover -s test
       - name: Committed app matches the source
