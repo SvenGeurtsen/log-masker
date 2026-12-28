@@ -97,3 +97,27 @@ test('investigation context stays readable',()=>{
   const out=run(text,{hybrid:true}).results[0].text
   for(const v of ['LogonSuccess','Downloads','setup.exe','4625','443','tcp','deny','eu-west-1','virtualMachines/delete','Suspicious PowerShell command line','2026-12-01T10:00:00Z'])assert.ok(out.includes(v),v+' missing in '+out)
 })
+// A stand-in for the local model that knows one name.
+const oracle=name=>planned=>planned.map(p=>{const a=p.line.indexOf(name);return a<0?[]:[{type:'PERSON',engine:'GLiNER',score:.95,detector:'ner',start:a,end:a+name.length}]})
+const packed=text=>{const j=JSON.stringify;return {plain:text,json:j({ts:1,message:text}),'json in json':j({log:j({message:text}),stream:'out'}),csv:'id,raw\n1,"'+text.replaceAll('"','""')+'"',lines:j({n:1,m:text})+'\n'+j({n:2,m:text})}}
+test('an answer of the model is used in every container',()=>{
+  const event='Account Name:\t\tjdboer\r\nWorkstation Name:\tLT-VELD-5\r\nMelding "uitval" opgenomen door Xyzzo Qwerfmans bij de balie'
+  for(const [name,text] of Object.entries(packed(event))){
+    const plan=CaseTools.plan([text]),b=CaseTools.process([text],[],{hybrid:true,answers:CaseTools.answered(plan,oracle('Xyzzo Qwerfmans')(plan)),model:{requested:true,available:true}})
+    assert.equal(b.coverage.model.skipped,0,name);assert.ok(!/Xyzzo|Qwerf|jdboer/.test(b.results[0].text),name+': '+b.results[0].text)
+    assert.equal(restore(b.results[0]),text)
+  }
+})
+test('a credential that returns without its field name does not change the plan',()=>{
+  const text='login user=pvos password=Herfst-Blad-88 ok\nHelpdesk noteert dat Herfst-Blad-88 door Xyzzo Qwerfmans is gedeeld'
+  for(const [name,t] of Object.entries(packed(text))){
+    const plan=CaseTools.plan([t]),answers=new Map(plan.map((p,i)=>[p.key,{slots:p.slots,hits:oracle('Xyzzo Qwerfmans')(plan)[i]}]))
+    const b=CaseTools.process([t],[],{hybrid:true,answers,model:{requested:true,available:true}})
+    assert.equal(b.coverage.model.skipped,0,name);assert.ok(!/Xyzzo|Herfst/.test(b.results[0].text),name+': '+b.results[0].text)
+  }
+})
+test('a missing answer inside a message still counts as partial',()=>{
+  const text=packed('Melding "uitval" opgenomen door iemand bij de balie\nTweede regel van dit bericht gaat over iets anders')['json in json'],plan=CaseTools.plan([text])
+  const b=CaseTools.process([text],[],{hybrid:true,answers:CaseTools.answered(plan.slice(1),plan.slice(1).map(()=>[])),model:{requested:true,available:true}})
+  assert.equal(b.status.state,'partial');assert.equal(b.coverage.model.read,0);assert.equal(b.coverage.lines,1)
+})

@@ -6,7 +6,7 @@ const ModelRun=(()=>{
  // ask(lines) resolves to one list of hits per line. Options: until (timestamp),
  // stop() and progress(done, total).
  async function run(planned,ask,{until=Infinity,stop=()=>false,progress=()=>{}}={}){
-  const answers=new Map(),unanswered=new Map();let at=0,stopped=null,misses=0;
+  const answers=new Map(),unanswered=new Map();let at=0,stopped=null,misses=0,read=0;
   while(at<planned.length){
    if(stop()){stopped='user';break}
    if(Date.now()>=until){stopped='time-limit';break}
@@ -16,7 +16,7 @@ const ModelRun=(()=>{
    try{
     const hits=await ask(part.map(p=>p.line));
     if(!Array.isArray(hits)||hits.length!==part.length)throw Error('Incomplete answer');
-    part.forEach((p,i)=>answers.set(p.key,{slots:p.slots,hits:hits[i]}));misses=0;
+    part.forEach((p,i)=>Templates.store(answers,p,hits[i]));read+=part.length;misses=0;
    }catch{
     // One retry for a passing problem. Two failures in a row mean the model is gone.
     if(!misses++)continue;
@@ -25,8 +25,8 @@ const ModelRun=(()=>{
    }
    at+=part.length;
   }
-  progress(answers.size,planned.length);
-  return {answers,unanswered,stopped,pieces:planned.length,read:answers.size};
+  progress(read,planned.length);
+  return {answers,unanswered,stopped,pieces:planned.length,read};
  }
  return {run};
 })();

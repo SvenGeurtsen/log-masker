@@ -31,19 +31,29 @@ const CaseTools = (() => {
   // Settings that every step shares. Derived from the input, so it can be rebuilt.
   function policyFor(docs, options) {
     const known=new Set(),originalAccounts=new Map();
-    for(const text of docs){IdentityRules.collect(text,known);if(!options.plan)for(const [v,t] of XDR.scan(text).accounts)originalAccounts.set(v,t)}
+    for(const text of docs){IdentityRules.collect(text,known);for(const [v,t] of XDR.scan(text).accounts)originalAccounts.set(v,t)}
     const catalog=CustomerNames.compile(options.customerNames);
     return {...options,known,originalAccounts,catalog,keep:keeper(options.keep),companies:CompanyClues.compile(docs,catalog),strict:true,extended:true,SECRET:true,hybrid:!!options.hybrid};
   }
   // One example piece per template, most varied text first, for the external model.
   function plan(docs, terms=[], options={}) {
-    const found=new Map(),policy={...policyFor(docs,{...options,hybrid:true,plan:found}),workspace:{}};
-    for(const text of docs)LogMasker.find(text,terms,policy);
+    // The same steps as in processing: a credential that returns without its field name
+    // changes the pieces, so the plan repeats until no new credential turns up.
+    let found,secretValues=new Set(options.secretValues);
+    const shared=policyFor(docs,{...options,hybrid:true});
+    for(let pass=0;pass<4;pass++){
+      found=new Map();
+      const spans=docs.map(text=>LogMasker.find(text,terms,{...shared,plan:found,secretValues,workspace:{}})),secrets=new Set();
+      docs.forEach((text,i)=>{for(const s of spans[i])if(s.type==='SECRET')secrets.add(text.slice(s.start,s.end))});
+      const all=new Set([...secretValues,...secrets]);
+      if(all.size===secretValues.size||!docs.some((text,i)=>reused(text,spans[i],secrets)))break;
+      secretValues=all;
+    }
     // Sentences and unknown words first. Pure field syntax rarely holds a new name.
     const weight=k=>(k.match(/(?<![\p{L}\d_])\p{Lu}?\p{Ll}{2,}(?= )/gu)||[]).length;
     return [...found].map(([key,v])=>({key,...v,w:weight(key)})).sort((a,b)=>b.w-a.w||b.n-a.n);
   }
-  const answered=(planned,hits)=>new Map(planned.slice(0,hits.length).map((p,i)=>[p.key,{slots:p.slots,hits:hits[i]}]));
+  const answered=(planned,hits)=>planned.slice(0,hits.length).reduce((map,p,i)=>Templates.store(map,p,hits[i]),new Map());
 
   // Detect, link and label. The result is a snapshot that finish() never changes.
   function analyze(docs, terms=[], options={}, progress=()=>{}, saved=null) {

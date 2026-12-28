@@ -116,12 +116,16 @@ const LogFormats = (() => {
   const notation=/\\u[\da-f]{4}|\\["\\/bfnrt]|&(?:quot|apos|amp|lt|gt|#x[\da-f]{1,5}|#\d{1,6});|(?:%[\da-f]{2})+/gi;
   const plain={n:'\n',r:'\r',t:'\t',b:' ',f:' '},entity={quot:'"',apos:"'",amp:'&',lt:'<',gt:'>'};
 
-  // Text that a log carries in another notation, decoded and placed below each other:
-  // JSON strings, quoted CSV cells, and lines with escapes, XML entities or URL encoding.
-  // Such a message then reads like the original log, also when it is JSON itself.
-  // place(a,b) gives the range in the source, or null. Returns null without such text.
+  // A value that is a message of its own: several words, or a few words with fields.
+  const message=s=>s.length>=24&&s.length<200000&&(/^\s*\S+(?:\s+\S+){5}/.test(s)||/^\s*\S+(?:\s+\S+){2}/.test(s)&&/\w=\S|\w: \S|\d:\d\d/.test(s));
+
+  // Messages that a log carries inside another notation, decoded and placed below each
+  // other: JSON strings, quoted CSV cells, and lines with escapes, XML entities or URL
+  // encoding. Such a message then reads like the original log, also when it is JSON itself.
+  // place(a,b) gives the range in the source, or null. ranges lists the places that were
+  // read. Returns null without such text.
   function unpack(source) {
-    if (!/\\[nrt"u]|""|&(?:quot|apos|#)|%[\da-f]{2}/i.test(source)) return null;
+    if (!/\\[nrt"u]|"[^"\n]{24}|""|&(?:quot|apos|#)|%[\da-f]{2}/i.test(source)) return null;
     const pieces=[];
     // Strings of a JSON text. kind 0: JSON string, 1: CSV cell, 2: line.
     const strings=(from,to)=>{
@@ -131,7 +135,12 @@ const LogFormats = (() => {
         if (c===92&&start>=0) { if ('nrt"u'.includes(source[i+1]||' ')) escaped=true;i++; }
         else if (c===34) {
           if (start<0) { start=i+1;escaped=false; }
-          else { if (escaped||written.test(source.slice(start,i))) pieces.push([start,i,0]);start=-1; }
+          else {
+            const text=source.slice(start,i);
+            // A message is a value. A name in front of a colon is not.
+            if (escaped||written.test(text)||message(text)&&!/^\s*:/.test(source.slice(i+1,i+9))) pieces.push([start,i,0]);
+            start=-1;
+          }
         }
       }
     };
@@ -139,8 +148,8 @@ const LogFormats = (() => {
     else {
       // Quoted cells may span lines. The other lines are read one by one.
       const cells=[];
-      if (source.includes('""')) for (const m of source.matchAll(/(?<=^|[,;\t])"((?:[^"]|"")*)"(?=[,;\t\r\n]|$)/gm))
-        if (m[1].includes('""')) cells.push([m.index+1,m.index+m[0].length-1,1]);
+      if (source.includes('"')) for (const m of source.matchAll(/(?<=^|[,;\t])"((?:[^"]|"")*)"(?=[,;\t\r\n]|$)/gm))
+        if (m[1].includes('""')||message(m[1])&&!jsonLine(source.slice(source.lastIndexOf('\n',m.index)+1,m.index+m[0].length))) cells.push([m.index+1,m.index+m[0].length-1,1]);
       pieces.push(...cells);let k=0;
       for (let from=0;from<source.length;) {
         let to=source.indexOf('\n',from);if (to<0) to=source.length;
@@ -181,7 +190,7 @@ const LogFormats = (() => {
       // The line end between two pieces stands for the end of the piece.
       ends.push(k);at[k++]=to;parts.push('\n');
     }
-    return {text:parts.join(''),place(a,b) {
+    return {text:parts.join(''),ranges:pieces.map(p=>[p[0],p[1]]).sort((a,b)=>a[0]-b[0]),place(a,b) {
       let l=0,h=ends.length;while (l<h) { const m=(l+h)>>1;if (ends[m]<a) l=m+1;else h=m; }
       const end=Math.min(b,ends[l]??a);
       return a<end?[at[a],at[end]]:null;

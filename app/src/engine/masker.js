@@ -142,10 +142,18 @@ const LogMasker = (() => {
       if(m[0].length>253||/\.(?:exe|dll|log|xml|json|txt|csv|bat|cmd|conf|yaml|js|py|ps1|zip|gz|html|sys|bin|ini|sh|pdf)$/i.test(m[0])||!DomainNames.real(m[0])||inEventField(m.index,m.index+m[0].length))continue;
       info.hits.push({type:'DOMAIN',start:m.index,end:m.index+m[0].length,key:'FQDN'});
     }
-    // Messages in another notation, read as the original text. Rules only, the models read the line.
-    const inner=policy.depth>2||policy.plan?null:LogFormats.unpack(original);
-    if(inner)for(const s of scan(inner.text,[],{...policy,hybrid:false,coverage:null,depth:(policy.depth||0)+1})){
-      const p=inner.place(s.start,s.end);if(p)record({...s,start:p[0],end:p[1]});
+    // Messages in another notation, read as the original text by the rules and the models.
+    // Planning and processing both take this path, so both see the same pieces.
+    const inner=policy.depth>2?null:LogFormats.unpack(original),gaps=[],predicted=[];
+    if(inner){
+      const missed=[];
+      for(const s of scan(inner.text,[],{...policy,additional:null,coverage:null,templates:policy.templates||policy.coverage?.templates,gaps:missed,depth:(policy.depth||0)+1,reportML:null})){
+        const p=inner.place(s.start,s.end);if(!p)continue;
+        // Predictions may not change the pieces that the outer text is divided into.
+        if(s.detector==='ner')predicted.push({...s,start:p[0],end:p[1]});else record({...s,start:p[0],end:p[1]});
+      }
+      for(const [at,kind,state] of missed){const p=inner.place(at,at+1);if(p)gaps.push([p[0],kind,state])}
+      gaps.sort((a,b)=>a[0]-b[0]);
     }
     // Keep existing secrets, IP addresses, aliases and parsed fields authoritative.
     const existing=matches.slice().sort((a,b)=>a.start-b.start);
@@ -243,30 +251,34 @@ const LogMasker = (() => {
       // Both models decode independent lines. Keep absolute offsets for review and restore.
       const context=[],neural=[],cache=policy.mlCache||new Map();
       let nextUpdate=0;
-      let fi=0;
-      const outside=[];
-      const coverage=policy.coverage;
+      let fi=0,gi=0;
+      const outside=[],covered=Shortened.of(inner?.ranges);
+      const coverage=policy.coverage,templates=policy.templates||coverage?.templates;
       for(const row of source.matchAll(/[^\r\n]+/g)){
-        const line=row[0],from=row.index,to=from+line.length,pairs=[];
-        while(fi<fixed.length&&fixed[fi].end<=from)fi++;
+        // Messages that were read on their own leave a mark, the models read the rest.
+        const {line,back,into}=covered.line(row[0],row.index),from=0,start=row.index,to=start+row[0].length,pairs=[];
+        while(fi<fixed.length&&fixed[fi].end<=start)fi++;
         for(let k=fi;k<fixed.length&&fixed[k].start<to;k++){
-          const p=[Math.max(0,fixed[k].start-from),Math.min(line.length,fixed[k].end-from)],last=pairs.at(-1);
+          const p=into(Math.max(start,fixed[k].start),Math.min(to,fixed[k].end)),last=pairs.at(-1);
+          if(!p)continue;
           if(last&&last[1]>=p[0])last[1]=Math.max(last[1],p[1]);else pairs.push(p);
         }
         // A line counts as read only when every piece of it was read.
         let embedded='read',external='read',pi=0;
+        while(gi<gaps.length&&gaps[gi][0]<to){const [,kind,state]=gaps[gi++];if(kind==='embedded')embedded=state;else if(external==='read')external=state}
         for(const seg of Segments.of(line)){
           const piece=line.slice(seg.start,seg.end),base=from+seg.start,inside=[];
           while(pi<pairs.length&&pairs[pi][1]<=seg.start)pi++;
           for(let k=pi;k<pairs.length&&pairs[k][0]<seg.end;k++)inside.push([Math.max(0,pairs[k][0]-seg.start),Math.min(piece.length,pairs[k][1]-seg.start)]);
           const shape=Templates.of(piece,inside),words=/\p{L}{2}/u.test(shape.key);
-          coverage?.templates.add(shape.key);
+          templates?.add(shape.key);
           // Planning pass: collect one example per template for the external model.
           if(policy.plan){
             const known=policy.plan.get(shape.key);
             if(known)known.n++;else if(words)policy.plan.set(shape.key,{line:piece,slots:shape.slots,n:1});
             continue;
           }
+          if(!words)continue;
           const mine=c=>c.start+seg.start>=seg.from&&c.start+seg.start<seg.to;
           let found=cache.get(shape.key);
           if(!found){
@@ -277,15 +289,17 @@ const LogMasker = (() => {
           }
           if(found.failed)embedded='failed';
           for(let i=0;i<2;i++)for(const c of Templates.project(found.hits[i],found.slots,shape.slots))
-            if(mine(c))(i?neural:context).push({...c,start:c.start+base,end:c.end+base});
-          const extra=policy.answers?.get(shape.key);
-          if(extra)for(const c of Templates.project(extra.hits,extra.slots,shape.slots)){if(mine(c))outside.push({...c,start:c.start+base,end:c.end+base})}
-          else if(words&&external==='read')external=policy.unanswered?.get(shape.key)||'skipped';
+            if(mine(c)){const p=back(c.start+base,c.end+base);if(p)(i?neural:context).push({...c,start:p[0],end:p[1]})}
+          // The same text gives the same answer, also when its template changed.
+          const extra=policy.answers?.get(shape.key)||Templates.literal(policy.answers,piece,shape.slots);
+          if(extra)for(const c of Templates.project(extra.hits,extra.slots,shape.slots)){const p=mine(c)&&back(c.start+base,c.end+base);if(p)outside.push({...c,start:p[0],end:p[1]})}
+          else if(external==='read')external=policy.unanswered?.get(shape.key)||'skipped';
         }
-        if(coverage&&!policy.plan&&line.trim()){coverage.lines++;coverage.embedded[embedded]++;coverage.model[external]++}
-        if(from>=nextUpdate){policy.reportML?.(from/source.length);nextUpdate=from+Math.max(8192,source.length/100)}
+        if(policy.gaps&&!policy.plan){if(embedded!=='read')policy.gaps.push([start,'embedded',embedded]);if(external!=='read')policy.gaps.push([start,'model',external])}
+        if(coverage&&!policy.plan&&row[0].trim()){coverage.lines++;coverage.embedded[embedded]++;coverage.model[external]++}
+        if(start>=nextUpdate){policy.reportML?.(start/source.length);nextUpdate=start+Math.max(8192,source.length/100)}
       }
-      if(policy.plan)return [];
+      // Messages that were read on their own have their predictions already.
       const external=(policy.additional||[]).concat(outside).filter(c=>{
         const v=source.slice(c.start,c.end);
         if(!['PERSON','LOCATION','ORG'].includes(c.type)||v.length<2||v.length>110)return false;
@@ -310,6 +324,7 @@ const LogMasker = (() => {
         if (candidate.score >= (policy.threshold ?? 0.45)) ready.push(candidate);
       }
       for(const c of IC.combine(source,ready,info))record(c);
+      for(const c of predicted)record(c);
       matches.sort((a,b)=>a.start-b.start);
     }
     else if (policy.coverage) for (const row of source.matchAll(/[^\r\n]+/g)) if (row[0].trim()) policy.coverage.lines++;
