@@ -20,3 +20,4 @@
 | v13 | Parse common SOC sources, link notations of one entity, add recipient profiles, Dutch interface and evaluation |
 | v14 | Scan repeated lines once, batch the local model, add a command line version, release packages and an SBOM |
 | v14.1 | Keep reviewed results fixed, report real coverage, check the finished text independently, read long lines and make command line results explicit |
+| v14.2 | Read fields by the role of their name, recognize ordinary words as names in the right place, read packed messages like plain text and never call an unknown source ready |

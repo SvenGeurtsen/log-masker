@@ -15,7 +15,7 @@ De wachtzin voor mappings komt uit de omgevingsvariabele `LOG_MASKER_PASSPHRASE`
 
 | Code | Betekenis | Uitvoer |
 | --- | --- | --- |
-| 0 | Klaar. Alleen met `--unattended`, bij volledige dekking en zonder open waarschuwingen | Ja |
+| 0 | Klaar. Alleen met `--unattended`, bij volledige dekking, zonder open waarschuwingen en als elke regel en elk veld bekend is | Ja |
 | 1 | Fout | Nee |
 | 2 | Een mens moet de uitvoer controleren. Dit is de standaard | Ja |
 | 3 | Geblokkeerd: er is mogelijk nog een geheim leesbaar | Niet voor dat bestand |
@@ -39,6 +39,13 @@ Het rapport noemt status, dekking per model, aantallen en waarschuwingen met doc
 `--model auto` werkt zonder GLiNER door en meldt dat als `model-unavailable`. Met `--model off` vraag je het niet aan. `--model-minutes 0` heft de tijdslimiet op.
 
 Projecten tot 16 MiB en 64 bestanden worden in één keer verwerkt, precies zoals in de app. Grotere projecten gaan in delen. Gevonden identiteiten worden tussen de delen gedeeld. De uitkomst kan dan toch op enkele waarden afwijken van de app.
+
+## Gewijzigd sinds v14.1
+
+| Was | Is nu |
+| --- | --- |
+| Code 0 met `--unattended` als er geen waarschuwing was | Alleen nog als Log Masker elke regel en elk veld kent. Anders code 2 met de reden `unknown-source`. **Bestaande scripts krijgen dus vaker code 2** |
+| Redenen alleen voor het hele rapport | Ook per document, in `reasons` |
 
 ## Gewijzigd sinds v14.0
 

@@ -1,8 +1,8 @@
-# Log Masker v14.1
+# Log Masker v14.2
 
 Maskeert gevoelige waarden in logs op je eigen computer. **Lees elke uitvoer na voordat je hem deelt.** De uitvoer is gepseudonimiseerd en niet gegarandeerd anoniem.
 
-Op logbronnen die Log Masker niet kent, bleef in onze laatste meting in ruim de helft van de documenten nog minstens één gevoelige waarde staan. Bij bekende bronnen is dat veel minder. Zie [de resultaten](eval/RESULTS.md).
+Op logs uit bronnen die Log Masker nog niet had gezien, bleef in onze laatste meting in 16% van de documenten minstens één gevoelige waarde staan. In 8% gebeurde dat zonder enige waarschuwing. Bij v14.1 was dat 43% en 26%. Alle logs zijn verzonnen. Zie [de resultaten](eval/RESULTS.md).
 
 ## Starten
 
@@ -25,8 +25,8 @@ Je keuzes worden toegepast op de analyse die je hebt bekeken. Er wordt niet opni
 
 | Status | Betekenis |
 | --- | --- |
-| Klaar voor jouw controle | Alles wat gevraagd was is gelezen, er zijn geen open waarschuwingen. Geen bewijs dat de tekst veilig is. |
-| Controle nodig | Er zijn waarschuwingen, of er is niets gemaskeerd. |
+| Klaar voor jouw controle | Alles wat gevraagd was is gelezen, er zijn geen open waarschuwingen en Log Masker kent elk veld. Geen bewijs dat de tekst veilig is. |
+| Controle nodig | Er zijn waarschuwingen, er is niets gemaskeerd, of de tekst bevat regels of velden die Log Masker niet kent. Lopende tekst valt daar altijd onder. |
 | Gedeeltelijk gelezen | Een model heeft niet alle regels gelezen. |
 | Model niet beschikbaar | GLiNER draait niet terwijl je de volledige versie gebruikt. |
 | Alleen regels | Ook de ingebouwde modellen werken niet. |
@@ -34,6 +34,16 @@ Je keuzes worden toegepast op de analyse die je hebt bekeken. Er wordt niet opni
 | Door jou goedgekeurd | Jij hebt dit bestand gecontroleerd. |
 
 Onder **Wat is verwerkt** staat hoeveel regels elk model heeft gelezen.
+
+## Nieuw in v14.2
+
+- **Velden:** een veld wordt gelezen aan de opbouw van de naam. `lastLoggedOnUser` en `aangemaakt_door` bevatten een account, `user_agent` niet. Dat werkt in JSON, XML, tabellen, RADIUS-lijsten en gewone tekst.
+- **Gewone woorden als naam:** `finance-03` of `red-oak-12` wordt gemaskeerd als de plek om een systeem vraagt.
+- **Technische namen blijven leesbaar:** regels, taken, releases, protocollen, foutcodes en modelnummers zoals `exit-code-5` en `EAP-TTLS`.
+- **Leren van andere regels:** een kolom of persoon die in één regel bekend is, telt ook in de andere regels van je project.
+- **Verpakte berichten:** GLiNER en de ingebouwde modellen lezen de tekst in JSON en CSV nu ook als origineel. De uitkomst is vrijwel gelijk aan die van gewone tekst.
+- **Onbekende bronnen:** een tekst met onbekende regels of velden is nooit meer "klaar". Op de opdrachtregel krijg je dan code 2, ook met `--unattended`. Zie de [wijzigingen](CLI.md#gewijzigd-sinds-v141).
+- **Eén label per apparaat:** ook als het ene veld het een firewall noemt en het andere een host.
 
 ## Nieuw in v14.1
 
@@ -48,11 +58,12 @@ Onder **Wat is verwerkt** staat hoeveel regels elk model heeft gelezen.
 
 ## Bekende beperkingen
 
-- Onbekende logformaten zijn het grootste risico, vooral accounts en systeemnamen zonder herkenbaar veld, en namen in chatberichten van onbekende apps.
-- Een korte systeemnaam in de kop van een regel, zoals `2026-12-04 00:00:00 srv51 dienst[12]:`, kan blijven staan. Je krijgt dan wel een waarschuwing.
+- Onbekende logformaten zijn het grootste risico, vooral accounts en systeemnamen die een gewoon woord zijn, zoals `maple` of `fox`, op een plek zonder veld of aanduiding.
+- Organisaties in technische namen, zoals `bedrijf-prod` in een project of namespace, blijven vaak staan. Je krijgt dan meestal een waarschuwing.
+- Een regel, taak of product met een ongebruikelijke naam kan als systeem worden gemaskeerd.
 - Projecten boven 16 MiB of 64 bestanden gaan op de opdrachtregel in delen. Daarbij kan een waarde blijven staan die de app wel maskeert.
 - De eindcontrole mist een groot deel van wat de detectie ook mist. Geen waarschuwing betekent niet dat alles is gevonden.
-- De modellen lezen een verpakt bericht als één lange regel. De regels lezen het wel als origineel. Namen in zulke berichten worden daardoor iets vaker gemist.
+- De meeste teksten krijgen de status "controle nodig", omdat bijna elke log een veld of zin bevat die Log Masker niet volledig kent.
 - GLiNER is traag op een gewone laptop. Bij veel verschillende tekst is de dekking na de tijdslimiet gedeeltelijk. De app toont dat.
 - Een naam in lopende tekst wordt niet gekoppeld aan een account. `Sanne Bakker` en `sbakker` krijgen elk een eigen label.
 - Labels zoals `[USER_001]` beginnen in elk project opnieuw. Gebruik antwoorden alleen in het project waar ze bij horen.

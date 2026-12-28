@@ -12,11 +12,11 @@ Open `Log-Masker.html` in Chrome, Edge, Firefox of Safari. Klaar. Deze vorm mist
 
    Windows:
    ```powershell
-   Get-FileHash .\Log-Masker-v14.1.0-Windows.zip
+   Get-FileHash .\Log-Masker-v14.2.0-Windows.zip
    ```
    Mac:
    ```sh
-   shasum -a 256 Log-Masker-v14.1.0-Mac.zip
+   shasum -a 256 Log-Masker-v14.2.0-Mac.zip
    ```
 2. Pak het zipbestand uit in een map waar je mag schrijven.
 3. **Windows:** dubbelklik op `Start-Log-Masker.bat`. **Mac:** open Terminal in de map en typ `bash Start-Log-Masker.command`.
