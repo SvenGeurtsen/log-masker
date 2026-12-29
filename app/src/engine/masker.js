@@ -256,7 +256,7 @@ const LogMasker = (() => {
           if(Products.known(v)||one&&(Roles.port(v)||(placeOf(before)?Roles.fixed(v):Roles.object(v)||Roles.labelled(before,after))))return false;
           // A compound with a word that only a log uses: DiskReadTotal, Afdruk-Profiel. And the
           // groups that every Windows domain has.
-          if(['PERSON','ORG','LOCATION','IDENTIFIER'].includes(c.type)&&!placeOf(before)&&(/^\p{Lu}[\p{L}-]+$/u.test(v)&&/\p{L}-\p{L}|\p{Ll}\p{Lu}|\p{Lu}{2}\p{Ll}/u.test(v)&&v.split(/-|(?<=\p{Ll})(?=\p{Lu})|(?<=\p{Lu})(?=\p{Lu}\p{Ll})/u).some(p=>Roles.technical(p.toLowerCase()))||/^(?:(?:Print|Backup|Account|Server) )?Operators$|^(?:Domain|Enterprise|Schema) Admins$|^Remote Desktop Users$/.test(v)))return false;
+          if(!/^(?:WIN|DESKTOP|LAPTOP|PC|WS|SRV)-/i.test(v)&&['PERSON','ORG','LOCATION','IDENTIFIER'].includes(c.type)&&!placeOf(before)&&(/^\p{Lu}[\p{L}-]+$/u.test(v)&&/\p{L}-\p{L}|\p{Ll}\p{Lu}|\p{Lu}{2}\p{Ll}/u.test(v)&&(v.split(/-|(?<=\p{Ll})(?=\p{Lu})|(?<=\p{Lu})(?=\p{Lu}\p{Ll})/u).some(p=>Roles.technical(p.toLowerCase()))||Roles.strong(v.split(/-|(?<=\p{Ll})(?=\p{Lu})/u).at(-1).toLowerCase())||v.includes('-')&&Roles.strong(v.split('-')[0].toLowerCase()))||Terms.strong(v.toLowerCase())&&!Lexicon.name(v)||/^(?:(?:Print|Backup|Account|Server) )?Operators$|^(?:Domain|Enterprise|Schema) Admins$|^Remote Desktop Users$/.test(v)))return false;
           // Capitals and field names in a log are words of the log.
           if(['PERSON','ORG','LOCATION'].includes(c.type)&&words.length===1&&(/^[A-Z]{4,}$/.test(v)&&(Lexicon.certain(v)||/VPN|SSL|LDAP|SAML|DHCP|HTTP/.test(v))||/^(?:CET|CEST|UTC|GMT|EST|PST|MET)$/.test(v)||Roles.field(v)&&!placeOf(before)))return false;
           if(words.every(w=>w.length===1||/^\d+$/.test(w)||Lexicon.strict(w))){
@@ -385,7 +385,7 @@ const LogMasker = (() => {
     }
     else if (policy.coverage) for (const row of source.matchAll(/[^\r\n]+/g)) if (row[0].trim()) policy.coverage.lines++;
     // The legal form belongs to the name in front of it: "[ORG] b.v.".
-    for(const m of matches)if(m.type==='ORG'){const form=/^,?[ ](?:[bBnN]\.[vV]\.|[BN]V|Inc\.?|Ltd\.?|LLC|LLP|PLC|GmbH|S\.A\.|SARL|U\.A\.|AG|AB|Oyj?|Sp\. z o\.o\.|(?:& |en )(?:Zn\.|Zonen|Zoon|Co\.?|Sons))(?![\p{L}\d])/u.exec(source.slice(m.end,m.end+16));if(form)m.end+=form[0].length}
+    for(const m of matches)if(m.type==='ORG'){const form=/^(?:[ ]\p{Lu}[\p{L}'\u2019&-]+){0,3},?[ ](?:[bBnN]\.[vV]\.|[BN]V|Inc\.?|Ltd\.?|LLC|LLP|PLC|GmbH|S\.A\.|SARL|U\.A\.|AG|AB|Oyj?|Sp\. z o\.o\.|(?:& |en )(?:Zn\.|Zonen|Zoon|Co\.?|Sons))(?![\p{L}\d])/u.exec(source.slice(m.end,m.end+64));if(form)m.end+=form[0].length}
     if(policy.hybrid)complete(source,matches);
     const spans = [];
     const protectedFields = schema.protectedSpans.sort((a,b) => a.start-b.start);
@@ -452,6 +452,22 @@ const LogMasker = (() => {
       // Another kind of value in the same cell stays what it is.
       if(order.some(x=>x!==m&&x.start<end&&x.end>start&&!kinds.has(x.type)))continue;
       m.start=start;m.end=end;
+    }
+    // "Zijlstra, Stijn": a model often finds one half. The other half belongs to it when it
+    // reads as a family name in front, or as a given name or initials behind.
+    const taken=(a,b,own)=>matches.some(x=>x!==own&&x.start<b&&x.end>a);
+    const family=/(?:^|[^\p{L}\d_.,;-])((?:(?:[Vv]an|[Dd]e|[Dd]er|[Dd]en|[Tt]en|[Tt]er|[Dd]i|[Dd]os|[Dd]a|[Ee]l|[Vv]on|Mac|[Uu]it) ){0,3}\p{Lu}[\p{L}'\u2019]{2,}(?:-\p{Lu}[\p{L}'\u2019]+)?), $/u;
+    for(const m of matches){
+     if(m.type!=='PERSON')continue;
+     const v=source.slice(m.start,m.end);
+     if(/^\p{Lu}[\p{L}'\u2019.-]*(?: \p{Lu}\.?)?(?: (?:van|de|der|den|ten|ter|uit|el|al|von|in|'t|la|dos|di))*$/u.test(v)){
+      const left=family.exec(source.slice(Math.max(0,m.start-48),m.start));
+      if(left&&!(Lexicon.known(left[1].split(' ').at(-1))&&!Surnames.has(left[1].split(' ').at(-1).toLowerCase()))&&!Roles.thing(left[1].toLowerCase())){const start=m.start-left[1].length-2;if(!taken(start,m.start,m))m.start=start}
+     }
+     if(/^(?:(?:[Vv]an|[Dd]e|[Dd]er|[Dd]en|[Tt]en|[Tt]er|[Dd]i|[Dd]os|[Dd]a|[Ee]l|[Vv]on|[Uu]it) ){0,3}\p{Lu}[\p{L}'\u2019-]+$/u.test(v)){
+      const right=/^, ((?:\p{Lu}\.){1,4}|\p{Lu}\p{Ll}{1,14})(?: (?:van|de|der|den|ten|ter|uit|el|al|von|in|'t|la|dos|di)){0,3}(?=[\s"'<>)\]\\;|,.:]|$)/u.exec(source.slice(m.end,m.end+32));
+      if(right&&(/\./.test(right[1])||Lexicon.name(right[1])||!Lexicon.known(right[1]))&&!Roles.field(right[1])&&!taken(m.end,m.end+right[0].length,m))m.end+=right[0].length;
+     }
     }
     matches.sort((a,b)=>a.start-b.start||b.end-a.end);
   }

@@ -126,7 +126,7 @@ const SourceRules=(()=>{
   function people(start,v,key,loose){
    const both=/^(\p{Lu}[^()<>\[\]]{2,60}?)\s*[(<\[]([\w.\\$-]{2,64})[)>\]]$/u.exec(v);
    if(both){value('PERSON',start,both[1],key);value('USER',start+v.lastIndexOf(both[2]),both[2],key);return}
-   if(/^\p{Lu}[\p{L}'’.-]*(?: (?:(?:van|de|der|den|het|ter|ten|te|el|al|von|la|le|di|da) ){0,3}\p{Lu}[\p{L}'’.-]*){1,3}$/u.test(v)){if(!v.split(' ').some(w=>/^(?:team|afdeling|department|group|groep|desk|support|helpdesk|servicedesk|service|system|systeem)$/i.test(w)))value('PERSON',start,v,key);return}
+   if(/^\p{Lu}[\p{L}'’.-]*(?: (?:(?:van|de|der|den|het|ter|ten|te|el|al|von|la|le|di|da) ){0,3}\p{Lu}[\p{L}'’.-]*){1,3}$/u.test(v)){if(!v.split(' ').some(w=>/^(?:team|afdeling|department|group|groep|desk|support|helpdesk|servicedesk|service|system|systeem|corporation|foundation|software|authority)$/i.test(w)||Products.certain(w)))value('PERSON',start,v,key);return}
    let name=v;if(/\s/.test(v)){if(!loose)return;name=/^\S+/.exec(v)[0].replace(/[,.:]$/,'');if(!Roles.nameLike(name)||/^\p{Lu}\p{Ll}+$/u.test(name))return}
    // A job or a rule can start something too: triggered_by=nightly-sync.
    // With a word that belongs to no vocabulary and a number it is an account: job-osprey-25.

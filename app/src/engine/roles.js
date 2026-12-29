@@ -10,7 +10,7 @@ const Roles=(()=>{
   operator owner eigenaar custodian keeper assignee requester requestor aanvrager approver initiator actor principal caller author auteur editor submitter uploader analyst analist
   admin administrator beheerder technician technicus monteur employee medewerker member lid holder houder cardholder kaarthouder badgeholder pashouder reviewer melder reporter
   opr oper kassier cashier chauffeur apotheker pharmacist verpleegkundige nurse docent leraar teacher behandelaar dispatcher ack uitvoerder bediener subscriber abonnee impersonator samaccount samaccountname upn nickname sudoer steward engineer inspector supervisor uname usr
-  performer executor executer issuer signer signatory opener closer changer deleter granter grantor grantee invoker originator registrar claimant applicant attendee participant lender borrower renter buyer seller courier packer picker clerk crew guard porter janitor cleaner librarian receptionist secretary coach
+  performer executor executer signatory opener closer changer deleter granter grantor grantee invoker originator registrar claimant applicant attendee participant lender borrower renter buyer seller courier packer picker clerk crew guard porter janitor cleaner librarian receptionist secretary coach
   staff personnel personeel personeelslid badge pas mdw mdwr emp empl pers collega agentid student pupil leerling cursist deelnemer bewoner huurder bezoeker chauffeur koerier inpakker magazijnmedewerker baliemedewerker telefonist planner roosteraar controleur keurmeester invoerder indiener opsteller verwerker afhandelaar goedkeurder wijziger aanmaker opvoerder registrator ontvanger afzender verzender besteller inkoper verkoper verhuurder uitgever ondertekenaar gemachtigde bevoegde dienstdoende begeleider coach mentor trainer arts dokter verzorger zuster portier bewaker conducteur bestuurder piloot machinist operateur bedienaar`);
  // Kinds of machines that are programs at least as often. Their field holds either one.
  const softly=set('collector sensor scanner controller broker runner agentnode');
@@ -241,6 +241,8 @@ const Roles=(()=>{
  }
  function built(v){
   if(file(v))return true;
+  // Objects of a database, identifiers with a kind in front, and names of ciphers.
+  if(/^(?:tbl|vw|mv|idx|pk|fk|stg|dim|fct|fact|usp|sp|fn|seq|trg)_[a-z\d_]{3,}$/i.test(v)||/^[a-z]{2,5}_(?=[\da-f]*\d)[\da-f]{8,}$/.test(v)||/(?:sha[125]|nistp|25519|aes\d|gcm|cbc|hellman)/i.test(v)&&/-/.test(v))return true;
   if(DeviceNames.kind(v)||environment.test(v)||/^(?:svc|sa|adm|admin|srv|beh|ext|usr)[-_.][a-z]/i.test(v)||/^[a-z]{1,4}-?(?=[\da-f]*\d)(?=[\da-f]*[a-f])[\da-f]{5,}$/i.test(v))return false;
   if(unit.test(v))return true;
   const words=pieces(v).filter(p=>/^\p{L}{2,}$/u.test(p)).map(p=>p.toLowerCase()).flatMap(w=>seam(w)||[w]),last=words.at(-1);
@@ -293,7 +295,7 @@ const Roles=(()=>{
   achilles hector ajax odysseus penelope calypso circe nemesis nike pythia sibyl valhalla asgard midgard olympus elysium babylon atlantis`);
 
  // Network interfaces, terminals and disks. Every machine has the same ones.
- const port=/^(?:eth|ens|eno|enp|enx|em|psu|fan|slot|wlan|wlp|wwan|tun|tap|utun|ppp|veth|bond|team|br|br-|virbr|vmbr|docker|cni|flannel|wg|ae|reth|mgmt|irb|vlan|vsys|vmnic|vmk|vswitch|lo|v?tty|ttys|ttyusb|ttyacm|pts|vty|com|lpt|usb|dm-|md|loop|sr|nvme|zd|raid|datastore|igb|ixgbe|bge|bce|gp|io|cpu|ge-|xe-|et-|gi|te|fa|po|port-?|portchannel|port-channel|gigabitethernet|tengigabitethernet|fastethernet|ethernet|loopback|tunnel)[\da-f]*(?:[\d/.:np-]*)$/i;
+ const port=/^enp\d+s\d+(?:f\d+)?$|^(?:eth|ens|eno|enp|enx|em|psu|fan|slot|wlan|wlp|wwan|tun|tap|utun|ppp|veth|bond|team|br|br-|virbr|vmbr|docker|cni|flannel|wg|ae|reth|mgmt|irb|vlan|vsys|vmnic|vmk|vswitch|lo|v?tty|ttys|ttyusb|ttyacm|pts|vty|com|lpt|usb|dm-|md|loop|sr|nvme|zd|raid|datastore|igb|ixgbe|bge|bce|gp|io|cpu|ge-|xe-|et-|gi|te|fa|po|port-?|portchannel|port-channel|gigabitethernet|tengigabitethernet|fastethernet|ethernet|loopback|tunnel)[\da-f]*(?:[\d/.:np-]*)$/i;
 
  // Can this text be a name at all? Ordinary words need a place that asks for a name.
  const certain=w=>Lexicon.certain(w);

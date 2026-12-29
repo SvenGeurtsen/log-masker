@@ -17,6 +17,10 @@ const Fields=(()=>{
   for(const m of text.matchAll(/"([^"\\\r\n]{2,48})"\s*:\s*\[?\s*\{(?=([^{}[\]]{1,2000}))/g))
    for(const x of m[2].matchAll(/"(\w{2,14})"\s*:\s*"((?:[^"\\]|\\.)*)"/g))
     if(generic.test(x[1]))visit({key:member(m[1]),inner:x[1],value:x[2],start:m.index+m[0].length+x.index+x[0].length-1-x[2].length});
+  // The same with a number: "actor":{"id":73960718}.
+  for(const m of text.matchAll(/"([^"\\\r\n]{2,48})"\s*:\s*\[?\s*\{(?=([^{}[\]]{1,2000}))/g))
+   for(const x of m[2].matchAll(/"(\w{2,14})"\s*:\s*(\d{4,18})(?=\s*(?:,|$))/g))
+    if(/^(?:id|code|nr|no|number|nummer|login)$/i.test(x[1]))visit({key:member(m[1]),inner:x[1],value:x[2],start:m.index+m[0].length+x.index+x[0].length-x[2].length,number:true});
  }
  function xml(text,visit){
   if(!/<\/?[A-Za-z]/.test(text))return;

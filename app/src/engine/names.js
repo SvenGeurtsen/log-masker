@@ -70,7 +70,7 @@ const Surnames=(()=>{
   richter ridder rietveld rivera roberts robertson robinson rodrigues rodriguez roelofs rogers romano romero rooij roos ross rossi rousseau roux ruiter ruiz russo rutten ryan sahin sanchez sanders santos sasaki sato schaap
   schafer scheffer schenk schipper schippers schmidt schmitz schneider schoenmaker scholten schoonhoven schouten schreuder schroder schroeder schulz schulze schwarz scott shah sharma siddiqui silva simons sinclair singh
   sluis smeets smirnov smit smith smits snijder snijders sokolov sorensen sousa spijker spijkers stam steiner stewart strijker suzuki svoboda swart szabo szymanski takahashi tanaka taylor teixeira terpstra thomas thompson
-  timmer timmerman timmermans torres toth tran traore tromp tuin tuinstra turner vandam vandebroek vandenberg vandermeer vandervelde vandeven vandijk varga vazquez veen veenendaal veenstra velde velden veldhuis veldhuizen
+  timmer timmerman timmermans torres toth tran traore tromp tuin tuinstra turner vandam vandebroek vandenberg vandermeer vandervelde vandeven vandijk varga vazquez veen veenendaal veenstra velde velden veldhuizen
   veldman verbeek verbruggen verhoef verhoeven vermeer vermeulen verschuren vincent vink virtanen visser vliet vogel vogels volkov vonk vries vroom wagenaar wagner walker walsh walstra wang ward watanabe watson weber
   werner wessels westra white whitfield wiersma wijk wijnen willems willemsen williams wilson winter wisniewski witte wojcik wolf wolff wolters wood wouters wozniak wright yamada yamamoto yang yildirim yildiz yilmaz yoon
   yoshida young zhang zhao zhou zielinski zijlstra zimmermann zwart`.split(/\s+/));
@@ -79,13 +79,23 @@ const Surnames=(()=>{
  // jdevries, ovandalen, bakkerm, kowalskig, m.jansen without its separator.
  function account(v){
   let r=memory.get(v);if(r!==undefined)return r;
+  if(/^[A-Z]{6,10}$/.test(v))return !Lexicon.known(v)&&account(v.toLowerCase());
   r=false;
   if(/^[a-z]{5,16}$/.test(v)&&!Lexicon.known(v))for(const base of [v.slice(1),v.slice(2),v.slice(0,-1),v.slice(0,-2)])
    if(words.has(base)&&base.length>3||words.has(base.replace(particle,''))&&particle.test(base))r=true;
   if(!r&&/^[a-z](?:vande[rn]?|van|vd)[a-z]{4,}$/.test(v)&&!Lexicon.known(v))r=true;
   if(memory.size<50000)memory.set(v,r);return r;
  }
- return {has:w=>words.has(w),account};
+ // Two or more parts that hold a given name or a family name: quang.dang, oldenkamp.g,
+ // imane_novak, a.dijkgraaf.admin. An address or a file has another ending.
+ const tail=/^(?:ext|extern|adm|admin|beheer|svc|priv|da|sa|test|old|tmp|temp|nl|be|van|de|der|den|ten|ter|el|al|von|di|la|le|\d+)$/;
+ function personal(v){
+  if(!/^[a-z]+(?:[._-][a-z]+){1,4}\d{0,3}$/.test(v)||v.length<6||v.length>40)return false;
+  const parts=v.replace(/\d+$/,'').split(/[._-]/),core=parts.filter(p=>!tail.test(p)&&p.length>1);
+  if(!core.length||core.length<parts.length-3||!core.some(p=>Lexicon.name(p)||words.has(p)&&!Lexicon.known(p)||account(p)))return false;
+  return core.every(p=>Lexicon.name(p)||words.has(p)||account(p)||!Roles.strong(p)&&!Roles.weak(p)&&!Lexicon.known(p));
+ }
+ return {has:w=>words.has(w),account,personal};
 })();
 
 
@@ -115,6 +125,8 @@ const DeviceNames=(()=>{
  }
  function judge(token){
   const t=token.replace(/\$$/,'');
+  // A code for a fault says so: LNK-DOWN-2, E-STOP-3, ERR-KAART-11.
+  if(/^[A-Z\d-]+$/.test(t)&&/(?:^|-)(?:ERR|ERROR|FAIL|FAILED|FAULT|DOWN|STOP|JAM|LOST|ALARM|ALERT|WARN|CRIT|TIMEOUT|EMPTY|LOW|HIGH|OFFLINE|DENIED|ABORT|RESET|MAINT|STORING|FOUT|LEEG|VOL)(?:-|$)/.test(t))return null;
   if(t.length<4||t.length>40||/^[\da-f]+$/i.test(t)&&!/^(?:5CD|C02)/.test(t)||!/[A-Za-z]/.test(t))return null;
   // Device names cannot contain an underscore. Service accounts often do.
   // Industrial and building systems do: PLC_HAL7_31. So do names with an environment.
@@ -124,6 +136,10 @@ const DeviceNames=(()=>{
   // A god, a planet or a star with a number, and site-role-number: atlas41, del-file-27.
   const themed=/^([a-z]{3,})\d{1,3}$/i.exec(t);if(themed&&Roles.theme(themed[1])&&!Products.certain(themed[1]))return 'host';
   const site=/^([a-z]{2,5})-([a-z]{2,5})-\d{1,3}$/i.exec(t);if(site&&inner.test(site[2])&&!Roles.thing(site[1])&&!Products.known(site[1])&&!inner.test(site[1]))return 'host';
+  // A service with a number, a site or an environment in between: mongo-w22, ap-k8-dmz-17,
+  // dns034. And a kind of device with a hexadecimal code: hmi-be65b3.
+  if(served.test(t)||numbered.test(t)||/^(?:hmi|plc|cam|sensor|node|srv|vm|gw|ap|sw|prn|prt|nas|term|kiosk|pc|ws|host|iot|esp\d*)-(?=[\da-f]*\d)(?=[\da-f]*[a-f])[\da-f]{6}$/.test(t)||/^(?:NB|WS|PC|LT|TAB|DT|TC|LAP|WKS)[-_]?(?=[A-Z\d]*\d{4})[A-Z\d]{5,8}$/.test(t)||/^(?:PRN|PRT|LBL|SRV|SW|FW|AP|TERM|CAM|APP|DB|WEB|SCAN|KIOSK|HMI|PLC|MR|TV)_[A-Z\d]{2,8}[-_]\d{1,3}$/i.test(t)&&/\d$/.test(t))return 'host';
+  if(/^svc[-_.][a-z]/.test(t)||/^[a-z]{3,}[-_]svc\d{0,2}$/.test(t)||Surnames.personal(t))return 'account';
   // surname_initial, and host-90417.
   // A place and a number in one word: werkplaats14, receptie-pc24. A first name with a number: anna58.
   if(/^(?:[a-z]{0,10}(?:kamer|zaal|lokaal|balie|kantoor|ruimte)|kassa|loket|receptie|reception|magazijn|werkplaats|loods|expeditie|archief|kantine|keuken|lounge|lobby|apotheek|bibliotheek|warehouse|canteen|kitchen|library|pharmacy)(?:-?\d{1,3}|-(?:pc|laptop|tablet|scan|print|tv|kiosk|terminal)\d{0,3})$/.test(t))return 'host';
@@ -166,6 +182,8 @@ const DeviceNames=(()=>{
   const tail=/(?:dc|fs|srv|svr|ws|lt|pc|db|sql|vm|nas|web|app|mail|mx|exch|esx|fw|sw|prn)$/i.exec(m[1]);
   return tail&&m[1].length-tail[0].length>=2||/^vm/i.test(m[1])||/^[A-Z]+$/.test(m[1])?'host':null;
  }
+ const served=/^(?:pg|ora|mongo|elk|kafka|redis|ceph|hpc|ldap|dns|ntp|sftp|ftp|smtp|imap|dhcp|radius|git|proxy|vpn|lb|ap|sql|db|mq|web|app|api|mail|mx|file|fs|print|prt|prn|hmi|plc|srv|nas|san|bkp|mon|rtr|sw|fw|gw|esx|hv|vm|k8s|jump|bastion|term|rds|ts|cam)(?:-(?=[a-z\d]*[a-z])[a-z]{1,5}\d{0,2}){1,2}-?\d{2,3}$|^(?:pg|ora|mongo|elk|kafka|redis|ceph|hpc|ldap|dns|ntp|sftp|ftp|smtp|imap|dhcp|radius|git|proxy|vpn|lb|ap|mq|web|mail|mx|fs|print|prt|prn|hmi|plc|srv|nas|san|bkp|mon|rtr|sw|fw|gw|esx|hv|term|rds|cam)-[a-z]?\d{2,3}$/;
+ const numbered=/^(?:dns|ldap|ftp|sftp|smtp|imap|ntp|dhcp|git|db|web|mail|mx|file|proxy|vpn|nas|mongo|redis|kafka|elk|radius)\d{2,3}$/;
  // Forms that need no support from the words around them.
  const line=/^[A-Z]{2,5}_(?:(?:LINE|LIJN|HALL?|DOCK|BLDG|GEB|UNIT|ZONE|CELL?|AREA|FLOOR|VERD|ROOM)\d+(?:_\d+)?|(?:VLEUGEL|BLOK|ETAGE|HAL|HALL|DOCK|GEBOUW|ZAAL|KAMER|LIJN|LINE|LOODS|ROOM|FLOOR|WING|BLOCK|GATE|POORT|BALIE|KASSA)_\d+)$/;
  const room=/^(?:[a-z]*(?:ward|zaal|room|kamer|lokaal|hal|balie|kantoor|gebouw|ruimte|studio|office)|lok|gang|poort|etage|floor|desk|bay|dock|gate|lane|kassa|loket|receptie|reception|magazijn|werkplaats|loods|expeditie|archief|kantine|keuken|lounge|lobby|lab|labo|atelier|garage|kelder|zolder|vleugel|warehouse|store|shop|canteen|kitchen|archive|building|wing)-?[A-Z]?\d+(?:\.\d+)?-[A-Z]{2,}\d*$/i;
