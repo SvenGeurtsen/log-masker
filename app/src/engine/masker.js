@@ -252,7 +252,7 @@ const LogMasker = (() => {
           if(Products.known(v)||one&&(Roles.port(v)||(placeOf(before)?Roles.fixed(v):Roles.object(v)||Roles.labelled(before,after))))return false;
           // A compound with a word that only a log uses: DiskReadTotal, Afdruk-Profiel. And the
           // groups that every Windows domain has.
-          if(['PERSON','ORG','LOCATION','IDENTIFIER'].includes(c.type)&&!placeOf(before)&&(/^[\p{L}-]+$/u.test(v)&&/\p{L}-\p{L}|\p{Ll}\p{Lu}|\p{Lu}{2}\p{Ll}/u.test(v)&&v.split(/-|(?<=\p{Ll})(?=\p{Lu})|(?<=\p{Lu})(?=\p{Lu}\p{Ll})/u).some(p=>Roles.technical(p.toLowerCase()))||/^(?:(?:Print|Backup|Account|Server) )?Operators$|^(?:Domain|Enterprise|Schema) Admins$|^Remote Desktop Users$/.test(v)))return false;
+          if(['PERSON','ORG','LOCATION','IDENTIFIER'].includes(c.type)&&!placeOf(before)&&(/^\p{Lu}[\p{L}-]+$/u.test(v)&&/\p{L}-\p{L}|\p{Ll}\p{Lu}|\p{Lu}{2}\p{Ll}/u.test(v)&&v.split(/-|(?<=\p{Ll})(?=\p{Lu})|(?<=\p{Lu})(?=\p{Lu}\p{Ll})/u).some(p=>Roles.technical(p.toLowerCase()))||/^(?:(?:Print|Backup|Account|Server) )?Operators$|^(?:Domain|Enterprise|Schema) Admins$|^Remote Desktop Users$/.test(v)))return false;
           // Capitals and field names in a log are words of the log.
           if(['PERSON','ORG','LOCATION'].includes(c.type)&&words.length===1&&(/^[A-Z]{4,}$/.test(v)&&(Lexicon.certain(v)||/VPN|SSL|LDAP|SAML|DHCP|HTTP/.test(v))||/^(?:CET|CEST|UTC|GMT|EST|PST|MET)$/.test(v)||Roles.field(v)&&!placeOf(before)))return false;
           if(words.every(w=>w.length===1||/^\d+$/.test(w)||Lexicon.strict(w))){
@@ -420,7 +420,10 @@ const LogMasker = (() => {
       const left=source.slice(Math.max(0,m.start-48),m.start),right=source.slice(m.end,m.end+48);
       const a=/(?:^|[;|\t\r\n\u2028"<>=]|[>:|] |\\")([^;|\t\r\n\u2028"<>=:]*)$/.exec(left),b=/^([^;|\t\r\n\u2028"<>=:(\\]*?)(?=\s*(?:[;|\t\r\n\u2028"<>\\]|\s\(|$))/.exec(right);
       if(!a||!b||!a[1]&&!b[1]||left.length===48&&a.index===0)continue;
-      const pad=a[1].length-a[1].trimStart().length,start=m.start-a[1].length+pad,end=m.end+b[1].length,v=source.slice(start,end);
+      let start=m.start-a[1].trimStart().length;const end=m.end+b[1].length;
+      // "Contract Mila Bos": the kind of document is no part of the name.
+      for(let w;start<m.start&&(w=/^(\S+)\s+/.exec(source.slice(start,m.start)))&&(Roles.thing(w[1].toLowerCase())||Roles.field(w[1])||/^(?:Contract|CV|Dossier|Offerte|Factuur|Invoice|Quote|Paspoort|Passport|Loonstrook|Payslip|Beoordeling)$/i.test(w[1]));)start+=w[0].length;
+      const v=source.slice(start,end);
       if(v.length>70||!cell.test(v)||v.split(' ').some(w=>Products.certain(w)||Roles.identity(w.toLowerCase())))continue;
       // Another kind of value in the same cell stays what it is.
       if(order.some(x=>x!==m&&x.start<end&&x.end>start&&!kinds.has(x.type)))continue;
