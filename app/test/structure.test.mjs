@@ -91,3 +91,9 @@ test('letters with a diacritic belong to the name',()=>{
   // The list of values that stay visible compares the text as it was written.
   assert.ok(run('user=tomáš.novák',{keep:'tomáš.novák'}).results[0].text.includes('tomáš.novák'))
 })
+test('long lines without a break do not take quadratic time',()=>{
+  // The limit is wide, a quadratic pattern needs minutes for these lines.
+  for(const line of ['A'+'a'.repeat(100000)+' x','Aa'.repeat(50000)+', B','aaaa: '.repeat(16000),'aaa-'.repeat(25000),'Vermond, '.repeat(11000),JSON.stringify(Array.from({length:5000},(_,i)=>({b:JSON.stringify({user:70418832+i})})))]){
+    const start=performance.now();run(line);assert.ok(performance.now()-start<20000,line.slice(0,12)+' '+Math.round(performance.now()-start)+' ms')
+  }
+})

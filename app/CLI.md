@@ -40,6 +40,13 @@ Het rapport noemt status, dekking per model, aantallen en waarschuwingen met doc
 
 Projecten tot 16 MiB en 64 bestanden worden in één keer verwerkt, precies zoals in de app. Grotere projecten gaan in delen. Gevonden identiteiten worden tussen de delen gedeeld. De uitkomst kan dan toch op enkele waarden afwijken van de app.
 
+## Gewijzigd sinds v14.2
+
+| Was | Is nu |
+| --- | --- |
+| Code 0 kon afhangen van de volgorde van de kolommen | Elke cel wordt apart beoordeeld. Een tabel met een onbekende cel geeft altijd code 2 |
+| Geneste JSON kon na het maskeren onleesbaar zijn | Elke laag JSON wordt na het maskeren gecontroleerd. Zou een laag breken, dan stopt de verwerking met een fout |
+
 ## Gewijzigd sinds v14.1
 
 | Was | Is nu |

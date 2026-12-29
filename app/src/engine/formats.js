@@ -241,7 +241,7 @@ const LogFormats = (() => {
         }
         const inner=out.join('');
         if (!json(inner)) continue;
-        areas.push([first(a),last(b-1),depth]);
+        (areas[depth]||(areas[depth]=[])).push([first(a),last(b-1)]);
         for (const m of inner.matchAll(/\\(?:u[\da-f]{4}|[^u])|"/gi)) if (m[0]==='"') marks.push(s[m.index]);else units.push({start:s[m.index],end:e[m.index+m[0].length-1],letter:m[0].length===6});
         if (units.length) (levels[depth]||(levels[depth]=[])).push(...units);
         walk(inner,k=>s[k],k=>e[k],depth+1);
@@ -251,7 +251,14 @@ const LogFormats = (() => {
     if (holds(text)) walk(text,k=>from+k,k=>from+k+1,1);
     marks.sort((a,b)=>a-b);
     // mark: the first quote of an inner text from a place on. find: the escape around a place.
-    return {areas,mark(at) {
+    return {depth(at) {
+      for (let d=areas.length-1;d>0;d--) {
+        const list=areas[d]||[];let l=0,h=list.length;
+        while (l<h) { const m=(l+h)>>1;if (list[m][1]<at) l=m+1;else h=m; }
+        if (l<list.length&&list[l][0]<=at) return d;
+      }
+      return 0;
+    },mark(at) {
       let l=0,h=marks.length;while (l<h) { const m=(l+h)>>1;if (marks[m]<at) l=m+1;else h=m; }
       return marks[l]??Infinity;
     },find(at) {
@@ -277,7 +284,7 @@ const LogFormats = (() => {
     };
     const inner=at=>{ if (!inside(Math.max(0,at-1))) return null;return deeper??=nested(source,from,to); };
     // How many JSON strings with JSON surround this place?
-    const depth=at=>{ const n=inner(at);return n?n.areas.reduce((d,[a,b,k])=>a<=at&&at<=b?Math.max(d,k):d,0):0; };
+    const depth=at=>{ return inner(at)?.depth(at)||0; };
     const odd=at=>{let n=0;while(source[at-n]==='\\')n++;return n%2===1};
     // The escape around a position, or null when the position is a normal border.
     const around=at=>{

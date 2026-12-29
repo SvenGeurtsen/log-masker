@@ -119,11 +119,13 @@ const OutputVerifier=(()=>{
   // word would explain itself there.
   for(const m of text.matchAll(/(?:[|;\t] ?|(?:->|=>|<-|==>) |(?:^|[\s\]])<|\w\[)([a-z]{4,15})(?= ?[|;\t]|>(?:\s|$)|\]:| (?:::|->|<-)|\s*$)/gm)){
    const v=m[1];
-   if(!Lexicon.certain(v)&&!Roles.thing(v)&&!Roles.field(v)&&!Products.known(v)&&!Roles.port(v)&&!/(?:ed|ing|ly|able|ible|ful|less|ion|tie|heid|ment|ity|ous|ive|al|elijk|baar|type|vlak|adres|code|versie|naam|nummer|lijst|vorm)$|^(?:ge|ver|be|ont|her|uit|aan|af|op|in)\w+(?:[dt]|en)$/.test(v)&&!fact(m.index+m[0].length-v.length))add('medium','Possible device name',m.index+m[0].length-v.length,m.index+m[0].length);
+   // Only English has a word list that can tell an everyday word from an unknown one.
+   if(IC.isWord(v)&&!Lexicon.certain(v)&&!Roles.thing(v)&&!Roles.field(v)&&!Products.known(v)&&!Roles.port(v)&&!/(?:ed|ing|ly|able|ible|ful|less|ion|tie|heid|ment|ity|ous|ive|al|elijk|baar|type|vlak|adres|code|versie|naam|nummer|lijst|vorm)$|^(?:ge|ver|be|ont|her|uit|aan|af|op|in)\w+(?:[dt]|en)$/.test(v)&&!fact(m.index+m[0].length-v.length))add('medium','Possible device name',m.index+m[0].length-v.length,m.index+m[0].length);
   }
   // Everyday words that no log uses, joined into one name: heronmill would be one, and so
-  // would RustyMill and mossy-pond-pier.
-  for(const m of text.matchAll(/(?<![\w.@\\/$%&=?-])(?:[A-Z][a-z]{2,}(?:[A-Z][a-z]{2,}){1,2}|[a-z]{8,20}|[a-z]{3,}(?:[-_][a-z]{3,}){1,3})\d{0,3}(?![\w@\\(-]|\.\w|\s?=(?!=)|["']?\s*:\s*["'[{\d])/g))
+  // would mossy-pond-pier. With capitals, as in RustyMill, only where a machine is expected,
+  // because programs are named like that too. With an underscore it is often a metric.
+  for(const m of text.matchAll(/(?<![\w.@\\/$%&=?-])(?:(?<=\b(?:[Oo]n|[Oo]p|[Ff]rom|[Vv]an(?:af)?|[Tt]o|[Nn]aar|[Vv]ia|[Ww]ith|[Hh]ost|[Ss]erver) )[A-Z][a-z]{2,}(?:[A-Z][a-z]{2,}){1,2}|[a-z]{8,20}|[a-z]{3,}(?:-[a-z]{3,}){1,3})\d{0,3}(?![\w@\\(-]|\.\w|\s?=(?!=)|["']?\s*:\s*["'[{\d])/g))
    if(!fact(m.index)&&joined(m[0].replace(/\d+$/,''))&&!Roles.labelled(text.slice(Math.max(0,m.index-48),m.index),text.slice(m.index+m[0].length,m.index+m[0].length+24)))add('medium','Possible device name',m.index,m.index+m[0].length);
   // A machine name in a field about something else.
   for(const m of text.matchAll(/(?<=[=:"'\s|;[/\\])[A-Za-z][A-Za-z\d-]{4,30}(?=["'\s|;,\]/\\)]|$)/gm))if(/\d/.test(m[0])&&DeviceNames.kind(m[0])==='host'&&!Roles.object(m[0])&&!/^(?:us|eu|ap|sa|ca|me|af|il)-[a-z]+-\d$/.test(m[0])&&!Products.known(m[0])&&!Roles.port(m[0]))add('medium','Possible device name',m.index,m.index+m[0].length);

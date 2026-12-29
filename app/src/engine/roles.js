@@ -205,7 +205,7 @@ const Roles=(()=>{
  // Could this text be a name, going by its form alone? Words with a number, a short code
  // with hexadecimal digits, or an account. Not when its words say what it is.
  const code=/^[a-z]{1,3}(?=[\da-f]*(?:\d[a-f]|[a-f]\d)|\d{4,8}-)[\da-f]{4,8}(?:-\d{1,3})?$/i,owned=/^[a-z]{4,}_[a-z]{1,2}$/,worded=/^[a-z]+(?:[-_][a-z]+){0,3}[-_]?\d{1,6}$|^[a-z]{3,}\d{1,6}[-_][a-z]{2,}$/i;
- const doubtful=v=>v.length>4&&v.length<41&&(accountLike(v)||owned.test(v)&&!Lexicon.known(v.replace(/_.*/,''))||worded.test(v)||code.test(v)&&/[a-z]/i.test(v))&&!/^[a-z]+\d$|[a-z]v\d{1,2}$|^SN\d+$|^[A-Z]{2,4}-\d+$|^[A-Z]+(?:_[A-Z\d]+)+$|^[\da-fA-F]+$|^(?:us|eu|ap|sa|ca|me|af|il)-[a-z]+-\d$/.test(v)&&!fixed(v)&&!Products.known(v)&&!port.test(v);
+ const doubtful=v=>v.length>4&&v.length<41&&(accountLike(v)||owned.test(v)&&!Lexicon.known(v.replace(/_.*/,''))||worded.test(v)||code.test(v)&&/[a-z]/i.test(v))&&!/^[a-z]{1,2}\d+$/i.test(v)&&(!/^[A-Z\d-]+$/.test(v)||code.test(v)||v.split(/[-\d]+/).filter(Boolean).every(w=>w.length>2&&IC.isWord(w.toLowerCase())))&&!/^[a-z]+\d$|[a-z]v\d{1,2}$|^SN\d+$|^[A-Z]{2,4}-\d+$|^[A-Z]+(?:_[A-Z\d]+)+$|^[\da-fA-F]+$|^(?:us|eu|ap|sa|ca|me|af|il)-[a-z]+-\d$/.test(v)&&!fixed(v)&&!Products.known(v)&&!port.test(v);
  const machine=/^(?:db|database|web|mail|app|api|proxy|print|printer|file|backup|monitor|storage|log|cache|build|test|dev|prod|office|pos|lab|cam|key|gate|door|box|core|edge|dist|access|sales|finance|hr)$/;
 
  // Names that organizations like to give to machines and that are no everyday word in a log:

@@ -380,6 +380,8 @@ const LogMasker = (() => {
       matches.sort((a,b)=>a.start-b.start);
     }
     else if (policy.coverage) for (const row of source.matchAll(/[^\r\n]+/g)) if (row[0].trim()) policy.coverage.lines++;
+    // The legal form belongs to the name in front of it: "[ORG] b.v.".
+    for(const m of matches)if(m.type==='ORG'){const form=/^,?[ ](?:[bBnN]\.[vV]\.|[BN]V|Inc\.?|Ltd\.?|LLC|LLP|PLC|GmbH|S\.A\.|SARL|U\.A\.|AG|AB|Oyj?|Sp\. z o\.o\.|(?:& |en )(?:Zn\.|Zonen|Zoon|Co\.?|Sons))(?![\p{L}\d])/u.exec(source.slice(m.end,m.end+16));if(form)m.end+=form[0].length}
     if(policy.hybrid)complete(source,matches);
     const spans = [];
     const protectedFields = schema.protectedSpans.sort((a,b) => a.start-b.start);

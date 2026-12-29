@@ -93,7 +93,7 @@ test('a name made of log words is still a name where the text asks for one',()=>
 })
 test('the final check points at a form that may be a name, and not at log terms',()=>{
   for(const [text,v] of [['trace of lane-614 is ready','lane-614'],['HMI[velvet9053] ack','velvet9053'],['batch 7 | quilted-map-61 | ok','quilted-map-61'],['WK vermond_q: camera uit','vermond_q'],['Overdracht: wachtwoord van rooster gereset','rooster'],
-    ['Bericht van tvermond over de planning van morgen','tvermond'],['step -> zeester :: forced','zeester'],['Melding voor [ORG_001] Quilted Lane over de storing','Quilted Lane']]){
+    ['Bericht van tvermond over de planning van morgen','tvermond'],['step -> walnut :: forced','walnut'],['Melding voor [ORG_001] Quilted Lane over de storing','Quilted Lane']]){
     const r=mask(text);assert.ok(!r.text.includes(v)||warned(r,v),v+' has no warning in '+r.text)}
   for(const text of ['step cache-size-61 took 4 ms on worker 3','upgrade to vpn-split-v4 done','TLSv1.3 and IKEv2 with AES-256-GCM','retry-count-3 | http_status_61 | delay','eu-west-1 is ready','E1353 AH01630 returned','the rights of the account are correct'])assert.deepEqual(mask(text).findings.filter(f=>f.severity!=='info').map(f=>f.type),[],text)
 })
@@ -104,6 +104,8 @@ test('the name of an organization is masked as a whole',()=>{
 })
 test('surname first, whole cells and numbers of accounts',()=>{
   for(const text of ['"Vermond, Quirine","open"','naam;status\nVermond, Quirine van den;actief','deur 4 >> Vermond, Quirine >> ok','<td>Vermond, Quirine</td>'])check(text,['Vermond','Quirine'])
+  for(const text of ['volgens Vermond, Q.J. van den is alles klaar','{"member":"Vermond, Q."}','Order of De Vermond, Q. shares a device'])check(text,['Vermond'])
+  check('Factuur voor Velvetharp Beveiliging b.v. klaar',['Velvetharp','b.v.'])
   for(const text of ['Warning, Critical','status;note\nBackup, Restore;ok','Windows, Office'])check(text,[],[text.match(/\p{Lu}\p{L}+, \p{Lu}\p{L}+/u)[0]])
   for(const [text,...hidden] of [['hal noord | pas ok | Quirine Vermond | open','Quirine','Vermond'],['{"account_id":2048176,"count":2048177}','2048176'],['VELVETAD\\204817 aangemeld','VELVETAD','204817'],
     ['account 204817 locked','204817'],['call from sip:4821@192.0.2.7 failed','4821'],['User [qvermond] from 192.0.2.7','qvermond'],['owner changed from quirine.vermond to velvetrelay-bot','quirine.vermond','velvetrelay-bot'],['afgedrukt door q_vermond','q_vermond']])check(text,hidden)

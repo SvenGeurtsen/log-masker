@@ -134,7 +134,7 @@ const SourceLayouts=(()=>{
    if(!isFact(m.index)&&!Roles.object(m[0])&&(!Lexicon.known(m[2])||Lexicon.name(m[1])&&!Lexicon.certain(m[2])&&!Roles.thing(m[2]))&&!Lexicon.certain(m[1])&&!Roles.thing(m[1])&&!DomainNames.real(m[0])&&!/^(?:exe|dll|sys|log|txt|xml|json|csv|conf|cfg|ini|zip|pdf|html?|php|jar|docx?|xlsx?|pptx?|odt|ods|rtf|md|eml|msg|png|jpe?g|gif|svg|bmp|tiff?|socket|timer|sock|yaml|yml|toml|lock|pid|tmp|bak|dat|msi|iso|img|vmdk|vhdx?|pem|crt|cer|pfx)$/.test(m[2]))value('USER',m.index,m[0],'Account name');
   // The same with an underscore, when both parts are unknown to every dictionary here.
   for(const m of text.matchAll(/(?<![\w.@\\/$%&-])([a-z]{3,})_([a-z]{3,})(?![\w.@\\(-]|\s?=|["']\s*:)/g))
-   if(!isFact(m.index)&&[m[1],m[2]].every(w=>!Lexicon.known(w)&&!Roles.thing(w)&&!Roles.field(w)&&!Products.known(w))&&!Roles.object(m[0]))value('USER',m.index,m[0],'Account name');
+   if(!isFact(m.index)&&!/^(?:tbl|stg|idx|dim|fct|fact|tmp|vw|usp|fk|pk|src|dst|raw|trg|seq|col|cfg|pkg)$/.test(m[1])&&[m[1],m[2]].every(w=>!Lexicon.known(w)&&!Roles.thing(w)&&!Roles.field(w)&&!Products.known(w))&&!Roles.object(m[0]))value('USER',m.index,m[0],'Account name');
   // One letter and a surname: q_vermond.
   for(const m of text.matchAll(/(?<![\w.@\\/$%&-])([a-z])_([a-z]{4,})(?![\w.@\\(-]|\s?=|["']\s*:)/g))if(!isFact(m.index)&&!Lexicon.known(m[2])&&!Roles.thing(m[2])&&!Roles.field(m[2])&&!Products.known(m[2]))value('USER',m.index,m[0],'Account name');
   // A cell with two or three words that no dictionary holds, each with a capital: the name
@@ -151,10 +151,21 @@ const SourceLayouts=(()=>{
   for(const m of text.matchAll(/\bsips?:([\w.+-]{2,64})(?=@)/gi))value('USER',at(m,1),m[1],'SIP address');
   for(const m of text.matchAll(new RegExp('(?<![\\w-])(?:'+Roles.accountCue+'|'+Roles.actorCue+')[ ]?[:#]?[ ]?["\'`(<\\[]?(\\d{5,9})(?![\\w:%/-]|\\.\\d|[ ](?:ms|sec|bytes|items|times|keer|x)\\b)','g')))value('USER',at(m,1),m[1],'Account number');
   // "Bos, Mila" and "Berg, Mila van den": a cell with the surname in front.
-  {const part="\\p{Lu}[\\p{L}'\u2019-]*\\p{Ll}[\\p{L}'\u2019-]*",small="(?:van|de|der|den|het|'t|ter|ten|te|op|el|al|von|du|da|di|del|dos|la|le)";
-   for(const m of text.matchAll(new RegExp('(?<=^|[;|\\t"\'=>(\\[]|[>:|;] )((?:'+part+'[ ]){0,2}'+part+'),[ ]('+part+'(?:[ ](?:'+part+'|\\p{Lu}\\.)){0,2})((?:[ ]'+small+'){0,3})(?=\\s*(?:[;|\\t"\'<>)\\]\\\\\\r\\n\\u2028]|$))','gmu'))){
+  {const part="\\p{Lu}[\\p{L}'\u2019-]{1,32}",mixed=s=>s.split(' ').every(w=>!/^\p{Lu}{3,}$|\p{Ll}\p{Lu}/u.test(w.replace(/^(?:Mc|Mac|De|Van|Le|La|Di)(?=\p{Lu})/u,''))),small="(?:van|de|der|den|het|'t|ter|ten|te|op|el|al|von|du|da|di|del|dos|la|le)";
+   for(const m of text.matchAll(new RegExp('(?<=^|[;|\\t"\'=>(\\[]|[>:|;] )((?:(?:'+part+'|'+small+')[ ]){0,3}'+part+'),[ ]('+part+'(?:[ ](?:'+part+'|\\p{Lu}\\.)){0,2})((?:[ ]'+small+'){0,3})(?=\\s*(?:[;|\\t"\'<>)\\]\\\\\\r\\n\\u2028]|$))','gmu'))){
     const words=(m[1]+' '+m[2]).split(' ');
-    if(!words.every(w=>Lexicon.certain(w))&&!words.some(w=>Products.certain(w)||Roles.field(w)||Roles.thing(w.toLowerCase())))value('PERSON',m.index,m[0],'Surname first');
+    if(mixed(m[1]+' '+m[2])&&!words.every(w=>Lexicon.certain(w))&&!words.some(w=>Products.certain(w)||Roles.field(w)||Roles.thing(w.toLowerCase())))value('PERSON',m.index,m[0],'Surname first');
+   }
+   // With initials the form is clear enough anywhere: "volgens Berg, M.J. van den".
+   for(const m of text.matchAll(new RegExp('(?<![\\p{L}\\d_.@\\\\/-])((?:(?:'+part+'|'+small+')[ ]){0,3}'+part+'),[ ]((?:\\p{Lu}\\.[ -]?){0,4}\\p{Lu}\\.(?:[ ]'+small+'(?![\\p{L}\\d]))*)(?![\\p{L}\\d])','gu'))){
+    // Words of the sentence in front of the surname, and words that name no person.
+    // In a list the initials can belong to the next one: "Mila Berg, S. Vermond".
+    const next=/^[ ](\p{Lu}\p{Ll}[\p{L}'\u2019-]+)/u.exec(text.slice(m.index+m[0].length,m.index+m[0].length+40));
+    if(!mixed(m[1])||next&&!Lexicon.known(next[1])||/\p{Lu}\.[ ]?$/u.test(text.slice(Math.max(0,m.index-3),m.index)))continue;
+    const words=m[1].split(' ');let skip=0;
+    while(skip<words.length-1&&/^\p{Lu}/u.test(words[skip])&&(Lexicon.certain(words[skip])&&!/^(?:Van|De|Den|Der|Het|Ter|Ten|Te|El|Al|La|Le|Von|Dos|Da|Di|Du)$/.test(words[skip])||Roles.field(words[skip])||Roles.thing(words[skip].toLowerCase())))skip++;
+    const cutoff=words.slice(0,skip).join(' ').length+(skip?1:0),last=words.at(-1);
+    if(!Lexicon.certain(last)&&!Products.certain(last)&&!Roles.thing(last.toLowerCase())&&!Roles.field(last))value('PERSON',m.index+cutoff,m[0].slice(cutoff),'Surname first');
    }}
   run('PERSON',new RegExp('^('+name+')(?=[ \\t]+(?:\\d{1,2}[-/]\\d{1,2}(?:[-/]\\d{2,4})?[ \\t]+)?\\d{1,2}:\\d\\d(?: [AP]M)?[ \\t]*$)','gmu'),'Chat sender');
 
@@ -166,7 +177,7 @@ const SourceLayouts=(()=>{
   field('HOST','Configuration item|CI|Affected (?:host|device|system|CI)|Computer|Device|Hostname|Configuratie-?item|Apparaat|Systeem|Werkplek');
 
   // Legal forms that follow the name of an organization.
-  for(const m of text.matchAll(/(?<![\p{L}\d_-])((?:\p{Lu}[\p{L}&'\u2019-]+[ ]){1,4})(B\.V\.|N\.V\.|U\.A\.|V\.O\.F\.|C\.V\.|S\.A\.|BV|NV|VOF|BVBA|VZW|Ltd|LLC|LLP|Inc|PLC|Pty|Corp|GmbH|AG|KG|AB|A\/S|ApS|Oyj?|SARL|SRL|SpA|Stichting)(?![\p{L}\d])/gu)){
+  for(const m of text.matchAll(/(?<![\p{L}\d_-])((?:\p{Lu}[\p{L}&'\u2019-]+[ ]){1,4})(B\.V\.|N\.V\.|b\.v\.|n\.v\.|Sp\. z o\.o\.|& Zn\.|& Zonen|U\.A\.|V\.O\.F\.|C\.V\.|S\.A\.|BV|NV|VOF|BVBA|VZW|Ltd|LLC|LLP|Inc|PLC|Pty|Corp|GmbH|AG|KG|AB|A\/S|ApS|Oyj?|SARL|SRL|SpA|Stichting)(?![\p{L}\d])/gu)){
    const words=m[1].trim().split(' ');let skip=0;
    while(skip<words.length-1&&(Lexicon.certain(words[0+skip])||/^(?:Offerte|Factuur|Invoice|Quote|Order|Namens|Klant|Customer|Voor|Bij|Van|For|From|At|The|De|Het|Naam|Name)$/i.test(words[skip])))skip++;
    const cutoff=words.slice(0,skip).join(' ').length+(skip?1:0);if(skip===words.length-1&&Lexicon.certain(words[skip])||/^(?:Stichting|Namens)$/.test(words[skip])||m[2]==='Stichting'&&words.length-skip<2)continue;value('ORG',m.index+cutoff,m[0].slice(cutoff).replace(/(?<=\p{L}{3})\.$/u,''),'Legal form');

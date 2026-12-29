@@ -1,4 +1,4 @@
-# Log Masker v14.2
+# Log Masker v14.2.1
 
 Maskeert gevoelige waarden in logs op je eigen computer. **Lees elke uitvoer na voordat je hem deelt.** De uitvoer is gepseudonimiseerd en niet gegarandeerd anoniem.
 
@@ -34,6 +34,13 @@ Je keuzes worden toegepast op de analyse die je hebt bekeken. Er wordt niet opni
 | Door jou goedgekeurd | Jij hebt dit bestand gecontroleerd. |
 
 Onder **Wat is verwerkt** staat hoeveel regels elk model heeft gelezen.
+
+## Nieuw in v14.2.1
+
+- **Status van tabellen:** de volgorde van de kolommen bepaalt niet meer of een bestand "klaar" is. Elke cel wordt apart beoordeeld.
+- **JSON in JSON:** het maskeren beschadigt de binnenste lagen niet meer. Getest tot vier lagen diep. Accountnummers zonder aanhalingstekens krijgen een geldig label.
+- **Eindcontrole:** wijst vaker de plek aan van een waarde die is blijven staan. Dat geeft ook meer onnodige meldingen.
+- **Meer namen:** `Bos, Mila`, accounts met een accent of een nummer, MAC-adressen zonder scheidingstekens en organisatienamen als geheel.
 
 ## Nieuw in v14.2
 
