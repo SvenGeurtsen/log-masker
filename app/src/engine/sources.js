@@ -261,6 +261,15 @@ const SourceRules=(()=>{
    const row=split(line,sep);
    return sep==='|'&&/^\s*\|.*\|\s*$/.test(line)?row.slice(1,-1):row;
   };
+  // A cell that spans lines: the table is read as a whole, and such a cell is a message.
+  if(/"[^"]*[\r\n]/.test(text)){
+   let names=[],types=[],lines=false;const cells=[];
+   if(LogFormats.table(text,(r,c,a,b)=>{const v=text.slice(a,b);if(!r){names.push(v.trim());protect(a,b)}else if(/[\r\n]/.test(v))lines=true;else if(names[c]&&v)cells.push([c,a,v])})&&lines&&names.every(n=>/^[\p{L}_][\p{L}\d_ ./()#-]{0,47}$/u.test(n))){
+    types=names.map(n=>typeFor(n)||extra[plain(n)]||null);
+    for(const [c,a,v] of cells)if(types[c])value(types[c],a,v,names[c]);else judge(names[c],a,v);
+    return;
+   }
+  }
   let header=null;
   for(const m of text.matchAll(/[^\r\n\u2028]+/g)){
    const line=m[0].replace(/^\uFEFF/,''),base=m.index+m[0].length-line.length;
@@ -283,7 +292,7 @@ const SourceRules=(()=>{
     if(sep==='  '&&(row.length<3&&!names.every(n=>n===n.toUpperCase())||names.some(n=>n.split(' ').length>3)))continue;
     const kinds=names.map(n=>typeFor(n)||extra[plain(n)]||(Roles.field(n)?.type?'ROLE':null));
     // PAN-OS and Cortex exports have their own parsers with stricter checks.
-    if(!kinds.some(Boolean)||(kinds.filter(Boolean).length<2&&names.length<3)||/(?:device|firewall)[ _]name|serial|initiat(?:ed|or) |behaviou?r|(?:^|,)"?(?:event_id|description)/i.test(line))continue;
+    if(!kinds.some(Boolean)||(kinds.filter(Boolean).length<2&&names.length<3&&!names.every(n=>Roles.field(n)))||/(?:device|firewall)[ _]name|serial|initiat(?:ed|or) |behaviou?r|(?:^|,)"?(?:event_id|description)/i.test(line))continue;
     // A header repeats no value that looks like data.
     if(names.some(n=>/\d{3}|@/.test(n)))continue;
     header={sep,line:line.trim(),types:kinds.map(k=>k==='ROLE'?null:k),names};protect(base,base+line.length);break;

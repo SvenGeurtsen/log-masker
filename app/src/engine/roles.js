@@ -46,7 +46,7 @@ const Roles=(()=>{
  // Words that say how a value is written, not what it is.
  const shape=set('name naam names label handle value waarde alias display full short long real original orig raw normalized normalised old new oud nieuw current previous prev huidig vorig friendly first last main local code tag identifier ref reference string str text src dst 1 2 3 4');
  const number=set('id nr no num number nummer uuid guid key');
- const done=/^(?:.{3,}ed|made|run|sent|taken|written|built|begun|ge\w{3,}[dt]|ge\w{2,}en|\w{3,}(?:ge\w{2,}[dt]|ge\w{2,}en)|(?:ver|be|ont)\w{2,}[dtn]|beheerd|uitgevoerd|aangemaakt|behandeld)$/;
+ const done=/^(?:.{3,}ed|made|run|sent|taken|written|built|begun|ge\w{3,}[dt]|ge\w{2,}en|\w{2,}(?:ge\w{2,}[dt]|ge\w{2,}en)|(?:ver|be|ont)\w{2,}[dtn]|beheerd|uitgevoerd|aangemaakt|behandeld)$/;
  // "Blocked by" and "sorted by" name a rule or a column.
  const technicalAct=/^(?:blocked|denied|allowed|caused|detected|matched|ordered|sorted|grouped|powered|filtered|limited|signed|encrypted|replaced|superseded|indexed|partitioned|veroorzaakt|geblokkeerd|gedetecteerd|gesorteerd|gegroepeerd|vervangen)$/;
  const nouns=['gebruikersaccount','accountnaam','account','username','gebruikersnaam','gebruiker','medewerker','beheerder','eigenaar','computer','machine','workstation','werkstation','werkplek','server','controller','gateway','router','switch','camera','scanner','sensor','terminal','regelaar','lezer','handset','systeem','system','apparaat','toestel','laptop','printer','host','node','device','user','login'];
@@ -246,6 +246,8 @@ const Roles=(()=>{
   if(DeviceNames.kind(v)||environment.test(v)||/^(?:svc|sa|adm|admin|srv|beh|ext|usr)[-_.][a-z]/i.test(v)||/^[a-z]{1,4}-?(?=[\da-f]*\d)(?=[\da-f]*[a-f])[\da-f]{5,}$/i.test(v))return false;
   if(unit.test(v))return true;
   const words=pieces(v).filter(p=>/^\p{L}{2,}$/u.test(p)).map(p=>p.toLowerCase()).flatMap(w=>seam(w)||[w]),last=words.at(-1);
+  // voorraadtelling-7: one long word of administration with a number.
+  if(words.length===1&&/\d$/.test(v))return last.length>7&&strongWord(last)&&!host.has(last)&&!place.test(last);
   if(words.length<2||host.has(last)||user.has(last)||/\d$/.test(v)&&(place.test(last)||machine.test(last)&&!strongWord(last)))return false;
   if(!words.every(w=>strongWord(w)||weakWord(w)))return false;
   // patch-group, health-check: two words that software uses as well, the last one a kind of thing.

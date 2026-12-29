@@ -1,8 +1,10 @@
 """Server behaviour that does not need the downloaded models."""
 import http.client
 import json
+import socket
 import sys
 import threading
+import time
 import unittest
 from pathlib import Path
 
@@ -72,6 +74,34 @@ class RequestTest(unittest.TestCase):
         self.assertEqual(self.post(['ok'], Host='evil.example'), 403)
         self.assertEqual(self.post(['ok'], X_Log_Masker='1'), 403)
         self.assertEqual(self.post(['ok'], Content_Type='text/plain'), 403)
+
+    def slow(self, body, size=None, **headers):
+        """Sends the text after the headers, like a busy computer does."""
+        good = {'Host': self.http.host, 'Origin': 'http://' + self.http.host, 'X-Log-Masker': '2',
+                'Content-Type': 'application/json', 'Content-Length': str(size or len(body))}
+        good.update({k.replace('_', '-'): v for k, v in headers.items()})
+        with socket.create_connection(self.http.server_address, timeout=10) as link:
+            link.sendall(('POST /scan HTTP/1.1\r\n' + ''.join(f'{k}: {v}\r\n' for k, v in good.items()) + '\r\n').encode())
+            for part in (body[:len(body) // 2], body[len(body) // 2:]):
+                time.sleep(.05)
+                link.sendall(part)
+            answer = b''
+            while b'\r\n' not in answer:
+                part = link.recv(4096)
+                if not part:
+                    break
+                answer += part
+        return int(answer.split()[1])
+
+    def test_a_refused_request_gets_its_answer(self):
+        # Closing a connection with unread text resets it. Windows then drops the answer
+        # and the client sees error 10053 or 10054.
+        body = json.dumps(['x' * 40000]).encode()
+        for _ in range(5):
+            self.assertEqual(self.slow(body, Origin='http://evil.example'), 403)
+            self.assertEqual(self.slow(body, X_Log_Masker='1'), 403)
+        self.assertEqual(self.slow(body), 200)
+        self.assertEqual(self.slow(b'{"a": 1}'), 400)
 
     def test_limits(self):
         self.assertEqual(self.post(['x'] * 65), 400)

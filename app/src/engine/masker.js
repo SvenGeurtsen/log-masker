@@ -472,12 +472,12 @@ const LogMasker = (() => {
     matches.sort((a,b)=>a.start-b.start||b.end-a.end);
   }
 
-  // An unquoted scalar after a JSON key needs a label with quotes to stay valid. Inside a
-  // JSON string these quotes are escaped once per level.
-  const jsonNumber=(source,start,escapes)=>{
+  // An unquoted scalar after a JSON key needs a label with quotes to stay valid. They are
+  // written like the quotes of the key: \" inside a JSON string, "" inside a cell of a table.
+  const jsonNumber=(source,start)=>{
     if (!/^-?\d/.test(source.slice(start,start+2))) return '';
-    const m=/(\\*)"\s*:\s*$/.exec(source.slice(Math.max(0,start-48),start));
-    return !m?'':!m[1]?'"':2**escapes.depth(start)-1===m[1].length?m[1]+'"':'';
+    const m=/(\\*"{1,8})[^"\\\r\n]{1,64}(\\*"{1,8})\s*:\s*$/.exec(source.slice(Math.max(0,start-96),start));
+    return m&&m[1]===m[2]?m[1]:'';
   };
 
   // Detection only. The caller can combine spans across files before masking.
@@ -498,10 +498,10 @@ const LogMasker = (() => {
     const reserved = state.reserved || new Set(source.match(token));
     const counters = state.counters || new Map();
     const labels = state.labels || new Map();
-    const networks = state.networks || new Map(), escapes = LogFormats.escapes(source);
+    const networks = state.networks || new Map();
     for (const span of spans) {
       const { type, start, end, hex } = span;
-      span.quoted = jsonNumber(source, start, escapes);
+      span.quoted = jsonNumber(source, start);
       if (type === 'SECRET') { span.label = '[REDACTED]'; continue; }
       const value = source.slice(start, end);
       const canonical = span.client || hex || span.canon || (type==='MAC' ? value.toLowerCase().replace(/[^\da-f]/g,'') : ['USER','HOST','FIREWALL','DOMAIN','EMAIL','GUID','SID'].includes(type) ? value.toLowerCase() : value);
@@ -532,7 +532,7 @@ const LogMasker = (() => {
   function restore(text, mapping) {
     if (mapping.quoted?.size) {
       let i=0;
-      text=text.replace(/(?:\\*")?(\[[A-Z0-9]+_(?:IP)?\d{3,}\])(?:\\*")?/g,(all,k)=>mapping.has(k)&&mapping.quoted.has(i++) ? k : all);
+      text=text.replace(/(?:\\*"{1,8})?(\[[A-Z0-9]+_(?:IP)?\d{3,}\])(?:\\*"{1,8})?/g,(all,k)=>mapping.has(k)&&mapping.quoted.has(i++) ? k : all);
     }
     const positions = new Map();
     return text.replace(token, label => {

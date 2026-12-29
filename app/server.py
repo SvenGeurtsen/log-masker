@@ -86,6 +86,22 @@ class Handler(BaseHTTPRequestHandler):
         self.end_headers()
         self.wfile.write(data)
 
+    def refuse(self, code, unread):
+        """Reads what the client still sends and answers then. A connection that closes with
+        unread data is reset, and Windows drops the answer that was on its way."""
+        try:
+            self.connection.settimeout(5)
+            unread = min(unread, 8 * MAX_BYTES)
+            while unread > 0:
+                part = self.rfile.read(min(unread, 65536))
+                if not part:
+                    break
+                unread -= len(part)
+            self.send_error(code)
+        except OSError:
+            # The client is gone or too slow. There is nobody left to answer.
+            self.close_connection = True
+
     def do_GET(self):
         if self.headers.get('Host') != self.server.host:
             return self.send_error(403)
@@ -96,16 +112,18 @@ class Handler(BaseHTTPRequestHandler):
         self.send_error(404)
 
     def do_POST(self):
+        length = self.headers.get('Content-Length', '')
+        unread = int(length) if length.isascii() and length.isdigit() and len(length) < 16 else 0
         if (self.path != '/scan' or self.headers.get('Host') != self.server.host
                 or self.headers.get('Origin') != 'http://' + self.server.host
                 or self.headers.get('X-Log-Masker') != '2'
                 or self.headers.get_content_type() != 'application/json'):
-            return self.send_error(403)
+            return self.refuse(403, unread)
         try:
-            size = int(self.headers.get('Content-Length', '0'))
-            if not 0 < size <= 8 * MAX_BYTES:
+            if not 0 < unread <= 8 * MAX_BYTES:
                 raise ValueError()
-            lines = json.loads(self.rfile.read(size))
+            text, unread = self.rfile.read(unread), 0
+            lines = json.loads(text)
             if (not isinstance(lines, list) or len(lines) > MAX_LINES
                     or not all(isinstance(s, str) and not re.search(r'[\r\n]', s) for s in lines)
                     or sum(len(s.encode()) for s in lines) > MAX_BYTES):
@@ -115,7 +133,7 @@ class Handler(BaseHTTPRequestHandler):
                 out = scan(lines)
             self.reply(json.dumps(out, allow_nan=False).encode())
         except (ValueError, TypeError, RecursionError):
-            self.send_error(400)
+            self.refuse(400, unread)
         except ConnectionError:
             pass
 

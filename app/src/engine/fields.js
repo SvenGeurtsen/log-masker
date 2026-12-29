@@ -84,6 +84,13 @@ const Fields=(()=>{
  // Cells below a header, for the final check. The header has at least one column whose
  // name is known, and the next row has as many cells. named gets the columns of a header.
  function table(text,visit,named){
+  if(/"[^"]*[\r\n]/.test(text)){
+   const names=[],cells=[];let lines=false;
+   if(LogFormats.table(text,(r,c,a,b)=>{const v=text.slice(a,b),t=v.trim();if(!r)names.push([t,a+v.indexOf(t)]);else if(/[\r\n]/.test(v))lines=true;else if(t&&names[c])cells.push({key:names[c][0],value:t,start:a+v.indexOf(t),cell:true})})&&lines&&names.every(([n])=>/^[\p{L}_][\p{L}\d_ ./()#-]{0,47}$/u.test(n))){
+    if(named)for(const [key,start] of names)named({key,start});
+    cells.forEach(visit);return;
+   }
+  }
   let header=null;
   const cut=(line,sep)=>{
    if(sep==='  ')return [...line.matchAll(/\S+(?: \S+)*/g)].map(x=>[x.index,x[0]]);
