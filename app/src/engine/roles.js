@@ -13,7 +13,7 @@ const Roles=(()=>{
  // Machines that carry a name of their own.
  const host=set(`host hostname computer computername machine machinename workstation werkstation workplace werkplek node nodename server servername endpoint device devicename
   toestel apparaat asset pc laptop desktop router switch firewall printer copier hypervisor vm vmname appliance sensor collector scanner terminal kiosk nas controller
-  ci box rig fqdn standby broker hypervisorhost netbios machineid hostid deviceid nodeid gateway accesspoint camera bastion jumphost mainframe afdrukserver printserver ap toegangspunt concentrator deurcontroller ups replica primaire kassa till zuil lezer paslezer regelaar kar cart boordunit beamer handset runner gw agentnode`);
+  ci box rig fqdn vhost virtualhost standby broker hypervisorhost netbios machineid hostid deviceid nodeid gateway accesspoint camera bastion jumphost mainframe afdrukserver printserver ap toegangspunt concentrator deurcontroller ups replica primaire kassa till zuil lezer paslezer regelaar kar cart boordunit beamer handset runner gw agentnode`);
  // One side of a connection or a copy. Often a machine, but also a program or a table.
  const side=set(`client source src destination dest dst target origin peer remote upstream downstream backend frontend station system systeem instance bron doel herkomst bestemming from to on
   sender receiver relay proxy guest cn unit emitter agent agents agenthost responder requesthost paal centrale via hop primary secondary primair secundair master slave leader follower`);
@@ -69,7 +69,7 @@ const Roles=(()=>{
  }
  const technical={technical:true},is=(type,strong=true)=>({type,strong});
  function decide(key){
-  let w=split(key),numbered=false;
+  let w=split(key),numbered=false;const named=/^(?:name|naam)$/.test(w.at(-1)||'');
   if(!w.length||w.length>7)return null;
   if(w.length>1&&/^(?:type|soort|model|kind|aantal|number|count|num|max|min)$/.test(w[0]))return technical;
   // Keep the last word that says what the value is.
@@ -80,11 +80,11 @@ const Roles=(()=>{
   if(/^(?:on|op)$/.test(head)&&/^(?:installed|run|running|deployed|hosted|executed|ran|mounted|seen|geinstalleerd|uitgevoerd|gezien)$/.test(before))return is('HOST');
   // "changed-on" holds a time or a machine. The value decides.
   if(/^(?:on|op)$/.test(head)&&done.test(before))return is('HOST',false);
-  if(/^(?:aangemeld|ingelogd)$/.test(head)||head==='in'&&/^(?:logged|signed)$/.test(before))return is('USER');
+  if(/^(?:aangemeld|ingelogd)$/.test(head)||head==='in'&&(/^(?:logged|signed)$/.test(before)||/^(?:sign|log)$/.test(before)&&named))return is('USER');
   if(/^(?:as|als)$/.test(head)&&before)return is('USER');
   if(head==='agent'&&before==='user'||/^(?:operating|file|besturings|ticket|payment)$/.test(before)&&/^(?:system|systeem)$/.test(head))return technical;
   // "Number: INC0012345" is the number of a ticket.
-  if(w.length===1&&(number.has(head)||shape.has(head)))return /^(?:nr|no|number|nummer|code|tag|label)$/.test(head)?technical:null;
+  if(w.length===1&&(number.has(head)||shape.has(head)&&!side.has(head)))return /^(?:nr|no|number|nummer|code|tag|label)$/.test(head)?technical:null;
   // An event source is a program. A log source is the system that sent the log.
   if(/^(?:source|bron|target|origin)$/.test(head)&&/^(?:event|error|alert|threat|package|update|image|time|data|open|power|mount|build)$/.test(before))return technical;
   if(head==='principal'&&numbered)return technical;
@@ -153,6 +153,48 @@ const Roles=(()=>{
   if(words.length>1&&words.every(w=>Lexicon.known(w))&&words.some(one)&&!host.has(words.at(-1))&&!machine.test(words.at(-1))&&!machine.test(words[0]))return true;
   return words.length>1||/\d/.test(v)?one(words.at(-1))&&!machine.test(words.at(-1)):thing.has(words[0]);
  }
+ // Words for things that only exist in a log or a program. At the end of a compound, or in
+ // front of it, they say what it is. Words such as map, line, key, day and gate also name
+ // places and things outside a computer, so on their own they prove nothing.
+ const made=set(`job jobs task tasks taak taken rule rules regel regels policy policies beleid profile profiles profiel process processes proces service services dienst queue queues wachtrij template templates sjabloon
+  package packages pakket pakketten patch patches release releases version versie build builds pipeline workflow channel topic module modules plugin script scripts signature driver library kernel protocol firmware hotfix
+  config configuration setting settings option parameter group groep role rol report rapport backup restore alert alerts alarm check scan schedule scheduler update upgrade error errors fout warning exception code codes status level niveau
+  count counter size mode type class category categorie reason reden state limit rate ratio timeout threshold interval latency elapsed retry attempt priority severity score window offset version sync job import export audit cleanup rollout migration deploy deployment
+  test request response token session cache buffer index table schema dataset database metric query trigger playbook baseline campaign connector container component certificate event events flag filter ruleset`);
+ // Words of the log vocabulary that are at least as common outside a computer. Many of them
+ // turn up in names for machines, places and accounts.
+ const everyday=set(`area bank base block body branch bridge button camera card case cell chain channel chapter chart child clock close column cookie copy cover crawl crown curve day deck desk dim direction door drill drive echo edge element estate face farm feather feed fence field flag flash flood flow fold folder
+  font form frame front gate golf grade grain grant graph grid group guest hall hand harvest hat head hill hook hour house image iron island kernel key lamp land landing lane layer leaf ledger letter light line link load lock map march mark mask match medium meter milestone mine mirror mode month mount mouse nest net note orders outside pack pad page paper park part patch path peak pen
+  pipe place plan plane plant plate point pool port post power press prints raw record region reader relay ribbon ring river road rock roll root rope round rounds route row sail sample sand scale scope screen script seal season sector seed shade shape share sheet shell shield shift ship shop shore side signal site sleep snap song spike split sport spring spray stage stand star steam stem step stock stone storm story stream street string style summer surface sweep swing table tail tape thread tide tier tile time timer
+  top torch tower track trail train tree trigger trunk tunnel turn valley view wall watch watcher water wave way week weekend weight wheel wind window wing winter wire wood word work writer yard year zone dag nacht week maand jaar deur kaart lijn pad poort regio sleutel stroom veld venster zone`);
+ const technicalWord=w=>!everyday.has(w)&&(thing.has(w)||acts.has(w)||label.has(w)||made.has(w))||made.has(w)&&!/^(?:channel|patch|group|script|mode|index|flag|table|trigger|kernel)$/.test(w);
+ const fixedWord=w=>thing.has(w)||acts.has(w)||label.has(w)||made.has(w)||Lexicon.certain(w)||Products.certain(w)||/^(?:max|min|avg|num|http|https|tcp|udp|dns|cpu|gpu|ram|ssl|tls|api|url|uri|xml|json|csv|sql|vpn|ssh|ldap|smtp|imap|pop|ftp|nfs|smb|rpc|ntp|ups|usb|led|lcd|pdf|eof|fifo|auto|multi|pre|post|sub|non|anti|cross|inter)$/.test(w)||w.length>4&&w.endsWith('s')&&(thing.has(w.slice(0,-1))||acts.has(w.slice(0,-1))||Lexicon.certain(w.slice(0,-1)));
+ // Is a compound a technical name for sure? Every word belongs to the vocabulary of logs,
+ // or the compound says itself that it is a job, a rule or a state. Without that certainty
+ // the place decides, and in a place that says nothing the reviewer does.
+ const certainty=new Map();
+ function fixed(v){
+  let r=certainty.get(v);
+  if(r===undefined){r=sure(v);if(certainty.size<50000)certainty.set(v,r)}
+  return r;
+ }
+ function sure(v){
+  if(Products.known(v))return true;
+  const made1=/^([a-z]{4,})[-_]?\d+$/i.exec(v);if(made1&&made.has(made1[1].toLowerCase())&&!everyday.has(made1[1].toLowerCase()))return true;
+  if(!object(v))return false;
+  const words=pieces(v).filter(p=>/[a-z]{2}/i.test(p)).map(p=>p.toLowerCase());
+  // Letters and digits without a word: v2, h264, x509. Longer ones can be an asset code.
+  if(!words.length)return v.replace(/[^a-z\d]/gi,'').length<6||/^v?\d+(?:[.\-_]\d+)*[a-z]?$/i.test(v);
+  if(words.every(fixedWord))return words.some(technicalWord);
+  return made.has(words[0])||made.has(words.at(-1))||lead.test(words[0])||/^[a-z][a-z-]*-v?\d+\.\d+/i.test(v);
+ }
+ // The form of an account: two parts with an underscore and a number, or a letter in front
+ // of a word with a number: vos12_mira, m-vos12. A machine name holds no underscore.
+ const accountLike=v=>(/^[a-z]+\d*_[a-z]+\d*$/.test(v)&&/\d/.test(v)||/^[a-z]-[a-z]{3,}\d{1,4}$/.test(v))&&v.length>5&&!fixed(v)&&!Products.known(v);
+ // Could this text be a name, going by its form alone? Words with a number, a short code
+ // with hexadecimal digits, or an account. Not when its words say what it is.
+ const code=/^(?=[a-z\d]*\d[a-z\d]*)[a-z]{1,3}[\da-f]{4,8}(?:-\d{1,3})?$/i,owned=/^[a-z]{4,}_[a-z]{1,2}$/,worded=/^[a-z]+(?:[-_][a-z]+){0,3}[-_]?\d{1,6}$|^[a-z]{3,}\d{1,6}[-_][a-z]{2,}$/i;
+ const doubtful=v=>v.length>4&&v.length<41&&(accountLike(v)||owned.test(v)&&!Lexicon.known(v.replace(/_.*/,''))||worded.test(v)||code.test(v)&&/[a-z]/i.test(v))&&!/^[A-Z]+(?:_[A-Z\d]+)+$|^[\da-fA-F]+$|^(?:us|eu|ap|sa|ca|me|af|il)-[a-z]+-\d$/.test(v)&&!fixed(v)&&!Products.known(v)&&!port.test(v);
  const machine=/^(?:db|database|web|mail|app|api|proxy|print|printer|file|backup|monitor|storage|log|cache|build|test|dev|prod|office|pos|lab|cam|key|gate|door|box|core|edge|dist|access|sales|finance|hr)$/;
 
  // Names that organizations like to give to machines and that are no everyday word in a log:
@@ -177,12 +219,12 @@ const Roles=(()=>{
  }
  // Words directly in front of a value in running text.
  const machineCue='(?:[Hh]ost(?:name)?|[a-z]*(?:server|regelaar|apparaat|toestel|computer|controller|terminal|station|unit|printer|scanner|lezer|camera)|AP|[Ss]erver|[Nn]ode|[Mm]achine|[Ww]orkstation|[Ww]erkstation|[Ww]erkplek|[Ll]aptop|[Cc]omputer|[Tt]oestel|[Aa]pparaat|[Dd]evice|[Ee]ndpoint|PC|pc|VM|vm|[Pp]rinter|[Ss]witch|[Rr]outer|[Ff]irewall|[Gg]ateway|[Tt]erminal|[Hh]ypervisor|[Dd]omain controller|[Dd]omeincontroller|[Ss]ysteem|[Ss]tandby|[Rr]eplica|[Bb]roker|[Rr]egelaar|[Cc]ontroller|[Ss]ensor)';
- const accountCue='(?:[Aa]ccount|[Gg]ebruiker(?:saccount|snaam)?|[Uu]ser(?: ?[Nn]ame)?|[Ll]ogin|[Aa]cct|[Oo]perator|[Oo]wner|[Ee]igenaar|[Aa]dmin(?:istrator)?|[Bb]eheerder|[Aa]anmeldnaam|[Ii]nlognaam|[Uu]sername|[Cc]reds?|[Cc]redentials(?: (?:for|of|van|voor))?|[Tt]echnician|[Mm]onteur|[Kk]assier|[Cc]ashier|[Cc]hauffeur|[Aa]potheker|[Vv]erpleegkundige|[Dd]ocent|[Bb]ehandelaar|[Uu]nlock|[Dd]eblokkeer|[Oo]ntgrendel|(?:Get|Set|Remove|New)-ADUser|(?:Unlock|Enable|Disable)-ADAccount|(?:[Ww]achtwoord|[Pp]assword|[Mm]ailbox|[Pp]ostvak) (?:van|of|for|voor)|[Aa]nalist|[Aa]nalyst)';
+ const accountCue='(?:(?:[Ww]achtwoord|[Pp]assword|[Mm]ailbox|[Pp]ostvak|[Ll]og[io]n|[Ss]ign-?in|[Ss]ession|[Ss]essie|[Aa]anmelding) (?:van|of|for|voor)|[Aa]ccount|[Gg]ebruiker(?:saccount|snaam)?|[Uu]ser(?: ?[Nn]ame)?|[Ll]ogin|[Aa]cct|[Oo]perator|[Oo]wner|[Ee]igenaar|[Aa]dmin(?:istrator)?|[Bb]eheerder|[Aa]anmeldnaam|[Ii]nlognaam|[Uu]sername|[Cc]reds?|[Cc]redentials(?: (?:for|of|van|voor))?|[Tt]echnician|[Mm]onteur|[Kk]assier|[Cc]ashier|[Cc]hauffeur|[Aa]potheker|[Vv]erpleegkundige|[Dd]ocent|[Bb]ehandelaar|[Uu]nlock|[Dd]eblokkeer|[Oo]ntgrendel|(?:Get|Set|Remove|New)-ADUser|(?:Unlock|Enable|Disable)-ADAccount|[Aa]nalist|[Aa]nalyst)';
  // "beheerd door", "started by", "signed in as".
  const actorCue='(?:(?:[a-z]{3,}(?:ed|wn|en)|run|made|sent|set|built|opened|beheerd|ge\\w{3,}|(?:in|uit|aan|af|op|toe|over|door|weer)ge\\w{2,}|(?:ver|be|ont|her)\\w{3,}(?:d|t|en))[ ](?:by|door)|(?:logged|signed)(?:[ -](?:in|on))? as|(?:logt|log|inloggen|aanmelden|meldt|sign) (?:je )?(?:in |aan )?(?:met|with)|connected as|(?:ingelogd|aangemeld|gestart|draait|uitgevoerd|verbonden|loopt) als|(?:authenticated|running|run|runs|started|executed) as|(?:[Uu]itvoering|[Ww]ijziging|[Aa]anvraag|[Aa]kkoord|[Gg]oedkeuring|[Mm]elding|[Vv]erzoek|[Aa]ctie|[Cc]hange|[Aa]pproval|[Rr]equest) (?:door|by)|(?:logged|signed)[- ]on|(?:sudo|su) (?:to|as|by)|on behalf of|(?:from|van) (?:the )?console by|for (?:invalid )?user|namens gebruiker)';
  // A sign-in or a state only fits a machine.
  const accessCue='(?:(?:[Ii]nlog\\w*|[Aa]anmeld\\w*|[Ii]ngelogd|[Aa]angemeld|[Vv]erbonden|[Vv]erbinding(?: gemaakt)?|(?:log|sign|logg|sign)(?:ed|ing)?[ -]?(?:in|on)|logged in|logon|login|[Cc]onnect(?:ed|ing|ion)?|reboot(?:ed)?|restart(?:ed)?|ssh|rdp|telnet|ping)[ ](?:on[ ]to|onto|into|to|on|op|met|with|naar|via|van|of)|(?:reach|bereiken|bereikt|gekoppeld aan|koppelen aan|connected to|deployed to|pushed to|failover to|Test-NetConnection|Test-Connection|Enter-PSSession|[Cc]heck|[Uu]pgrade|[Cc]ontroleer|netwerkkaart van|box called|machine called)|\\b(?:ssh|ping|telnet|traceroute|nslookup|rdp))';
- const state='(?:(?:is|was|staat|blijft|gaat|went|came|raakt|raakte|werd|wordt)(?: (?:weer|nu|now|again|back|still|nog|even))?[ ](?:offline|online|down|up|unreachable|reachable|onbereikbaar|bereikbaar|rebooted|restarted|rebooting|herstart|opnieuw gestart|uitgeschakeld|isolated|ge\u00efsoleerd|quarantined|unresponsive|patched|reimaged|gewist|besmet|infected|compromised|gecompromitteerd|encrypted|versleuteld|gestolen|stolen)|(?:reboots|rebooted|restarts|restarted|herstart|crashte|crashed|reageert|antwoordt|answers|responds|did not (?:answer|respond)|does not (?:answer|respond)))';
+ const state='(?:(?:is|was|staat|blijft|gaat|went|came|raakt|raakte|werd|wordt)(?: (?:weer|nu|now|again|back|still|nog|even))?[ ](?:offline|online|down|up|unreachable|reachable|onbereikbaar|bereikbaar|rebooted|restarted|rebooting|herstart|opnieuw gestart|uitgeschakeld|isolated|ge[\u00efi]soleerd|quarantined|unresponsive|patched|reimaged|gewist|besmet|infected|compromised|gecompromitteerd|encrypted|versleuteld|gestolen|stolen)|(?:reboots|rebooted|restarts|restarted|herstart|crashte|crashed|reageert|antwoordt|answers|responds|did not (?:answer|respond)|does not (?:answer|respond)))';
  // A word next to a name that says what it is: "policy video-qos-93", "nightly-sync-73 job".
  const label=set(`job jobs task tasks taak taken rule rules regel regels firewallregel firewallrule policy policies beleid profile profiles profiel profielen process processes proces processen service services dienst diensten daemon queue queues wachtrij wachtrijen
   template templates sjabloon package packages pakket pakketten release releases versie version versions build builds pipeline workflow channel kanaal topic module modules plugin script scripts signature group groups groep groepen role rol image driver library
@@ -197,5 +239,5 @@ const Roles=(()=>{
   const a=/^['"\u2019\u201d)]?[ -]([\p{L}]+)/u.exec(after);
   return !!a&&heads.has(a[1].toLowerCase());
  }
- return {environment:v=>environment.test(v),kindOfThing:key=>{const w=split(key).filter(x=>!shape.has(x)&&!number.has(x));return w.length>0&&label.has(w.at(-1))},labelled,machineCue,accountCue,actorCue,accessCue,state,port:v=>port.test(v)||/^(?:[shv]d|xvd)[a-z]\d{0,2}$/.test(v),field,object,nameLike,theme:v=>theme.has(v.toLowerCase()),split,user:w=>user.has(w),host:w=>host.has(w),thing:w=>thing.has(w)||acts.has(w),pieces,word,certain};
+ return {environment:v=>environment.test(v),kindOfThing:key=>{const w=split(key).filter(x=>!shape.has(x)&&!number.has(x));return w.length>0&&label.has(w.at(-1))},labelled,machineCue,accountCue,actorCue,accessCue,state,port:v=>port.test(v)||/^(?:[shv]d|xvd)[a-z]\d{0,2}$/.test(v),field,object,fixed,accountLike,doubtful,nameLike,theme:v=>theme.has(v.toLowerCase()),split,user:w=>user.has(w),host:w=>host.has(w),identity:w=>user.has(w)?'USER':host.has(w)?'HOST':null,thing:w=>thing.has(w)||acts.has(w),pieces,word,certain};
 })();

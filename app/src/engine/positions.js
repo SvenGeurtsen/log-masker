@@ -5,7 +5,7 @@ const Positions=(()=>{
  const particle=/^(?:van|de|der|den|het|ter|ten|te|el|al|von|la|le|di|da|'t)$/i;
  const token=/(?<![\p{L}\d_.@\\/$%&-])[\p{L}][\p{L}\d_-]*(?:\.[\p{L}\d_-]+)*(?![\p{L}\d_@\\]|\.[\p{L}\d]|\s?=(?!=)|["']\s*:)/gu;
  // Text that may be a name when its place asks for one.
- const fits=v=>v.length>1&&v.length<64&&!Lexicon.certain(v)&&!Roles.object(v)&&!Roles.port(v)&&!/^[A-Z]+(?:_[A-Z]+)+$/.test(v)&&!/\.(?:exe|dll|sys|log|txt|xml|json|csv|conf|cfg|sh|ps1|py|js|service|socket|timer)$/i.test(v);
+ const fits=v=>v.length>1&&v.length<64&&!Lexicon.certain(v)&&!Roles.fixed(v)&&!Roles.port(v)&&!/^[A-Z]+(?:_[A-Z]+)+$/.test(v)&&!/\.(?:exe|dll|sys|log|txt|xml|json|csv|conf|cfg|sh|ps1|py|js|service|socket|timer)$/i.test(v);
  function finder(spans){
   const list=spans.map(s=>[s.start,s.end]).sort((a,b)=>a[0]-b[0]);
   return (a,b)=>{let l=0,h=list.length;while(l<h){const m=(l+h)>>1;if(list[m][1]<=a)l=m+1;else h=m}return l<list.length&&list[l][0]<b};

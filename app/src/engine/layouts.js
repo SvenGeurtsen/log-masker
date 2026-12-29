@@ -158,7 +158,20 @@ const SourceLayouts=(()=>{
    if((m[2]!==last||!Lexicon.known(last))&&!Products.known(last)&&!isFact(m.index))value('PERSON',m.index,m[0],'Known first name');
   }
   // Forms of organizations that are always followed by their own name.
-  run('ORG',new RegExp("\\b((?:Gemeente|Provincie|Stichting|Vereniging|Waterschap|Ministerie van|Universiteit|Hogeschool|Ziekenhuis|Coöperatie|\\p{Lu}\\p{Ll}+(?:bedrijf|kantoor|handel|centrum|stichting|school|kwekerij|makelaardij|transport|advies|techniek|bouw))[ ]"+name.replace('){1,3}','){0,3}')+')','gu'),'Organization form');
+  run('ORG',new RegExp("\\b((?:Gemeente|Provincie|Stichting|Vereniging|Waterschap|Ministerie van|Universiteit|Hogeschool|Ziekenhuis|Co[öo]peratie|\\p{Lu}\\p{Ll}+(?:bedrijf|kantoor|handel|centrum|stichting|school|kwekerij|makelaardij|transport|advies|techniek|bouw))[ ]"+name.replace('){1,3}','){0,3}')+')','gu'),'Organization form');
+  // Two to four words with a capital of which the last one names a kind of organization.
+  const kindOfOrg='(?:Group|Groep|Holdings?|Partners|Consulting|Consultancy|Consultants|Associates|Services|Solutions|Logistics|Logistiek|Transport|Freight|Shipping|Works|Industries|Industrie|Foods|Cooperative|Bank|Insurance|Verzekeringen|Care|Zorg|Zorggroep|Kliniek|Clinic|Hospital|Ziekenhuis|College|University|Universiteit|Academy|Academie|School|Institute|Instituut|Foundation|Studios?|Agency|Retail|Trading|Handel|Bouw|Techniek|Energy|Energie|Pharma|Laboratories|Airlines|Hotels|Advies|Makelaars|Notarissen|Advocaten|Onderwijs|Company|Enterprises|Ventures)';
+  for(const m of text.matchAll(new RegExp('(?<![\\p{L}\\d_.@\\\\/-])((?:\\p{Lu}[\\p{L}&\'\u2019-]+[ ](?:(?:and|en|&)[ ])?){1,4})(?:'+kindOfOrg+'[ ]){0,2}'+kindOfOrg+'(?![\\p{L}\\d_-])','gu'))){
+   const words=m[1].trim().split(' ');let skip=0;
+   // Words of the sentence in front of the name, unless a preposition already opens it.
+   const opened=/(?:^|[^\p{L}])(?:voor|van|bij|namens|door|met|aan|for|from|at|by|with|of|to)[ ]$/u.test(text.slice(Math.max(0,m.index-8),m.index));
+   while(!opened&&skip<words.length&&(Lexicon.certain(words[skip])&&!(skip&&/^\p{Lu}/u.test(words[skip]))||/^\p{Ll}/u.test(words[skip])||Roles.field(words[skip])?.type))skip++;
+   const rest=words.slice(skip).filter(w=>/^\p{Lu}/u.test(w));
+   if(!rest.length||rest.every(w=>Lexicon.certain(w)||Products.known(w)||Roles.thing(w.toLowerCase()))||rest.some(w=>Products.certain(w)))continue;
+   const cutoff=words.slice(0,skip).join(' ').length+(skip?1:0);value('ORG',m.index+cutoff,m[0].slice(cutoff),'Organization form');
+  }
+  // "Technicus Mila Bos", "Operator Mila Bos": the role is in front of the name.
+  for(const m of text.matchAll(new RegExp('(?<![\\p{L}\\d_-])(\\p{L}{4,}):?[ ]+('+name.replace('{1,3}','{1,2}')+')(?![\\p{L}\\d_@\\\\/-]|\\.\\w)','gu')))if(Roles.identity(m[1].toLowerCase())==='USER'&&!m[2].split(' ').some(w=>/^\p{Lu}/u.test(w)&&(Products.known(w)||Roles.field(w)||Roles.thing(w.toLowerCase())))&&!m[2].split(' ').every(w=>Lexicon.certain(w)))value('PERSON',at(m,2),m[2],'Person behind a role');
   // Personal documents carry the name of their subject.
   run('PERSON',new RegExp('\\b(?:Contract|CV|Curriculum|Resume|Salarisstrook|Loonstrook|Payslip|Dossier|Personeelsdossier|Paspoort|Passport|Beoordeling|Sollicitatie)[ _-]+('+name+')(?=[ _-]|\\.\\w{2,5}\\b)','gu'),'Personal document');
 
@@ -168,54 +181,61 @@ const SourceLayouts=(()=>{
   run('PERSON',/(?:groet(?:en|jes)?|regards|gegroet|sincerely|wishes|dank),?[ \t]*\r?\n+[ \t]*((?:\p{Lu}\.[ ]?){1,3}(?:(?:van|de|der|den|het|'t|ter|ten|el|al)[ ]){0,3}\p{Lu}[\p{L}'’-]+|\p{Lu}[\p{L}'’-]+(?:[ ](?:(?:van|de|der|den|ter|ten|el|al)[ ]){0,2}\p{Lu}[\p{L}'’-]+){0,2})[ \t]*(?=\r?\n|$)/giu,'Signature',v=>/^\p{Lu}/u.test(v));
 
   // Accounts and devices named in a sentence.
-  run('USER',/\b(?:[Aa]ccount|[Gg]ebruiker(?:saccount)?|[Uu]ser(?: ?[Nn]ame)?|[Ll]ogin|[Cc]reds?|[Oo]wner)[ \t]*:?[ \t]+['"]?([A-Za-z][\w.-]*[\w$])(?![\w\\=]|\s*[=(]|:\S)/g,'Account in text',v=>unusual(v)&&!/^[A-Z]\p{Ll}+$|^(?:OK|FAILED|FAIL|ERROR|SUCCESS|DENIED)$/u.test(v)&&!Roles.object(v)&&!Products.known(v));
+  run('USER',/\b(?:[Aa]ccount|[Gg]ebruiker(?:saccount)?|[Uu]ser(?: ?[Nn]ame)?|[Ll]ogin|[Cc]reds?|[Oo]wner)[ \t]*:?[ \t]+['"]?([A-Za-z][\w.-]*[\w$])(?![\w\\=]|\s*[=(]|:\S)/g,'Account in text',v=>unusual(v)&&!/^[A-Z]\p{Ll}+$|^(?:OK|FAILED|FAIL|ERROR|SUCCESS|DENIED)$/u.test(v)&&!Roles.fixed(v)&&!Products.known(v));
   run('USER',/\b(?:login|inlog\w*|credentials?|toegang\w*|access|account|portal|beheer\w*|ssh|rdp|vpn)\b[^\r\n\u2028:]{0,40}:[ \t]*([A-Za-z][^\s/|]{1,63})(?=[ \t]+[/|][ \t]+\S{6,})/gi,'Login pair');
-  run('HOST',/\b(?:[Hh]ost|[Ss]erver|[Ll]aptop|[Ww]erkstation|[Ww]orkstation|[Cc]omputer|[Mm]achine|[Tt]oestel|[Pp][Cc]|VM|richting|towards|[Ii]solated|[Gg]eïsoleerd)(?:[ \t]*[:(][ \t]*|[ \t]+)['"]?([A-Za-z][\w-]*[\w])(?![\w\\=.]|\s*=)/g,'Device in text',v=>unusual(v)&&(/[\d-]/.test(v)||/[A-Z]{2}/.test(v)));
+  run('HOST',/\b(?:[Hh]ost|[Ss]erver|[Ll]aptop|[Ww]erkstation|[Ww]orkstation|[Cc]omputer|[Mm]achine|[Tt]oestel|[Pp][Cc]|VM|richting|towards|[Ii]solated|[Gg]e[ïi]soleerd)(?:[ \t]*[:(][ \t]*|[ \t]+)['"]?([A-Za-z][\w-]*[\w])(?![\w\\=-]|\.\w|\s*=)/g,'Device in text',v=>unusual(v)&&(/[\d-]/.test(v)||/[A-Z]{2}/.test(v)));
   // The same places for names that are ordinary words, such as "server maple-12". A rule,
   // a job or a release has a last word that says so.
-  const token='["\'`(\u2018\u201c]?([A-Za-z][\\w-]*(?:\\.[\\w-]+)*[\\w$])(?![\\w\\\\]|\\.\\w|\\s*=)',follows=/^["'`)\u2019\u201d]?(?:\s*(?:[.,;:!?)\]|\r\n\u2028]|$)|\s+(?:is|was|has|had|does|did|can|cannot|could|will|would|from|logged|failed|went|got|keeps?|heeft|had|kan|kon|werd|wordt|gaat|blijft|geeft|vanaf|sinds|staat|draait|meldt|reageert|using|tried|tries|opened|changed|reports?|stopped|started|disconnected|connected|rejected|denied|expired|expires|verloopt|geweigerd|geblokkeerd)\b)/;
+  const token='["\'`(<\u2018\u201c]?([A-Za-z][\\w-]*(?:\\.[\\w-]+)*[\\w$])(?![\\w\\\\]|\\.\\w|\\s*=)',follows=/^["'`)\u2019\u201d]?(?:\s*(?:[.,;:!?)\]|\r\n\u2028]|$)|\s+(?:is|was|has|had|does|did|can|cannot|could|will|would|from|logged|failed|went|got|keeps?|heeft|had|kan|kon|werd|wordt|gaat|blijft|geeft|vanaf|sinds|staat|draait|meldt|reageert|using|tried|tries|opened|changed|reports?|stopped|started|disconnected|connected|rejected|denied|expired|expires|verloopt|geweigerd|geblokkeerd)\b)/;
   const places=(type,cue,test,field,weak)=>{for(const m of text.matchAll(new RegExp('(?<![\\w-])'+cue+'(?:[ ]?[:(][ ]*|[ ](?:(?:named|called|genaamd|met naam|the|de|het)[ ])?)'+token,'g'))){
    const start=at(m,1),v=m[1];if(!label(v)&&!isFact(start)&&!(weak&&!DeviceNames.strong(v)&&Roles.labelled(text.slice(Math.max(0,start-48),start),text.slice(start+v.length,start+v.length+24)))&&(/\d/.test(v)||!Roles.field(v))&&test(v,text.slice(start+v.length,start+v.length+16)))value(type,start,v,field);
   }};
-  const machine=(v,after)=>Roles.theme(v)||Roles.nameLike(v)&&(/[\d-]/.test(v)||/^[A-Z]{4,}$/.test(v)&&!Lexicon.known(v)&&!/VPN|SSL|TLS|LDAP|SAML|RDP|SSH|API|DNS|DHCP|HTTP|SQL|MFA|SSO/.test(v))&&!Roles.object(v)&&!Roles.port(v)||/^[a-z]+$/.test(v)&&!Lexicon.certain(v)&&(!Lexicon.known(v)||!Roles.thing(v))&&follows.test(after);
-  const account=(v,after)=>Lexicon.name(v)&&/^[a-z]/.test(v)||!Lexicon.certain(v)&&(!Roles.object(v)||/^[a-z]+_[a-z]+$/.test(v))&&!/^(?:ok|okay|incorrect|due|too|yet|via|same|both|via)$/i.test(v)&&(/[\d._-]/.test(v)||!Lexicon.known(v)&&(/^[a-z]/.test(v)||/^[A-Z]{5,8}$/.test(v))||/^[a-z]/.test(v)&&!/(?:ed|ing|ly|ect|ive|able|ful|less|ion|ment|ity|en)$/.test(v)&&follows.test(after));
+  const machine=(v,after)=>Roles.theme(v)||Roles.nameLike(v)&&(/[\d-]/.test(v)||/^[A-Z]{4,}$/.test(v)&&!Lexicon.known(v)&&!/VPN|SSL|TLS|LDAP|SAML|RDP|SSH|API|DNS|DHCP|HTTP|SQL|MFA|SSO/.test(v))&&!Roles.fixed(v)&&!Roles.port(v)||/^[a-z]+$/.test(v)&&!Lexicon.certain(v)&&(!Lexicon.known(v)||!Roles.thing(v))&&follows.test(after);
+  const account=(v,after)=>Lexicon.name(v)&&/^[a-z]/.test(v)||!Lexicon.certain(v)&&(!Roles.fixed(v)||/^[a-z]+_[a-z]+$/.test(v))&&!/^(?:ok|okay|incorrect|due|too|yet|via|same|both|via)$/i.test(v)&&(/[\d._-]/.test(v)||!Lexicon.known(v)&&(/^[a-z]/.test(v)||/^[A-Z]{5,8}$/.test(v))||/^[a-z]/.test(v)&&!/(?:ed|ing|ly|ect|ive|able|ful|less|ion|ment|ity|en)$/.test(v)&&follows.test(after));
   places('HOST',Roles.machineCue,machine,'Device in text');
   places('USER',Roles.accountCue,account,'Account in text');
   places('USER',Roles.actorCue,v=>account(v,'x')&&(/[\d._-]/.test(v)||!Lexicon.known(v)&&!/(?:ing|ed)$/i.test(v)),'Account in text');
+  // Any other word for a person or a machine in front of a name: "kassier vos12".
+  for(const m of text.matchAll(/(?<![\w-])([A-Za-z]{3,})[ ](?=["'`(<]?([A-Za-z][\w-]*(?:\.[\w-]+)*[\w$])(?![\w\\]|\.\w|\s*=))/g)){
+   const type=Roles.identity(m[1].toLowerCase()),v=m[2],start=text.indexOf(v,m.index+m[0].length);
+   if(type&&/\d/.test(v)&&!isFact(start)&&!label(v)&&(type==='USER'?account(v,''):machine(v,'')))value(type,start,v,type==='USER'?'Account in text':'Device in text');
+  }
+  // "session for vos12_mira", "sessie m-vos12": the form fits an account only.
+  for(const m of text.matchAll(/(?<![\w-])(?:[Bb]y|[Dd]oor|[Ff]or|[Vv]oor|[Vv]an|[Ff]rom|[Aa]s|[Aa]ls|[Ww]ith|[Mm]et|[Tt]o|[Aa]an|[Ss]ession|[Ss]essie|[Oo]f)[ ]["'`(<]?([a-z][a-z\d]*[-_][a-z\d]+)(?![\w\\@-]|\.\w|\s*=)/g))if(Roles.accountLike(m[1])&&!isFact(at(m,1)))value('USER',at(m,1),m[1],'Account in text');
   places('HOST',Roles.accessCue,v=>machine(v,'x')||/^[a-z]{4,}$/.test(v)&&!Lexicon.known(v),'Device in text',true);
   // "on maple-12", "vanaf maple-12": the form has to be that of a name.
   places('HOST','\\b(?:[Oo]n|[Oo]p|[Ff]rom|[Vv]anaf|[Tt]o|[Nn]aar|[Aa]an|[Aa]t|[Vv]an|[Oo]f)',v=>/[\d-]/.test(v)&&/[a-z]{2}/i.test(v)&&Roles.nameLike(v)&&!Roles.object(v)&&!Roles.port(v)&&(/\d/.test(v)||!Roles.pieces(v).every(p=>Lexicon.known(p))),'Device in text',true);
   for(const m of text.matchAll(new RegExp('(?<![\\w.@\\\\/$%&=:-])([A-Za-z][\\w-]*(?:\\.[\\w-]+)*)(?=[ ]'+Roles.state+'\\b)','g')))if(!isFact(m.index)&&!Roles.object(m[1])&&!Roles.port(m[1])&&(Roles.theme(m[1])||!Lexicon.known(m[1])&&Roles.nameLike(m[1])&&!/^\p{Lu}\p{Ll}+$/u.test(m[1])))value('HOST',m.index,m[1],'Device in text');
   // A copy or a connection between two machines.
   for(const m of text.matchAll(/(?<![\w.@\\/$%&=:-])([A-Za-z][\w-]*(?:\.[\w-]+)*)(\s*(?:-{1,2}>|=>|==>|<->|<-)\s*)([A-Za-z][\w-]*(?:\.[\w-]+)*)(?![\w\\(]|\s*=)/g)){
-   const fits=v=>(Roles.theme(v)||Roles.nameLike(v)&&!Lexicon.known(v))&&!Roles.object(v)&&!Roles.port(v),a=m[1],b=m[3];
+   const fits=v=>(Roles.theme(v)||Roles.nameLike(v)&&!Lexicon.known(v))&&!Roles.fixed(v)&&!Roles.port(v),a=m[1],b=m[3];
    if(!isFact(m.index)&&[a,b].every(v=>fits(v)&&(/[\d._-]/.test(v)||Roles.theme(v)||/^[A-Z]{4,}$/.test(v)))){value('HOST',m.index,a,'Device in text');value('HOST',m.index+a.length+m[2].length,b,'Device in text')}
   }
   // "uitgevoerd door mbos op maple": after an account comes the machine.
-  for(const m of text.matchAll(new RegExp('(?<![\\w-])'+Roles.actorCue+'[ ][\\w.$\\\\-]{2,64}[ ](?:op|on|at|from|vanaf|via)[ ]([A-Za-z][\\w-]*(?:\\.[\\w-]+)*)(?![\\w\\\\]|\\s*=\\S)','g')))if(!Lexicon.certain(m[1])&&!Roles.object(m[1])&&!Roles.port(m[1])&&!isFact(at(m,1)))value('HOST',at(m,1),m[1],'Device in text');
+  for(const m of text.matchAll(new RegExp('(?<![\\w-])'+Roles.actorCue+'[ ][\\w.$\\\\-]{2,64}[ ](?:op|on|at|from|vanaf|via)[ ]([A-Za-z][\\w-]*(?:\\.[\\w-]+)*)(?![\\w\\\\]|\\s*=\\S)','g')))if(!Lexicon.certain(m[1])&&!Roles.fixed(m[1])&&!Roles.port(m[1])&&!isFact(at(m,1)))value('HOST',at(m,1),m[1],'Device in text');
   // vCenter: "maple on host oak in cluster x". ONTAP: "[maple: mgwd: event.name:notice]".
   for(const m of text.matchAll(/(?<![\w.-])([A-Za-z][\w.-]*)( on host )([A-Za-z][\w.-]*)(?= in cluster\b| in [Dd]atacenter\b)/g)){value('HOST',m.index,m[1],'Virtual machine');value('HOST',m.index+m[1].length+m[2].length,m[3],'Virtual machine')}
   for(const m of text.matchAll(/\[([A-Za-z][\w.-]*)(?=: [\w.-]+: )/g))if(!Lexicon.certain(m[1])&&!Products.known(m[1])&&!Roles.object(m[1]))value('HOST',at(m,1),m[1],'Storage node');
   // CUPS page_log: printer, account, job, date, page, copies, billing, machine, document.
   for(const m of text.matchAll(/^\S+ ([A-Za-z][\w.-]{1,62}) \d+ \[[^\]\r\n]{10,40}\](?: (?:total )?\d+(?: \d+)?(?: \S+)? ([A-Za-z][\w.-]{1,62})(?= \S))?/gm)){value('USER',m.index+m[0].indexOf(' ')+1,m[1],'Print log');if(m[2]&&!Roles.object(m[2]))value('HOST',m.index+m[0].length-m[2].length,m[2],'Print log')}
   // "on host maple", "op werkstation maple": nothing else fits here, so any word is a name.
-  for(const m of text.matchAll(/\b(?:on|from|to|at|op|van|vanaf|naar|via) (?:the |de |het )?(?:host|server|node|machine|workstation|laptop|werkstation|werkplek|computer|toestel) ([A-Za-z][\w-]*(?:\.[\w-]+)*)(?![\w=])/g)){const v=m[1];if(!Lexicon.certain(v)&&!Roles.thing(v)&&!Roles.field(v)&&!Roles.object(v)&&!Products.known(v)&&!Roles.port(v)&&!/(?:ed|ing|ly)$/.test(v))value('HOST',at(m,1),v,'Device in text')}
+  for(const m of text.matchAll(/\b(?:on|from|to|at|op|van|vanaf|naar|via) (?:the |de |het )?(?:host|server|node|machine|workstation|laptop|werkstation|werkplek|computer|toestel) ([A-Za-z][\w-]*(?:\.[\w-]+)*)(?![\w=])/g)){const v=m[1];if(!Lexicon.certain(v)&&!Roles.thing(v)&&!Roles.field(v)&&!Roles.fixed(v)&&!Products.known(v)&&!Roles.port(v)&&!/(?:ed|ing|ly)$/.test(v))value('HOST',at(m,1),v,'Device in text')}
   // PostgreSQL: "(role mbos, client 192.0.2.4". And "add mbos to the group".
   for(const m of text.matchAll(/\brole ([A-Za-z_][\w.-]{1,62})(?=, client | does not exist)/g))value('USER',at(m,1),m[1],'Database role');
-  for(const m of text.matchAll(/\b(?:[Aa]dd|[Rr]emove|[Vv]oeg|[Vv]erwijder) ([A-Za-z][\w.-]{1,62})(?= (?:to|from|toe aan|aan|uit) (?:the |de |het )?(?:[\w-]+ )?(?:group|groep|team|list|lijst|distribution))/g))if(!Lexicon.certain(m[1])&&!Roles.object(m[1]))value(/^\p{Lu}\p{Ll}/u.test(m[1])?'PERSON':'USER',at(m,1),m[1],'Account in text');
+  for(const m of text.matchAll(/\b(?:[Aa]dd|[Rr]emove|[Vv]oeg|[Vv]erwijder) ([A-Za-z][\w.-]{1,62})(?= (?:to|from|toe aan|aan|uit) (?:the |de |het )?(?:[\w-]+ )?(?:group|groep|team|list|lijst|distribution))/g))if(!Lexicon.certain(m[1])&&!Roles.fixed(m[1]))value(/^\p{Lu}\p{Ll}/u.test(m[1])?'PERSON':'USER',at(m,1),m[1],'Account in text');
   // An account with the address it came from.
-  for(const m of text.matchAll(/\b(?:by|door) ([A-Za-z][\w.$-]{1,62})(?=,? (?:from|vanaf|via|at) (?:\[?IP|\d{1,3}\.\d))/g))if(!Lexicon.certain(m[1])&&!Roles.object(m[1]))value('USER',at(m,1),m[1],'Account in text');
+  for(const m of text.matchAll(/\b(?:by|door) ([A-Za-z][\w.$-]{1,62})(?=,? (?:from|vanaf|via|at) (?:\[?IP|\d{1,3}\.\d))/g))if(!Lexicon.certain(m[1])&&!Roles.fixed(m[1]))value('USER',at(m,1),m[1],'Account in text');
   // "by mbos12", "door p.visser": the form has to be that of an account.
-  places('USER','\\b(?:[Bb]y|[Dd]oor)',v=>/[\d._-]/.test(v)&&!Roles.object(v)&&!Products.known(v)&&(DeviceNames.kind(v)==='account'||/^[a-z]+[._][a-z]+$/.test(v)&&!Roles.pieces(v).every(p=>Lexicon.known(p))||/^[a-z]{1,3}\d{3,6}$/i.test(v)),'Account in text',true);
-  places('USER',Roles.accountCue+'[ ](?:is|was|stays|remains|blijft|wordt|heet|werd)',v=>/^[a-z]/.test(v)&&!Lexicon.certain(v)&&!Roles.object(v)&&(/[\d._-]/.test(v)||!Lexicon.known(v)||Lexicon.name(v)),'Account in text');
+  places('USER','\\b(?:[Bb]y|[Dd]oor)',v=>/[\d._-]/.test(v)&&!Roles.fixed(v)&&!Products.known(v)&&(DeviceNames.kind(v)==='account'||/^[a-z]+[._][a-z]+$/.test(v)&&!Roles.pieces(v).every(p=>Lexicon.known(p))||/^[a-z]{1,3}\d{3,6}$/i.test(v)),'Account in text',true);
+  places('USER',Roles.accountCue+'[ ](?:is|was|stays|remains|blijft|wordt|heet|werd)',v=>/^[a-z]/.test(v)&&!Lexicon.certain(v)&&!Roles.fixed(v)&&(/[\d._-]/.test(v)||!Lexicon.known(v)||Lexicon.name(v)),'Account in text');
   // "bind to 192.0.2.4 as mbos failed", and "door anna |": a first name or an unknown word
   // between "by" and the end of the part.
   for(const m of text.matchAll(/\bas ([A-Za-z][\w.-]{2,40})(?= (?:failed|succeeded|rejected|denied|ok|from|via|mislukt|geslaagd)\b)/g))if(account(m[1],' from'))value('USER',at(m,1),m[1],'Account in text');
-  for(const m of text.matchAll(/\b(?:by|door) ([A-Za-z][\w.-]{2,40})(?=\s*(?:[|;)\]]|[\r\n\u2028]|$))/g)){const v=m[1];if(!Lexicon.certain(v)&&!Roles.object(v)&&!Products.known(v)&&!Roles.port(v)&&(Lexicon.name(v)||/^[a-z]+$|^[A-Z]{5,}$/.test(v)&&!Lexicon.known(v)&&!/(?:ing|tie|heid|ment|aar|eur)$/i.test(v)))value(/^\p{Lu}\p{Ll}/u.test(v)?'PERSON':'USER',at(m,1),v,'Account in text')}
+  for(const m of text.matchAll(/\b(?:by|door) ([A-Za-z][\w.-]{2,40})(?=\s*(?:[|;)\]]|[\r\n\u2028]|$))/g)){const v=m[1];if(!Lexicon.certain(v)&&!Roles.fixed(v)&&!Products.known(v)&&!Roles.port(v)&&(Lexicon.name(v)||/^[a-z]+$|^[A-Z]{5,}$/.test(v)&&!Lexicon.known(v)&&!/(?:ing|tie|heid|ment|aar|eur)$/i.test(v)))value(/^\p{Lu}\p{Ll}/u.test(v)?'PERSON':'USER',at(m,1),v,'Account in text')}
   // A machine with its port: maple-12:8443.
-  for(const m of text.matchAll(/(?<![\w.\/@\\:-])([A-Za-z][\w-]*):\d{2,5}(?![\d:.])/g))if(!isFact(m.index)&&Roles.nameLike(m[1])&&/[\d-]/.test(m[1])&&!Roles.object(m[1])&&!Roles.port(m[1]))value('HOST',m.index,m[1],'Name with a port');
+  for(const m of text.matchAll(/(?<![\w.\/@\\:-])([A-Za-z][\w-]*):\d{2,5}(?![\d:.])/g))if(!isFact(m.index)&&Roles.nameLike(m[1])&&/[\d-]/.test(m[1])&&!Roles.fixed(m[1])&&!Roles.port(m[1]))value('HOST',m.index,m[1],'Name with a port');
   // Actions on a machine: "please do not reboot maple25".
-  places('HOST','\\b(?:[Rr]eboot|[Bb]ounce|[Ii]solate|[Ii]soleer|[Rr]eimage|[Ww]ipe|[Hh]erinstalleer)',v=>/[\d-]/.test(v)&&Roles.nameLike(v)&&!Roles.object(v)&&!Roles.port(v),'Device in text');
+  places('HOST','\\b(?:[Rr]eboot|[Bb]ounce|[Ii]solate|[Ii]soleer|[Rr]eimage|[Ww]ipe|[Hh]erinstalleer)',v=>/[\d-]/.test(v)&&Roles.nameLike(v)&&!Roles.fixed(v)&&!Roles.port(v),'Device in text');
   // System crontab: five time fields, the account, the command. The output of who.
   for(const m of text.matchAll(/^(?:[\d*\/,-]+[ \t]+){5}([a-z_][\w.-]{1,31})(?=[ \t]+(?:\/|test |\[|cd |sh |bash |python|php|node ))/gm))value('USER',at(m,1),m[1],'Crontab');
   for(const m of text.matchAll(/^([A-Za-z_][\w.-]{0,31})(?=[ \t]+(?:pts\/\d+|tty\d+|console|:\d+)[ \t]+(?:\d{4}-\d\d|\w{3} ))/gm))value('USER',m.index,m[1],'Session list');
@@ -232,23 +252,23 @@ const SourceLayouts=(()=>{
   for(const m of text.matchAll(/\(from client ([A-Za-z][\w.-]*)(?= port )/g))value('HOST',at(m,1),m[1],'RADIUS client');
   for(const m of text.matchAll(/\bkubelet, ([A-Za-z][\w.-]*)/g))value('HOST',at(m,1),m[1],'Kubernetes node');
   // The prompt of a shell, a switch or a storage system.
-  for(const m of text.matchAll(/^([A-Za-z][\w.-]{1,62})(?=(?:\([\w-]+\))?(?:::\*?>|#|>) ?(?:show|event|conf|configure|enable|exit|ping|display|get|set|system|volume|network|storage|cluster|terminal|sh|write|copy|no|interface|debug|undebug|clear|reload|traceroute|ssh|request|run|edit|commit|diagnose|execute)\b)/gm))if(!Lexicon.certain(m[1])&&!Roles.object(m[1]))value('HOST',m.index,m[1],'Prompt');
+  for(const m of text.matchAll(/^([A-Za-z][\w.-]{1,62})(?=(?:\([\w-]+\))?(?:::\*?>|#|>) ?(?:show|event|conf|configure|enable|exit|ping|display|get|set|system|volume|network|storage|cluster|terminal|sh|write|copy|no|interface|debug|undebug|clear|reload|traceroute|ssh|request|run|edit|commit|diagnose|execute)\b)/gm))if(!Lexicon.certain(m[1])&&!Roles.fixed(m[1]))value('HOST',m.index,m[1],'Prompt');
   for(const m of text.matchAll(/(?<=^\[?)([a-z_][\w.-]{0,31})@([A-Za-z][\w-]{1,62})(?=(?:[: ][~/][^\s$#]*)?\]?[$#] )/gm)){value('USER',m.index,m[1],'Prompt');value('HOST',m.index+m[1].length+1,m[2],'Prompt')}
   // A machine without a domain in an address: https://maple:8443, ssh://mbos@maple/srv.
-  for(const m of text.matchAll(/\b[a-z][a-z\d+.-]{1,14}:\/\/(?:[^\s/@"'<>]{1,64}@)?([A-Za-z][\w-]{1,62})(?=[:/"'\s<>)\]]|$)/g))if(!Lexicon.certain(m[1])&&!Roles.object(m[1])&&(Roles.nameLike(m[1])||!Roles.thing(m[1])))value('HOST',at(m,1),m[1],'Address');
+  for(const m of text.matchAll(/\b[a-z][a-z\d+.-]{1,14}:\/\/(?:[^\s/@"'<>]{1,64}@)?([A-Za-z][\w-]{1,62})(?=[:/"'\s<>)\]]|$)/g))if(!Lexicon.certain(m[1])&&!Roles.fixed(m[1])&&(Roles.nameLike(m[1])||!Roles.thing(m[1])))value('HOST',at(m,1),m[1],'Address');
   // "maple-12: gereed" at the start of a line or a list item.
   for(const m of text.matchAll(/^[ \t]*(?:[-*\u2022][ ]+)?([A-Za-z][\w-]{2,40})(?=: \S)/gm))if(shape(m[1])==='host'&&!Roles.field(m[1]))value('HOST',at(m,1),m[1],'Device name');
   // //maple/share, and the account in front of a machine or a database: mbos@maple.
   for(const m of text.matchAll(/(?<=^|[\s"'(])\/\/([A-Za-z][\w-]*(?:\.[\w-]+)*)(?=\/[\w$])/gm))if(!Lexicon.certain(m[1]))value('HOST',at(m,1),m[1],'Share');
   for(const m of text.matchAll(/(?<![\w.%+@\/-])([A-Za-z][\w.-]{1,62})@([A-Za-z][\w-]{1,62})(?![\w-]|\.\w|@)/g)){
    if(isFact(m.index))continue;
-   if(!Lexicon.certain(m[1])&&!Roles.thing(m[1])&&!Products.known(m[1]))value('USER',m.index,m[1],'Session');if(Roles.nameLike(m[2])&&/[\d-]/.test(m[2])&&!Roles.object(m[2]))value('HOST',at(m,2),m[2],'Session');
+   if(!Lexicon.certain(m[1])&&!Roles.thing(m[1])&&!Products.known(m[1]))value('USER',m.index,m[1],'Session');if(Roles.nameLike(m[2])&&/[\d-]/.test(m[2])&&!Roles.fixed(m[2]))value('HOST',at(m,2),m[2],'Session');
   }
   // A name next to its address: "maple-12 (192.0.2.4)", "192.0.2.4 (maple-12)", "a -> b".
   const ip='(?:\\d{1,3}\\.){3}\\d{1,3}(?::\\d{1,5})?(?![\\w.]*\\d)',mac='(?:[\\da-fA-F]{2}[:-]){5}[\\da-fA-F]{2}',own='([A-Za-z][\\w-]*(?:\\.[\\w-]+)*)';
   for(const m of text.matchAll(new RegExp('\\bDHCP(?:ACK|REQUEST|OFFER|DISCOVER|INFORM|RELEASE|NAK)\\b[^\\r\\n(]{0,90}\\('+own+'(?=\\))','g')))value('HOST',at(m,1),m[1],'DHCP client');
   for(const re of ['(?<![\\w.@\\\\/$%=:-])'+own+'(?=\\s*(?:\\(|\\[|->|=>|==>|<-|/)\\s*'+ip+')','(?:'+ip+'|'+mac+')\\s*(?:\\(|\\[|->|=>|==>|<-)\\s*'+own+'(?![\\w.\\\\]*[\\w(])'])
-   for(const m of text.matchAll(new RegExp(re,'g'))){const start=at(m,1),v=m[1];if(isFact(start)||Roles.object(v)||Roles.port(v)||!(Roles.theme(v)||Roles.nameLike(v)&&(/[\d-]/.test(v)||!Lexicon.known(v))||/^[a-z]{4,}$/.test(v)&&!Lexicon.certain(v)&&!Roles.thing(v)&&!Roles.field(v)&&!Products.known(v)&&!/(?:ed|ing|ly|able|al|ive|en|er|or)$/.test(v)))continue;
+   for(const m of text.matchAll(new RegExp(re,'g'))){const start=at(m,1),v=m[1];if(isFact(start)||Roles.fixed(v)||Roles.port(v)||!(Roles.theme(v)||Roles.nameLike(v)&&(/[\d-]/.test(v)||!Lexicon.known(v))||/^[a-z]{4,}$/.test(v)&&!Lexicon.certain(v)&&!Roles.thing(v)&&!Roles.field(v)&&!Products.known(v)&&!/(?:ed|ing|ly|able|al|ive|en|er|or)$/.test(v)))continue;
     // OpenVPN writes "account/address:port", other programs write "machine/address".
     value(text[start+v.length]==='/'&&/^\/[\d.]+:\d+ /.test(text.slice(start+v.length,start+v.length+24))&&shape(v)!=='host'?'USER':'HOST',start,v,'Name next to an address')}
   // An environment, a role and a number: prd.fs.61.
@@ -256,7 +276,7 @@ const SourceLayouts=(()=>{
   // Serial numbers of HP that start with a digit.
   for(const m of text.matchAll(/(?<![\w.@\\/$%&-])5C[DG][A-Z\d]{6,8}(?![\w-]|\.\w)/g))if(!isFact(m.index))value('HOST',m.index,m[0],'Device name');
   // "job @ maple" and "VM maple on oak".
-  for(const m of text.matchAll(/(?<=[\w)\]] @ )([A-Za-z][\w-]*(?:\.[\w-]+)*)(?![\w=])/g))if(Roles.nameLike(m[1])&&!Roles.object(m[1])&&!Roles.port(m[1])&&!Lexicon.certain(m[1]))value('HOST',m.index,m[1],'Device in text');
+  for(const m of text.matchAll(/(?<=[\w)\]] @ )([A-Za-z][\w-]*(?:\.[\w-]+)*)(?![\w=])/g))if(Roles.nameLike(m[1])&&!Roles.fixed(m[1])&&!Roles.port(m[1])&&!Lexicon.certain(m[1]))value('HOST',m.index,m[1],'Device in text');
   for(const m of text.matchAll(/\b(?:VM|vm|guest) ([A-Za-z][\w-]*) on (?:host )?([A-Za-z][\w-]*)(?![\w=])/g))if(!Lexicon.certain(m[1])&&!Lexicon.certain(m[2])&&!Roles.thing(m[2])){value('HOST',m.index+m[0].indexOf(m[1],2),m[1],'Virtual machine');value('HOST',at(m,2),m[2],'Virtual machine')}
   // A machine with its site behind a dot: gw8.del.
   for(const m of text.matchAll(/(?<![\w.@\\/$%&=-])((?:gw|sw|fw|ap|dc|fs|db|app|web|mail|mx|dns|ns|ntp|vpn|proxy|lb|stor|nas|esx|hv|kube|node|edge|core|print|prt|srv|ci|build|log|mon|relay|bastion|jump)\d{1,3}\.[a-z]{2,4}\d?)(?=[\s)\]"',;:!?|]|\.(?:\s|$)|$)/g))if(!isFact(m.index)&&!/\.(?:exe|dll|log|txt|xml|json|csv|conf|cfg|sh|py|js|zip|gz|img|iso|vmdk|vhdx?|yml|tmp|bak|dat|service|pid)$/.test(m[1]))value('HOST',m.index,m[1],'Device name');

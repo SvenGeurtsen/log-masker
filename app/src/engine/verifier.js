@@ -30,6 +30,8 @@ const OutputVerifier=(()=>{
   if(words.every(w=>codes.test(w)||Lexicon.known(w))||/^(?:us|eu|ap|sa|ca|me|af|il)-[a-z]+-\d$/.test(t))return null;
   return /^(?:[a-z]+)$/.test(m[1])&&m[2].length>=3?'account':'host';
  }
+ // Two letters that start no Dutch or English word, and the ones that do.
+ const initial=/^(?:[bcdfghjklmnpqrstvwxz]{2}|[aeiou]{2})/,begin=/^(?:b[lr]|c[hlr]|d[rw]|f[lr]|g[hlnr]|k[hlnr]|p[flhrs]|qu|r[h]|s[chjklmnpqtw]|t[hrsw]|v[lr]|w[hr]|zw|a[aeiu]|e[aeiu]|i[eo]|o[aeiou]|u[i])/;
  function scan(text){
   const out=[],named=[],facts=[];
   Fields.each(text,f=>{named.push(f);if(Roles.field(f.key)?.technical&&!/\s/.test(f.value.trim()))facts.push([f.start,f.start+f.value.length])});
@@ -77,14 +79,41 @@ const OutputVerifier=(()=>{
    if(!kind||!/^(?:svc|adm|sa|ext)[-_.][a-z]/i.test(m[0])&&(Roles.object(m[0])||Roles.port(m[0])||fact(m.index))||/^\s*(?:=|"\s*:)/.test(text.slice(end,end+8))||Roles.labelled(text.slice(Math.max(0,m.index-48),m.index),text.slice(end,end+24)))continue;
    add('medium',kind==='host'?'Possible device name':'Possible account name',m.index,end);
   }
+  // The form of a name in a place that says nothing about it, while its words do not belong
+  // to the vocabulary of logs. Nobody but the reader can decide what it is.
+  for(const m of text.matchAll(/(?<![\w.@\\/$%&=?-])[A-Za-z]\w*(?:[-_]\w+)*(?![\w@\\(-]|\.\w|\s?=(?!=)|["']\s*:)/g))
+   if(!/^[A-Z\d]+_(?:IP)?\d{3,}$/.test(m[0])&&Roles.doubtful(m[0])&&!fact(m.index)&&!Roles.labelled(text.slice(Math.max(0,m.index-48),m.index),text.slice(m.index+m[0].length,m.index+m[0].length+24)))add('medium',Roles.accountLike(m[0])?'Possible account name':'Possible device name',m.index,m.index+m[0].length);
+  // An initial in front of a surname makes a beginning that no word has: mvos, tloof.
+  for(const row of text.matchAll(/[^\r\n\u2028]+/g)){
+   if(row[0].length>2000)continue;
+   for(const m of row[0].matchAll(/(?<![\w[\].@\\/$%&=:"'-])([a-z])([a-z]{3,13})\d{0,3}(?![\w=(@\\/-]|\.\w|["']?\s*[:=])/g)){
+    const v=m[1]+m[2];
+    if(!initial.test(v)||begin.test(v)||!/^(?:[aeiou]|(?:sch|[bcdfgkpt][lr]|s[cklmnptw]|[bcdfghjklmnprstvwz]|ch|gh|kn|ph|qu|sh|th|tw|zw|vl|vr|wr|wh)[aeiouy])/.test(m[2])||!/[aeiouy][a-z]*[bcdfghjklmnpqrstvwxz]/.test(m[2])||Lexicon.known(v)||Lexicon.certain(m[2])||Products.known(v)||Roles.thing(v)||Roles.field(v))continue;
+    if((row[0].match(/(?<![\w=])[a-z]{2,}(?![\w=])/gi)||[]).length>3||/\b(?:by|door|for|voor|as|als|user|account|session|sessie|login) $/i.test(row[0].slice(0,m.index)))add('medium','Possible account name',row.index+m.index,row.index+m.index+m[0].length);
+   }
+  }
+  // A word with a capital right behind a masked name is often the rest of it.
+  for(const m of text.matchAll(/\[(?:PERSON|ORG|LOCATION|CLIENT)_\d+\] ((?:\p{Lu}\p{Ll}[\p{L}'\u2019-]+(?: |(?![\p{L}\d_])))+)(?!\s*[:=])/gu)){
+   const words=m[1].trim().split(' ');
+   if(!words.every(w=>Lexicon.certain(w)||Products.known(w)||Roles.field(w)))add('medium','Rest of a name',m.index+m[0].length-m[1].length,m.index+m[0].length-m[1].length+m[1].trim().length);
+  }
+  // One ordinary word that fills a slot of its own: |otter|, "-> otter", <otter>. A log
+  // word would explain itself there.
+  for(const m of text.matchAll(/(?:[|;\t] ?|(?:->|=>|<-|==>) |(?:^|[\s\]])<|\w\[)([a-z]{4,15})(?= ?[|;\t]|>(?:\s|$)|\]:| (?:::|->|<-)|\s*$)/gm)){
+   const v=m[1];
+   if(!Lexicon.certain(v)&&!Roles.thing(v)&&!Roles.field(v)&&!Products.known(v)&&!Roles.port(v)&&!/(?:ed|ing|ly|able|ible|ful|less|ion|tie|heid|ment|ity|ous|ive|al)$|^(?:ge|ver|be|ont|her|uit|aan|af|op|in)\w+(?:[dt]|en)$/.test(v)&&!fact(m.index+m[0].length-v.length))add('medium','Possible device name',m.index+m[0].length-v.length,m.index+m[0].length);
+  }
   // Two capitalised words with a number, such as CopperDesk7, and a role with a number.
-  for(const m of text.matchAll(/(?<![\w.@\\/$%&=:#-])(?:(?:[A-Z][a-z]{2,}){2,3}\d{1,3}|(?:bkp|backup|mail|web|db|app|term|vpn|srv|file|print|prn|rds|sql|mon|ldap|proxy|kiosk|kassa|balie|cam|nas|host|server)-?\d{1,3})(?![\w@\\-]|\.\w)/g))if(!fact(m.index)&&!Products.known(m[0])&&!Roles.object(m[0])&&!Roles.labelled(text.slice(Math.max(0,m.index-48),m.index),text.slice(m.index+m[0].length,m.index+m[0].length+24)))add('medium','Possible device name',m.index,m.index+m[0].length);
+  for(const m of text.matchAll(/(?<![\w.@\\/$%&=:#-])(?:(?:[A-Z][a-z]{2,}){2,3}\d{1,3}|(?:bkp|backup|mail|web|db|app|term|vpn|srv|file|print|prn|rds|sql|mon|ldap|cache|proxy|kiosk|kassa|balie|cam|nas|host|server)-?\d{1,3})(?![\w@\\-]|\.\w)/g))if(!fact(m.index)&&!Products.known(m[0])&&(!Roles.object(m[0])||/\d\d$/.test(m[0]))&&!Roles.labelled(text.slice(Math.max(0,m.index-48),m.index),text.slice(m.index+m[0].length,m.index+m[0].length+24)))add('medium','Possible device name',m.index,m.index+m[0].length);
   // "* mbos: account re-enabled": who or what a line of a list is about.
   for(const m of text.matchAll(/^[ \t]*(?:[-*\u2022][ ]+)?([A-Za-z][\w.-]{2,40})(?=: [^\s\d[])/gm)){const v=m[1];if(!Lexicon.certain(v)&&!Roles.field(v)&&!Roles.object(v)&&!Products.known(v)&&!Roles.port(v)&&(Lexicon.name(v)&&/^[a-z]/.test(v)||/\d/.test(v)&&/[a-z]{2}/i.test(v)||/^[a-z]{5,}$/.test(v)&&!Lexicon.known(v)))add('medium',/\d/.test(v)?'Possible device name':'Possible account name',m.index+m[0].length-v.length,m.index+m[0].length)}
   // An ordinary word right after "op" or "on" with nothing behind it: "staat klaar op juniper."
   for(const m of text.matchAll(/(?<![\w-])(?:op|vanaf|on|from|onto) ([a-z]{4,20})(?=[.,;:)]|\s*[\r\n\u2028]|\s*$| \()/g)){const v=m[1];if(!Lexicon.certain(v)&&!Roles.thing(v)&&!Roles.field(v)&&!Products.known(v)&&!/^(?:hold|demand|purpose|behalf|track|board|duty|premise|premises|vacation|leave|sight|schedule|average|paper|afstand|locatie|slot|zijn|haar|deze|mijn|onze|afroep|aanvraag|scratch|home|abroad|above|below|there|here|where|afwijkingen|orde|kantoor|vakantie|verzoek)$|(?:ing|day|dag|heid|ning|tie|ment)$/.test(v))add('medium','Possible device name',m.index+m[0].length-v.length,m.index+m[0].length)}
   // "saffron heeft nog een vraag": someone who does something at the start of a sentence.
   for(const m of text.matchAll(/(?<=^|[.!?:] |, |\n)([a-z][a-z.\d_-]{3,30})(?= (?:heeft|belde|belt|meldt|meldde|vraagt|vroeg|wil|zegt|zei|called|says|said|asked|reported|reports|wants|has not|hasn't|executes)\b)/g)){const v=m[1];if(!Lexicon.certain(v)&&!Roles.thing(v)&&!Roles.object(v)&&!Products.known(v))add('medium','Possible account name',m.index,m.index+v.length)}
+  // The same behind a word for an account, also when the name is a word of the log itself:
+  // "gebruiker otter krijgt", "account otter at".
+  for(const m of text.matchAll(new RegExp('(?<![\\w-])'+Roles.accountCue+'[ ]([a-z]{4,20})(?=[ ](?:is|was|has|had|heeft|had|krijgt|kan|kon|kreeg|werd|wordt|blijft|meldt|at|from|on|op|vanaf|bij|cannot|can|could|gets|got|keeps|after|na|sinds|since|tries|reset|gereset|geblokkeerd|locked|disabled|gewijzigd)\\b|[.,;:]?\\s*$)','gm'))){const v=m[1];if(!Lexicon.small(v)&&!Roles.identity(v)&&!/^(?:name|naam|policy|type|status|group|groep|management|beheer|lockout|creation|creatie|service|dienst|session|sessie|data|settings|instellingen|profile|profiel|roles?|rol|info|logs?|failed|success|disabled|locked|enabled|gesloten|geblokkeerd|aangemaakt|verwijderd|requests?|errors?|access|toegang|review|audit|sync|changes?|import|export|activity|details?)$|(?:ed|ing|tie|heid|ment|ion)$/.test(v))add('medium','Possible account name',m.index+m[0].length-v.length,m.index+m[0].length)}
   // "by saffron)": an ordinary word where an account belongs.
   for(const m of text.matchAll(/\b(?:[Bb]y|[Dd]oor|[Aa]s|[Aa]ls|[Vv]oor|[Ff]or) ([a-z]{4,20})(?=\s*(?:[|;)\]]|[\r\n\u2028]|$))/g)){const v=m[1];if(!Lexicon.certain(v)&&!Roles.thing(v)&&!Roles.field(v)&&!Products.known(v)&&!/(?:ing|day|dag|heid|ning|tie|ment|elf|elves)$/.test(v))add('medium','Possible account name',m.index+m[0].length-v.length,m.index+m[0].length)}
   // A word with a number behind a hyphen, such as basalt-09, that names no rule or phase.
@@ -107,7 +136,7 @@ const OutputVerifier=(()=>{
   }
   // Places that ask for a name. An ordinary word may be one there, so only the words that
   // every log uses are left out, and names that say they are a rule, a job or a release.
-  const readable=v=>v.length>1&&!Products.known(v)&&!/\.(?:exe|dll|sys|service|socket|sh|ps1|py|js)$/i.test(v)&&!Lexicon.certain(v)&&!Roles.object(v)&&!Roles.port(v)&&!/^[\d.,:%+-]+$/.test(v)&&!/^(?:localhost|any|all|self|other|yes|no|none|null|unknown|n\/a|mobile|tablet|phone|browser)$/i.test(v);
+  const readable=v=>v.length>1&&!Products.known(v)&&!/\.(?:exe|dll|sys|service|socket|sh|ps1|py|js)$/i.test(v)&&!Lexicon.certain(v)&&!Roles.fixed(v)&&!Roles.port(v)&&!/^[\d.,:%+-]+$/.test(v)&&!/^(?:localhost|any|all|self|other|yes|no|none|null|unknown|n\/a|mobile|tablet|phone|browser)$/i.test(v);
   for(const f of named){
    const role=Roles.field(f.key),v=f.value.trim(),first=(/^[^\s,;()[\]]+/.exec(v)||[''])[0].replace(/[.:]+$/,''),start=f.start+f.value.indexOf(v);
    if(!first||v[0]==='['||/[\\/=<>{}]/.test(first)||/^[\da-f-]{24,}$/i.test(first)||f.loose&&first.length<v.length&&!/[\d-]/.test(first))continue;
@@ -122,9 +151,9 @@ const OutputVerifier=(()=>{
   for(const h of Positions.hints(text))add('medium',h.type==='USER'?'Possible account name':'Possible device name',h.start,h.end);
 
   // A cue word followed by something that is not an ordinary word.
-  const unknown=v=>v.length>2&&!Products.known(v)&&!Roles.object(v)&&!Roles.port(v)&&!/\.(?:exe|dll|sys|service|socket|sh|ps1|py|js)$/i.test(v)&&/[a-z]/i.test(v)&&!Lexicon.known(v)&&!v.split(/[-_.]/).every(p=>!p||/^\d+$/.test(p)||codes.test(p)||Lexicon.known(p));
+  const unknown=v=>v.length>2&&!Products.known(v)&&!Roles.fixed(v)&&!Roles.port(v)&&!/\.(?:exe|dll|sys|service|socket|sh|ps1|py|js)$/i.test(v)&&/[a-z]/i.test(v)&&!Lexicon.known(v)&&!v.split(/[-_.]/).every(p=>!p||/^\d+$/.test(p)||codes.test(p)||Lexicon.known(p));
   each('high','Account after a cue word',/\b(?:account|gebruiker|user(?:name)?|login|inlog|owner|eigenaar|sudo:|for user|logname)[ \t]*[:=]?[ \t]+["']?([A-Za-z][\w.-]*[\w$])(?!\S*[=(\\\[])/gi,unknown);
-  each('medium','Device after a cue word',/\b(?:host|server|laptop|werkstation|workstation|computer|machine|toestel|systeem|device|vm|processing|towards|richting|isolated|geïsoleerd)[ \t]*[:=(]{0,2}[ \t]*["']?([A-Za-z][\w.-]*\w)(?!\S*[=(\\\[])/gi,unknown);
+  each('medium','Device after a cue word',/\b(?:host|server|laptop|werkstation|workstation|computer|machine|toestel|systeem|device|vm|processing|towards|richting|isolated|ge[ïi]soleerd)[ \t]*[:=(]{0,2}[ \t]*["']?([A-Za-z][\w.-]*\w)(?!\S*[=(\\\[])/gi,unknown);
   // Identity fields in JSON and key=value text whose value is still readable.
   each('high','Readable identity field',/["']?\b(?!(?:file|process|event|rule|policy|service|app|application|product|module|method|function|operation|task|schema|field|param|class|image|alert|signature|template|log|feature|resource_?group|display|activity|region|zone|workload|provider|os|agent_?type|user_?agent|user_?type|client_?app|device_?type|host_?type)\w*["']?[ \t]*[:=])(?:\w*(?:user|account|owner|caller|hostname|host|computer|machine|devicename|customer|klant|tenant|company|bedrijf|person|bucket|dnsdomain|upnsuffix|ntdomain|city|stad)(?:_?name)?|vm|creds?|contact|melder|aanvrager)["']?[ \t]*[:=][ \t]*["']?([A-Za-z\u00c0-\u024f][^"',;|\r\n\t{}\[\]=]{1,60})(?=["',;|\r\n\t}]|$|\s+\w+=)/gi,v=>!/^(?:true|false|null|none|unknown|n\/a|success\w*|failed|failure|local\w*|remote\w*)$/i.test(v.trim())&&v.trim().split(/\s+/).some(unknown));
 

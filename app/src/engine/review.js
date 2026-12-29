@@ -19,13 +19,13 @@ const Review=(()=>{
     visible.push({start:length,end:length+value.length,type:s.type});add(value);return;
    }
    if(s.ml)learned.push({engine:s.engine,start:s.start,end:s.end,output:length,label:s.label,score:s.score});
-   // An unquoted JSON number needs a quoted label. Restore removes only these quotes.
+   // An unquoted JSON number needs a quoted label, with escapes inside a JSON string. Restore removes only these quotes.
    if(s.type!=='SECRET'){
     if(s.quoted)quoted.push(reversible);reversible++;
     const list=pairs.get(s.label);if(list)list.push(value);else pairs.set(s.label,[value]);
    }
    counts[s.type]=(counts[s.type]||0)+1;kept.push(s);
-   add(s.quoted?'"'+s.label+'"':s.label);
+   add(s.quoted+s.label+s.quoted);
   });
   add(source.slice(at));
   const text=chunks.join('');

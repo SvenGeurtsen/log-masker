@@ -104,7 +104,7 @@ const SourceRules=(()=>{
   function machine(v,strong){
    if(v.length<2||/^[\d.,:%+-]+$/.test(v)||/[\/\\=<>{}"]/.test(v)||/^[\da-f-]{24,}$/i.test(v)||Lexicon.certain(v)||/^(?:localhost|any|all|self|other|yes|no|mobile|tablet|phone|browser|unmanaged|managed|multiple|various)$/i.test(v))return false;
    if(Roles.port(v)||Products.certain(v)||strong&&Products.known(v)&&/^[A-Z]+-?\d+$/.test(v)&&/^(?:ORA|MSB|NU|AADSTS|ERR|KB|CVE|CRC)/.test(v))return false;
-   return strong?!/^\d+$/.test(v):Roles.nameLike(v)&&!Roles.object(v);
+   return strong?!/^\d+$/.test(v):Roles.nameLike(v)&&!Roles.fixed(v);
   }
   // A field for a person holds an account, a full name, or both: "Mila Bos (mbos)".
   function people(start,v,key,loose){
@@ -113,7 +113,7 @@ const SourceRules=(()=>{
    if(/^\p{Lu}[\p{L}'’.-]*(?: (?:(?:van|de|der|den|het|ter|ten|te|el|al|von|la|le|di|da) ){0,3}\p{Lu}[\p{L}'’.-]*){1,3}$/u.test(v)){if(!v.split(' ').some(w=>/^(?:team|afdeling|department|group|groep|desk|support|helpdesk|servicedesk|service|system|systeem)$/i.test(w)))value('PERSON',start,v,key);return}
    let name=v;if(/\s/.test(v)){if(!loose)return;name=/^\S+/.exec(v)[0].replace(/[,.:]$/,'');if(!Roles.nameLike(name)||/^\p{Lu}\p{Ll}+$/u.test(name))return}
    // A job or a rule can start something too: triggered_by=nightly-sync.
-   if(Roles.object(name)&&/[-_.]/.test(name))return;
+   if(Roles.fixed(name)&&/[-_.]/.test(name))return;
    if(name.length<2||/^[\d.,:%+-]+$/.test(name)||/[\/=<>{}"]/.test(name)||Lexicon.certain(name)&&!Lexicon.name(name)||/^[\da-f-]{24,}$/i.test(name)||/^(?:cron|scheduler|automatic|automatisch|manual|handmatig|auto|self|any|all|yes|no|ja|nee)$/i.test(name))return;
    value('USER',start,name,key);
   }
@@ -137,11 +137,11 @@ const SourceRules=(()=>{
   // JSON strings, also when the document is escaped inside another string.
   for(const re of [/"([\w.@ -]{2,80})"\s*:\s*"((?:[^"\\]|\\.)*)(?=")/g,/\\"([\w.@ -]{2,80})\\"\s*:\s*\\"([^"]*?)(?=\\")/g])
    for(const m of text.matchAll(re)){const t=typeFor(m[1]);if(t)value(t,at(m,2),m[2],m[1])}
-  for(const m of text.matchAll(/"(deviceDetail|host|user|agent|observer|device|workstation|endpoint)"\s*:\s*\{([^{}]*)/gi)){
+  for(const m of text.matchAll(/"(deviceDetail|host|user|agent|observer|device|workstation|endpoint)"\s*:\s*\{(?=([^{}]*))/gi)){
    const kind=/^user$/i.test(m[1])?'USER':'HOST';
    for(const f of m[2].matchAll(/"(name|displayName|hostname|domain|full_name)"\s*:\s*"((?:[^"\\]|\\.)*)(?=")/g)){
     const t=f[1]==='domain'?'DOMAIN':f[1]==='full_name'||(kind==='USER'&&f[1]==='displayName')?'PERSON':kind;
-    value(t,at(m,2)+f.index+f[0].length-f[2].length,f[2],m[1]+'.'+f[1]);
+    value(t,m.index+m[0].length+f.index+f[0].length-f[2].length,f[2],m[1]+'.'+f[1]);
    }
   }
   // key=value lines. CEF and LEEF values may contain spaces.
@@ -207,16 +207,19 @@ const SourceRules=(()=>{
   // Syslog sender: RFC 3164 with optional year, RFC 5424 and ISO timestamps.
   for(const m of text.matchAll(/^(?:<\d{1,3}>)?(?:1 )?(?:(?:Jan|Feb|Mar|Apr|May|Jun|Jul|Aug|Sep|Oct|Nov|Dec) {1,2}\d{1,2}(?: \d{4})? \d\d:\d\d:\d\d(?:\.\d+)?|\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d(?:\.\d+)?(?:Z|[+-]\d\d:?\d\d)) ([a-z0-9][\w.-]{0,252})(?= (?:: ?%|%[A-Z][A-Z\d_]*-\d-|[\w./()-]{1,48}(?:\[\d+\])?:|CEF:|LEEF:|(?<=^<\d{1,3}>1 \S+ \S+ )[\w./-]{1,48} (?:\d+|-) ))/gim))
    if(!/^(?:info|warn\w*|error|debug|trace|fatal|notice)$/i.test(m[1]))value('HOST',at(m,1),m[1],'Syslog sender');
+  // The same with a date, a space and a time. A program with its process number behind the
+  // name tells it apart from "2026-03-01 10:00:00 worker started".
+  for(const m of text.matchAll(/^\d{4}-\d\d-\d\d[ T]\d\d:\d\d:\d\d(?:[.,]\d+)?(?: ?(?:Z|[+-]\d\d:?\d\d))? ([A-Za-z][\w.-]{1,62})(?= [A-Za-z][\w./-]{0,47}\[\d+\]:)/gm))if(!Lexicon.certain(m[1])&&!Roles.fixed(m[1]))value('HOST',at(m,1),m[1],'Syslog sender');
   rewritten(text,known,put);
   // The word after a classic syslog time is the sender, whatever program follows.
-  for(const m of text.matchAll(/^(?:<\d{1,3}>)?(?:Jan|Feb|Mar|Apr|May|Jun|Jul|Aug|Sep|Oct|Nov|Dec) {1,2}\d{1,2} \d\d:\d\d:\d\d ([A-Za-z][\w.-]{1,62})(?= [\w%<[])/gm))if(!Lexicon.certain(m[1])&&!Products.known(m[1])&&!Roles.object(m[1])&&!Roles.thing(m[1]))value('HOST',at(m,1),m[1],'Syslog sender');
+  for(const m of text.matchAll(/^(?:<\d{1,3}>)?(?:Jan|Feb|Mar|Apr|May|Jun|Jul|Aug|Sep|Oct|Nov|Dec) {1,2}\d{1,2} \d\d:\d\d:\d\d ([A-Za-z][\w.-]{1,62})(?= [\w%<[])/gm))if(!Lexicon.certain(m[1])&&!Products.known(m[1])&&!Roles.fixed(m[1])&&!Roles.thing(m[1]))value('HOST',at(m,1),m[1],'Syslog sender');
   // Cisco devices: optional sequence number, name, time, then %FACILITY-SEVERITY-CODE.
   for(const m of text.matchAll(/^(?:<\d{1,3}>)?(?:\d+: )?([A-Za-z][\w.-]{1,62})(?=: [*.]?(?:\w{3} {1,2}\d{1,2}|\d{4}-)[^%\r\n]{0,40}%[A-Z][A-Z\d_]*-\d-)/gm))value('HOST',at(m,1),m[1],'Syslog sender');
   // NetScaler: date, zone, name, packet engine. SonicWall: id=name sn=serial.
   for(const re of [/ \d\d:\d\d:\d\d GMT ([A-Za-z][\w.-]{1,62})(?= \d+-PPE-\d)|:\d\d:\d\d:\d\d GMT ([A-Za-z][\w.-]{1,62})(?= \d+-PPE-\d)/g,/(?<![\w.-])id=([A-Za-z][\w.-]{1,62})(?= sn=[\dA-F]{8,})/g])
    for(const m of text.matchAll(re)){const v=m[1]||m[2];value('HOST',m.index+m[0].length-v.length,v,'Appliance name')}
   // IIS and similar: date, time, name, address.
-  for(const m of text.matchAll(/^\d{4}-\d\d-\d\d[ T]\d\d:\d\d:\d\d(?:[.,]\d+)?Z? ([A-Za-z][\w.-]{1,62})(?= (?:\d{1,3}\.){3}\d{1,3}\b)/gm))if(Roles.nameLike(m[1])&&!Roles.object(m[1])&&!Roles.port(m[1]))value('HOST',at(m,1),m[1],'Name next to an address');
+  for(const m of text.matchAll(/^\d{4}-\d\d-\d\d[ T]\d\d:\d\d:\d\d(?:[.,]\d+)?Z? ([A-Za-z][\w.-]{1,62})(?= (?:\d{1,3}\.){3}\d{1,3}\b)/gm))if(Roles.nameLike(m[1])&&!Roles.fixed(m[1])&&!Roles.port(m[1]))value('HOST',at(m,1),m[1],'Name next to an address');
   SourceLayouts.each(text,value,put,protect,technical,facts.has);
  }
 

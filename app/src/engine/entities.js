@@ -93,7 +93,7 @@ const Entities=(()=>{
    if(/[\d_.-]/.test(k)&&/[a-z\d]{3}/.test(k)?k.length>=4:k.length>=5&&!IC.isWord(k))single.set(k,type);
    // An ordinary word in a named field, such as user=paprika. Repeated only in that spelling,
    // and never for the words that every log uses.
-   else if(sure&&k.length>=3&&['USER','HOST','FIREWALL'].includes(type)&&!Lexicon.certain(v)&&!Roles.object(v))exact.set(v,type);
+   else if(sure&&k.length>=3&&['USER','HOST','FIREWALL'].includes(type)&&!Lexicon.certain(v)&&!Roles.fixed(v))exact.set(v,type);
    return true;
   };
   evidence.forEach(([t,v,kind])=>{if(!learn(t,v,kind==='sure')&&['PERSON','ORG'].includes(t)&&policy[t]!==false&&phrase.test(v)&&v.length>=6)phrases.set(v,t)});

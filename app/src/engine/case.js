@@ -99,7 +99,7 @@ const CaseTools = (() => {
     for(const key of [...workspace.labels.keys()])if(lower.has(key.slice(key.indexOf('/')+1).toLowerCase()))workspace.labels.delete(key);
     const notes=docs.map(text=>/\b(?:amsi_event|script_engine\s*:|script_block\s*:)/i.test(text)?['Review embedded script literals for sensitive values before sharing']:[]);
     if(options.secretValues.size&&!options.reserved)notes[0].push('A credential was reused elsewhere in this project. Every match is redacted');
-    const plain=s=>({type:s.type,start:s.start,end:s.end,label:s.label,quoted:!!s.quoted,field:s.field,agreement:s.agreement,scope:s.scope,origin:s.origin,ml:s.detector==='ner',engine:s.engine||'Context',score:s.score,sure:!!s.sure,hex:s.hex});
+    const plain=s=>({type:s.type,start:s.start,end:s.end,label:s.label,quoted:s.quoted||'',field:s.field,agreement:s.agreement,scope:s.scope,origin:s.origin,ml:s.detector==='ner',engine:s.engine||'Context',score:s.score,sure:!!s.sure,hex:s.hex});
     return {spans:spans.map(list=>list.map(plain)),notes,secrets:[...all],seed:{labels:[...workspace.labels],networks:[...workspace.networks],counters:[...workspace.counters]}};
   }
   // Is a credential still readable or reversible outside its own spans?

@@ -5,9 +5,13 @@
 const KnownSource=(()=>{
  const time=/\d{4}[-/.]\d{1,2}[-/.]\d{1,2}(?:[T ]\d{1,2}:\d\d(?::\d\d)?(?:[.,]\d+)?)?(?:\s?(?:Z|UTC|GMT|CES?T|[+-]\d\d:?\d\d))?|\b\d{1,2}[-/.]\d{1,2}[-/.]\d{2,4}\b|\b(?:Mon|Tue|Wed|Thu|Fri|Sat|Sun),?\s|\b(?:Jan|Feb|Mar|Apr|May|Jun|Jul|Aug|Sep|Oct|Nov|Dec)[a-z]*\.? {1,2}\d{1,2}(?:,? \d{4})?|\b\d{1,2}:\d\d(?::\d\d)?(?:[.,]\d+)?(?:\s?[AP]M|Z)?/g;
  const label=/\[(?:[A-Z0-9]+_(?:IP)?\d{3,}|REDACTED)\]/g;
- const literal=/^(?:|true|false|null|none|yes|no|ja|nee|on|off|n\/a|-|unknown|onbekend)$/i;
+ const literal=/^(?:|true|false|null|none|yes|no|ok|ja|nee|on|off|up|n\/a|-|unknown|onbekend)$/i;
  // Text that cannot be a name: every word belongs to the vocabulary of logs.
  const plain=v=>v.replace(label,' ').split(/[^\p{L}\d]+/u).every(w=>!w||/^\d/.test(w)||w.length<2||Lexicon.certain(w)||Products.certain(w));
+ // What may stand between the name of a field and its value.
+ const joined=/^s?["'\s:=>[({<]*(?:(?:value|val|content)\s*=\s*["'])?$/i;
+ // A label that holds only a part of a name: [HOST_001]-78, j[USER_002].
+ const torn=/\[(?:HOST|FIREWALL|USER|PERSON|ORG|CLIENT|EMAIL|DOMAIN)_\d{3,}\][-_]?[\p{L}\d]|(?<!\\|[\p{L}\d])(?:[\p{L}\d]{2,}|(?!\\)[\p{L}\d])\[(?:HOST|FIREWALL|USER|PERSON|ORG|CLIENT|EMAIL|DOMAIN)_\d{3,}\]/u;
  function field(f){
   const v=f.value.replace(label,'').trim();
   if(!/\p{L}/u.test(v)||literal.test(v))return true;
@@ -15,26 +19,23 @@ const KnownSource=(()=>{
   if(role&&!role.technical)return false;
   if(plain(v))return !!role;
   // The name of a rule or a job is only explained in a field for rules and jobs.
-  return !!role&&/^[\w.:+-]+$/.test(v)&&(Roles.port(v)||Products.known(v)||Roles.object(v)&&Roles.kindOfThing(f.key));
+  return !!role&&/^[\w.:+-]+$/.test(v)&&(Roles.port(v)||Products.known(v)||Roles.fixed(v)&&Roles.kindOfThing(f.key));
  }
  // The first line that is not explained, or 0.
  function firstUnknown(text,depth=0){
   const done=[];
   const put=(a,b)=>{if(b>a)done.push([a,b])};
+  // The name of a field belongs to the value right behind it: key="x", <key>x, "key":["x".
+  // A name further away belongs to another value, and what lies between is not explained.
   const accept=f=>{
-   const start=f.start,end=start+f.value.length;
-   if(field(f)){
-    // The key in front belongs to the field.
-    const before=text.slice(Math.max(0,start-80),start),key=before.lastIndexOf(f.key);
-    put(key<0?start:start-before.length+key,end);
-   }
+   if(!field(f))return;
+   const start=f.start,before=text.slice(Math.max(0,start-80),start),name=f.inner||f.key,key=before.toLowerCase().lastIndexOf(name.toLowerCase());
+   put(key>=0&&joined.test(before.slice(key+name.length))?start-before.length+key:start,start+f.value.length);
   };
   Fields.each(text,accept);
-  // A header explains itself when every column is classified.
-  const columns=new Set();
-  Fields.table(text,f=>{columns.add(f.key);accept({...f,key:f.key})});
-  const head=new Set([...columns].flatMap(c=>c.match(/[\p{L}][\p{L}\d_.-]*/gu)||[]));
-  const inner=depth<3&&LogFormats.unpack(text);
+  // A cell only explains itself. The name of a column is judged on its own.
+  Fields.table(text,f=>{if(field(f))put(f.start,f.start+f.value.length)},c=>{if(Roles.field(c.key)||plain(c.key))put(c.start,c.start+c.key.length)});
+  const inner=depth<5&&LogFormats.unpack(text);
   if(inner&&!firstUnknown(inner.text,depth+1))for(const [a,b] of inner.ranges)put(a,b);
   // A field that holds nothing but a label.
   for(const m of text.matchAll(/[A-Za-z][\w.-]{0,60}["']?\s*[:=]\s*["'(<]?(?=\[(?:[A-Z0-9]+_(?:IP)?\d{3,}|REDACTED)\])/g))put(m.index,m.index+m[0].length);
@@ -48,10 +49,8 @@ const KnownSource=(()=>{
    const from=row.index,to=from+row[0].length;let rest='',at=from;
    while(k<done.length&&done[k][1]<=from)k++;
    for(let i=k;i<done.length&&done[i][0]<to;i++){if(done[i][0]>at)rest+=text.slice(at,done[i][0]);rest+=' ';at=Math.max(at,Math.min(to,done[i][1]))}
-   rest=(rest+text.slice(at,to)).replace(label,' ').replace(time,' ').replace(/<\/?[A-Za-z][\w:.-]*|\\[nrt"]/g,' ');
-   // The header of a table.
-   const words=rest.match(/[\p{L}][\p{L}\d_.-]*/gu)||[];
-   if(words.length&&!words.every(w=>w.length<2||literal.test(w)||head.has(w)))return number;
+   rest=(rest+text.slice(at,to)).replace(label,' ').replace(time,' ').replace(/<\/?[A-Za-z][\w:.-]*(?:\s+(?:[Nn]ame|[Kk]ey|[Ff]ield|[Ii][Dd])(?=\s*=))?|\\[nrt"]/g,' ');
+   if((rest.match(/[\p{L}][\p{L}\d_.-]*/gu)||[]).some(w=>w.length>1&&!literal.test(w))||torn.test(row[0]))return number;
   }
   return 0;
  }

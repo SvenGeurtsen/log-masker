@@ -58,13 +58,28 @@ const LogFormats = (() => {
     try { JSON.parse(text); return true; } catch { return false; }
   }
 
+  // JSON that a string of the source holds must stay readable as well, on every level.
+  function same(a, b) {
+    if (typeof a==='string') {
+      if (!/^\s*[{[]/.test(a)) return true;
+      let inner;try { inner=JSON.parse(a); } catch { return true; }
+      try { return same(inner,JSON.parse(b)); } catch { return false; }
+    }
+    if (!a||typeof a!=='object') return true;
+    if (!b||typeof b!=='object') return false;
+    const x=Object.values(a),y=Object.values(b);
+    return x.length===y.length&&x.every((v,i)=>same(v,y[i]));
+  }
+  const holds=s=>/"\s*[{[]\s*(?:\\"|[{[])/.test(s);
+  const intact=(a,b)=>json(b)&&(!holds(a)||same(JSON.parse(a),JSON.parse(b)));
+
   function validate(source, output) {
     if (!/^\s*[{[]/m.test(source)) return;
     if (json(source)) {
-      if (json(output)) return;
+      if (intact(source,output)) return;
     } else {
       const lines = output.split('\n');
-      const bad=source.split('\n').findIndex((s,i) => json(s) && !json(lines[i] || ''));
+      const bad=source.split('\n').findIndex((s,i) => json(s) && !intact(s,lines[i] || ''));
       if (bad<0) return;
       throw RangeError('Masking would break the JSON on line '+(bad+1)+'. Check custom terms that match JSON syntax.');
     }
@@ -199,30 +214,86 @@ const LogFormats = (() => {
     }};
   }
 
+  // A letter with a diacritic counts as a letter in the rules, so tom\u00e1s reads as one word.
+  // Every character keeps its place. The models read the text as it is.
+  const accents=/[\u00c0-\u024f\u1e00-\u1eff]/g,special={'\u00f8':'o','\u00d8':'O','\u0142':'l','\u0141':'L','\u0111':'d','\u0110':'D','\u00f0':'d','\u00d0':'D','\u00df':'s','\u00e6':'a','\u00c6':'A','\u0153':'o','\u0152':'O','\u00fe':'t','\u00de':'T','\u0131':'i','\u00d7':'\u00d7','\u00f7':'\u00f7'};
+  const fold=s=>s.replace(accents,c=>{const d=special[c]||c.normalize('NFD')[0];return d.length===1?d:c});
+
+  // The escapes of JSON texts inside JSON strings, as ranges of the source per level. On
+  // the second level \\\" is one quote, and a mask that cuts it breaks the inner text.
+  function nested(source, from, to) {
+    const levels=[],areas=[],marks=[];
+    const walk=(text,first,last,depth)=>{
+      let start=-1;
+      for (let i=0;i<text.length;i++) {
+        const c=text.charCodeAt(i);
+        if (c===92&&start>=0) { i++;continue; }
+        if (c!==34) continue;
+        if (start<0) { start=i+1;continue; }
+        const a=start,b=i;start=-1;
+        if (depth>8||b-a<4||!/^\s*[{[]/.test(text.slice(a,a+40))||text.indexOf('\\"',a)<0&&text.indexOf('\\',a)<0) continue;
+        const out=[],s=[],e=[],units=[];
+        for (let k=a;k<b;k++) {
+          if (text[k]!=='\\') { out.push(text[k]);s.push(first(k));e.push(last(k));continue; }
+          const n=text[k+1]==='u'?6:2;
+          out.push(n===6?String.fromCharCode(parseInt(text.slice(k+2,k+6),16)):plain[text[k+1]]||text[k+1]);
+          s.push(first(k));e.push(last(k+n-1));k+=n-1;
+        }
+        const inner=out.join('');
+        if (!json(inner)) continue;
+        areas.push([first(a),last(b-1),depth]);
+        for (const m of inner.matchAll(/\\(?:u[\da-f]{4}|[^u])|"/gi)) if (m[0]==='"') marks.push(s[m.index]);else units.push({start:s[m.index],end:e[m.index+m[0].length-1],letter:m[0].length===6});
+        if (units.length) (levels[depth]||(levels[depth]=[])).push(...units);
+        walk(inner,k=>s[k],k=>e[k],depth+1);
+      }
+    };
+    const text=source.slice(from,to);
+    if (holds(text)) walk(text,k=>from+k,k=>from+k+1,1);
+    marks.sort((a,b)=>a-b);
+    // mark: the first quote of an inner text from a place on. find: the escape around a place.
+    return {areas,mark(at) {
+      let l=0,h=marks.length;while (l<h) { const m=(l+h)>>1;if (marks[m]<at) l=m+1;else h=m; }
+      return marks[l]??Infinity;
+    },find(at) {
+      for (let d=levels.length-1;d>0;d--) {
+        const list=levels[d]||[];let l=0,h=list.length;
+        while (l<h) { const m=(l+h)>>1;if (list[m].end<=at) l=m+1;else h=m; }
+        if (l<list.length&&list[l].start<at) return list[l];
+      }
+      return null;
+    }};
+  }
+
   // Escapes in JSON strings, such as \" and \u00e9. A mask may not start or end inside one.
   function escapes(source) {
-    let whole=null,from=0,to=-1,strict=false;
+    let whole=null,from=0,to=-1,strict=false,deeper=null;
     const inside=at=>{
-      if (whole??=json(source)) return true;
+      if (whole??=json(source)) { if (to<0) { to=source.length;deeper=null; }return true; }
       if (at<from||at>=to) {
         from=source.lastIndexOf('\n',at-1)+1;to=source.indexOf('\n',at);if (to<0) to=source.length;
-        strict=jsonLine(source.slice(from,to));
+        strict=jsonLine(source.slice(from,to));deeper=null;
       }
       return strict;
     };
+    const inner=at=>{ if (!inside(Math.max(0,at-1))) return null;return deeper??=nested(source,from,to); };
+    // How many JSON strings with JSON surround this place?
+    const depth=at=>{ const n=inner(at);return n?n.areas.reduce((d,[a,b,k])=>a<=at&&at<=b?Math.max(d,k):d,0):0; };
     const odd=at=>{let n=0;while(source[at-n]==='\\')n++;return n%2===1};
     // The escape around a position, or null when the position is a normal border.
     const around=at=>{
+      const near=source.slice(Math.max(0,at-40),at+1).includes('\\\\')&&inner(at)?.find(at);
+      if (near) return near;
       if (source[at-1]==='\\'&&odd(at-1)&&inside(at-1)) return {start:at-1,end:at+(source[at]==='u'?5:1),letter:source[at]==='u'};
       for (let k=2;k<=5;k++) if (source[at-k+1]==='u'&&source[at-k]==='\\') return odd(at-k)&&inside(at-k)?{start:at-k,end:at-k+6,letter:true}:null;
       return null;
     };
     // The closing quote of the string around a value, or -1.
     const quote=(from,to)=>{
+      if (source.slice(from,to).includes('\\"')&&inner(from)) { const q=deeper.mark(from);if (q<to) return q; }
       for (let q=from;q<to;q++) if (source.charCodeAt(q)===34&&!odd(q-1)) return inside(q)?q:-1;
       return -1;
     };
-    return {around,quote,fit(span){
+    return {around,quote,depth,fit(span){
       const a=around(span.start),b=around(span.end);
       if (a) span.start=a.letter?a.start:a.end;
       if (b) span.end=b.letter?b.end:b.start;
@@ -230,7 +301,7 @@ const LogFormats = (() => {
     }};
   }
 
-  return {csv,validate,escapes,flat,unpack};
+  return {csv,validate,escapes,flat,fold,unpack};
 })();
 if (typeof module !== 'undefined') module.exports = LogFormats;
 

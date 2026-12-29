@@ -11,7 +11,7 @@ const OutputCheck=(()=>{
  // context: {visible, keep, dictionary, secrets, catalog, off}. dictionary maps masked
  // values in lower case to their type.
  function run(finished,context={}){
-  const text=LogFormats.flat(finished);
+  const text=LogFormats.flat(finished),folded=LogFormats.fold(text);
   const {visible=[],keep=null,dictionary=new Map(),secrets=new Set(),catalog=null,off=()=>false}=context;
   const lines=[0];for(let i=text.indexOf('\n');i>=0;i=text.indexOf('\n',i+1))lines.push(i+1);
   const groups=new Map(),taken=[];
@@ -50,8 +50,8 @@ const OutputCheck=(()=>{
   const seen=[],verify=(part,place,depth)=>{
    // Messages in another notation are read as the original text. What surrounds them is
    // read here, so a sentence in a cell is not judged twice.
-   const inner=depth<3&&LogFormats.unpack(part),own=inner?inner.ranges:[];
-   for(const f of OutputVerifier.scan(LogFormats.flat(part))){
+   const inner=depth<5&&LogFormats.unpack(part),own=inner?inner.ranges:[];
+   for(const f of OutputVerifier.scan(LogFormats.fold(LogFormats.flat(part)))){
     if(f.level!=='critical'&&hits(own,f.start,f.end)&&own[placeIn(own,f.start)][0]<=f.start)continue;
     const p=place(f.start,f.end);if(p)seen.push({...f,start:p[0],end:p[1]});
    }
@@ -71,18 +71,18 @@ const OutputCheck=(()=>{
   }
   if(catalog)CustomerNames.each(text,catalog,m=>{if(!/\[[A-Z0-9]+_\d*$/.test(text.slice(Math.max(0,m.start-12),m.start)))flag('high','Known customer',m.start,m.end,'CLIENT')});
   // Fixed formats and named fields, read back from the output.
-  const technical=XDR.scan(text);
+  const technical=XDR.scan(folded);
   for(const m of text.matchAll(/(?<![\w:])(?=[\da-f]{0,4}:)[\da-f:.]{4,45}(?![\w:])/gi)){const a=LogMasker.parseIP(m[0]);if(a&&!technical.inTech(m.index,m.index+m[0].length))flag('high','IP address',m.index,m.index+m[0].length,a.scope)}
-  IdentityRules.scan(text,null,m=>{if(m.type==='SECRET')flag('critical','Readable credential',m.start,m.end,'SECRET');else flag('high',kinds[m.type]||m.type,m.start,m.end,m.scope||m.type)});
+  IdentityRules.scan(folded,null,m=>{if(m.type==='SECRET')flag('critical','Readable credential',m.start,m.end,'SECRET');else flag('high',kinds[m.type]||m.type,m.start,m.end,m.scope||m.type)});
   for(const m of text.matchAll(/\b(?:password|secret|authorization|access_token|api[_-]?key|client_secret)["']?[ \t]*[:=][ \t]*("[^"\r\n]*"|'[^'\r\n]*'|(?:bearer|basic)[ \t]+[^\s,;}"']+|[^\s,;}]+)/gi)){
    const v=m[1].replace(/^["']|["'\\]+$/g,'');
    if(/^(?:null|true|false|\d{1,2}|\*+|\$[\w({].*|%\w+%|<[^>]*>)$/i.test(v)||/\[REDACTED\]/.test(v)||v.length<3||Lexicon.known(v))continue;
    flag('critical','Readable credential',m.index+m[0].length-m[1].length,m.index+m[0].length,'SECRET');
   }
-  SourceRules.each(text,null,m=>flag('high',kinds[m.type]||'Readable identity field',m.start,m.end,m.scope||m.type),()=>{},()=>{});
-  for(const h of IC.inspect(text).hits)if(!Roles.field(h.key)?.technical)flag('medium',kinds[h.type]||h.type,h.start,h.end,h.type);
+  SourceRules.each(folded,null,m=>flag('high',kinds[m.type]||'Readable identity field',m.start,m.end,m.scope||m.type),()=>{},()=>{});
+  for(const h of IC.inspect(folded).hits)if(!Roles.field(h.key)?.technical)flag('medium',kinds[h.type]||h.type,h.start,h.end,h.type);
   // Layouts that a vendor parser could not follow are worth knowing, but are no leak.
-  for(const f of SocFields.scan(text).issues)flag('info',f.label,f.start,Math.min(text.length,f.start+1));
+  for(const f of SocFields.scan(folded).issues)flag('info',f.label,f.start,Math.min(text.length,f.start+1));
   return [...groups.values()].sort((a,b)=>severityOrder.indexOf(a.severity)-severityOrder.indexOf(b.severity)||b.count-a.count);
  }
  return {run};

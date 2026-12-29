@@ -23,7 +23,8 @@ const LogMasker = (() => {
   const token = /\[[A-Z0-9]+_(?:IP)?\d{3,}\]/g;
 
   function scan(original, extra, policy) {
-    const source=LogFormats.flat(original),escapes=LogFormats.escapes(original);
+    // The rules read text, in which letters with a diacritic are plain letters.
+    const source=LogFormats.flat(original),text=LogFormats.fold(source),escapes=LogFormats.escapes(original);
     const matches = [];
     function record(match) {
       if (matches.length >= (policy.workspace ? 2000000 : 40000)) throw RangeError('Too many matches. Split the input.');
@@ -47,7 +48,7 @@ const LogMasker = (() => {
       matches.push(match);
     }
     function consider(type, start, end) {
-      const field = source.slice(start, end);
+      const field = text.slice(start, end);
       if (['USER','HOST','DOMAIN'].includes(type) && ip.parse(field)) return;
       if (type === 'USER' && /^[\w.%+-]+@[\w.-]+\.[a-z]{2,}$/i.test(field)) return;
       if (type === 'HOST') {
@@ -70,10 +71,10 @@ const LogMasker = (() => {
     }
     customers.each(source,policy.catalog,record);
     const fieldBarriers=[],eventFields=[];
-    SourceRules.each(source,policy.known,record,(a,b)=>fieldBarriers.push([a,b]),(a,b)=>eventFields.push([a,b]));
-    if (policy.extended) extended.scan(source,policy.known,record);
-    SecretRules.each(source,record);
-    PersonalRules.each(source,record);
+    SourceRules.each(text,policy.known,record,(a,b)=>fieldBarriers.push([a,b]),(a,b)=>eventFields.push([a,b]));
+    if (policy.extended) extended.scan(text,policy.known,record);
+    SecretRules.each(text,record);
+    PersonalRules.each(text,record);
     // A credential found anywhere in the project is redacted at every other position.
     for (const value of policy.secretValues||[]) {
       if (value.length<6) continue;
@@ -81,7 +82,7 @@ const LogMasker = (() => {
         if (!/[\p{L}\d]/u.test(source[at-1]||'') && !/[\p{L}\d]/u.test(source[at+value.length]||'')) record({type:'SECRET',start:at,end:at+value.length});
     }
     // Explicit vendor fields take precedence over guesses from surrounding prose.
-    for(const m of source.matchAll(/\b((?:tenant|company|customer|client|org(?:ani[sz]ation)?|klant)[ _-]?(?:name|naam|display[ _-]?name)|(?:firewall|fw|device|gateway)[ _-]?(?:name|hostname)|(?:device|firewall)[ _-]?serial(?:[ _-]?number)?)["']?[ \t]*[:=][ \t]*(?:"([^"\r\n]{2,96})"|'([^'\r\n]{2,96})'|([\p{L}\d][\p{L}\d_.-]{1,95}))/giu)){
+    for(const m of text.matchAll(/\b((?:tenant|company|customer|client|org(?:ani[sz]ation)?|klant)[ _-]?(?:name|naam|display[ _-]?name)|(?:firewall|fw|device|gateway)[ _-]?(?:name|hostname)|(?:device|firewall)[ _-]?serial(?:[ _-]?number)?)["']?[ \t]*[:=][ \t]*(?:"([^"\r\n]{2,96})"|'([^'\r\n]{2,96})'|([\p{L}\d][\p{L}\d_.-]{1,95}))/giu)){
       const val=m[2]||m[3]||m[4],start=m.index+m[0].length-val.length-(m[4]?0:1);
       // "deviceName" in JSON is an endpoint, "device_name" and "Device Name" a firewall.
       const type=/serial/i.test(m[1])?'SERIAL':/^device(?:Name|Hostname)$/.test(m[1])?'HOST':/^(?:firewall|device|fw|gateway)/i.test(m[1])?'FIREWALL':'ORG';
@@ -95,12 +96,12 @@ const LogMasker = (() => {
           record({type:'SERIAL',start,end:start+m[1].length,field:'Device serial'});
       }
     }
-    for(const m of source.matchAll(/\b(?:account|user|gebruiker)\s+([\w.%-]{2,64})(?=\s+(?:authenticated|logged (?:in|on|out)|signed in|failed to|heeft zich|is ingelogd)\b)/gi)){
+    for(const m of text.matchAll(/\b(?:account|user|gebruiker)\s+([\w.%-]{2,64})(?=\s+(?:authenticated|logged (?:in|on|out)|signed in|failed to|heeft zich|is ingelogd)\b)/gi)){
       const start=m.index+m[0].length-m[1].length;
       if(!/^(?:name|status|login|account|user|authentication)$/i.test(m[1]))consider('USER',start,start+m[1].length);
     }
-    const schema = soc.scan(source);
-    const xdr=XDR.scan(source);
+    const schema = soc.scan(text);
+    const xdr=XDR.scan(text);
     for(const m of source.matchAll(/\b(?:password|passwd|api[_-]?key|client_secret|access_token|secret|token)\b[ \t]*[:=][ \t]*""([^"\r\n]+)""/gi)){
       const end=m.index+m[0].length-2;
       record({type:'SECRET',start:end-m[1].length,end});
@@ -113,7 +114,7 @@ const LogMasker = (() => {
       if(['firewall','serial'].includes(f.category))record({type:f.category.toUpperCase(),start:f.start,end:f.end,field:f.label});
       else consider(f.category.toUpperCase(),f.start,f.end);
     }
-    formats.csv(source,(t,a,b)=>{if(!xdr.inRow(a,b)||t==='SECRET')consider(t,a,b)});
+    formats.csv(text,(t,a,b)=>{if(!xdr.inRow(a,b)||t==='SECRET')consider(t,a,b)});
     for(const m of source.matchAll(/(?<![\w.-])(?:desktop-[a-z0-9]{4,20}|laptop-[a-z0-9]{4,20}|kiosk[-_]?\d{1,6})(?![\w.-])/gi))
       if(!/(?:user(?:name)?|account|org|company|customer)["' \t]*[:=]["' \t]*$/i.test(source.slice(Math.max(0,m.index-40),m.index)))
         consider('HOST',m.index,m.index+m[0].length);
@@ -126,7 +127,7 @@ const LogMasker = (() => {
       }
     }
     for (const [type, pattern] of rules) {
-      for (const hit of source.matchAll(pattern)) {
+      for (const hit of text.matchAll(pattern)) {
         const value = hit[1] ?? hit[0];
         const quoted = /^["']/.test(value);
         const trim = quoted ? 1 : 0;
@@ -136,18 +137,18 @@ const LogMasker = (() => {
         consider(type, start, end);
       }
     }
-    const info=IC.inspect(source);
+    const info=IC.inspect(text);
     for(const f of eventFields)fieldBarriers.push(f);
     eventFields.sort((a,b)=>a[0]-b[0]);
     const inEventField=(a,b)=>{let l=0,h=eventFields.length;while(l<h){const m=(l+h)>>1;if(eventFields[m][1]<=a)l=m+1;else h=m}return l<eventFields.length&&eventFields[l][0]<b};
     // Standalone FQDNs can start with technical words like vpn or dns.
-    for(const m of source.matchAll(/(?<![\w.@-])(?:[a-z\d](?:[a-z\d-]{0,61}[a-z\d])?\.){2,}[a-z]{2,63}(?![\w.-]|\.\w)/gi)){
+    for(const m of text.matchAll(/(?<![\w.@-])(?:[a-z\d](?:[a-z\d-]{0,61}[a-z\d])?\.){2,}[a-z]{2,63}(?![\w.-]|\.\w)/gi)){
       if(m[0].length>253||/\.(?:exe|dll|log|xml|json|txt|csv|bat|cmd|conf|yaml|js|py|ps1|zip|gz|html|sys|bin|ini|sh|pdf)$/i.test(m[0])||!DomainNames.real(m[0])||inEventField(m.index,m.index+m[0].length))continue;
       info.hits.push({type:'DOMAIN',start:m.index,end:m.index+m[0].length,key:'FQDN'});
     }
     // Messages in another notation, read as the original text by the rules and the models.
     // Planning and processing both take this path, so both see the same pieces.
-    const inner=policy.depth>2?null:LogFormats.unpack(original),gaps=[],predicted=[];
+    const inner=policy.depth>4?null:LogFormats.unpack(original),gaps=[],predicted=[];
     if(inner){
       const missed=[];
       for(const s of scan(inner.text,[],{...policy,additional:null,coverage:null,templates:policy.templates||policy.coverage?.templates,gaps:missed,depth:(policy.depth||0)+1,reportML:null})){
@@ -248,7 +249,7 @@ const LogMasker = (() => {
           if(/^\[\d+\]/.test(after)&&/(?:^|\s)$/.test(before))return false;
           // A rule, job, release or interface keeps its name, whatever a model says.
           const one=/^[\w.-]+$/.test(v)&&/[\d_.-]/.test(v);
-          if(Products.known(v)||one&&(Roles.port(v)||Roles.object(v)||Roles.labelled(before,after)&&!placeOf(before)))return false;
+          if(Products.known(v)||one&&(Roles.port(v)||(placeOf(before)?Roles.fixed(v):Roles.object(v)||Roles.labelled(before,after))))return false;
           // Capitals and field names in a log are words of the log.
           if(['PERSON','ORG','LOCATION'].includes(c.type)&&words.length===1&&(/^[A-Z]{4,}$/.test(v)&&(Lexicon.certain(v)||/VPN|SSL|LDAP|SAML|DHCP|HTTP/.test(v))||/^(?:CET|CEST|UTC|GMT|EST|PST|MET)$/.test(v)||Roles.field(v)&&!placeOf(before)))return false;
           if(words.every(w=>w.length===1||/^\d+$/.test(w)||Lexicon.strict(w))){
@@ -364,6 +365,11 @@ const LogMasker = (() => {
         while (cursor<fixed.length && fixed[cursor].end<=candidate.start) cursor++;
         if (cursor<fixed.length && fixed[cursor].start<candidate.end) continue;
         if (!acceptML(candidate)||policy.rejected?.has(candidate.start)) continue;
+        // Between a preposition and a name only words with a capital: they start the name.
+        if(['ORG','PERSON'].includes(candidate.type)){
+          const lead=/(?:^|[^\p{L}])(?:voor|van|bij|namens|door|met|aan|for|from|at|by|with|of|to)[ ]((?:\p{Lu}\p{Ll}[\p{L}'\u2019-]*[ ]){1,3})$/u.exec(source.slice(Math.max(0,candidate.start-64),candidate.start));
+          if(lead&&/^\p{Lu}/u.test(source[candidate.start])&&!lead[1].trim().split(' ').some(w=>Roles.field(w)?.type||Products.certain(w))&&!(fixed[cursor-1]?.end>candidate.start-lead[1].length))candidate.start-=lead[1].length;
+        }
         if (candidate.score >= (policy.threshold ?? 0.45)) ready.push(candidate);
       }
       for(const c of IC.combine(source,ready,info))record(c);
@@ -394,11 +400,19 @@ const LogMasker = (() => {
     let end=0;
     return spans.filter(s=>{
       if(source!==original){while(s.start<s.end&&/\s/.test(source[s.start]))s.start++;while(s.end>s.start&&/\s/.test(source[s.end-1]))s.end--}
-      const ok=escapes.fit(s);s.start=Math.max(s.start,end);if(!ok||s.start>=s.end)return false;end=s.end;return true});
+      const ok=escapes.fit(s);s.start=Math.max(s.start,end);if(!ok||s.start>=s.end)return false;
+      // What is left of a value may be nothing but quotes and brackets.
+      if(s.type!=='SECRET'&&s.type!=='CUSTOM'&&!s.hex&&!/[\p{L}\d]/u.test(original.slice(s.start,s.end)))return false;
+      end=s.end;return true});
   }
 
-  // True for an unquoted scalar after a JSON key. Its label needs quotes to stay valid.
-  const jsonNumber=(source,start)=>/^-?\d/.test(source.slice(start,start+2)) && /(?<!\\)"\s*:\s*$/.test(source.slice(Math.max(0,start-48),start));
+  // An unquoted scalar after a JSON key needs a label with quotes to stay valid. Inside a
+  // JSON string these quotes are escaped once per level.
+  const jsonNumber=(source,start,escapes)=>{
+    if (!/^-?\d/.test(source.slice(start,start+2))) return '';
+    const m=/(\\*)"\s*:\s*$/.exec(source.slice(Math.max(0,start-48),start));
+    return !m?'':!m[1]?'"':2**escapes.depth(start)-1===m[1].length?m[1]+'"':'';
+  };
 
   // Detection only. The caller can combine spans across files before masking.
   function find(source, extra = [], policy = {}) {
@@ -418,10 +432,10 @@ const LogMasker = (() => {
     const reserved = state.reserved || new Set(source.match(token));
     const counters = state.counters || new Map();
     const labels = state.labels || new Map();
-    const networks = state.networks || new Map();
+    const networks = state.networks || new Map(), escapes = LogFormats.escapes(source);
     for (const span of spans) {
       const { type, start, end, hex } = span;
-      span.quoted = jsonNumber(source, start);
+      span.quoted = jsonNumber(source, start, escapes);
       if (type === 'SECRET') { span.label = '[REDACTED]'; continue; }
       const value = source.slice(start, end);
       const canonical = span.client || hex || span.canon || (type==='MAC' ? value.toLowerCase().replace(/[^\da-f]/g,'') : ['USER','HOST','FIREWALL','DOMAIN','EMAIL','GUID','SID'].includes(type) ? value.toLowerCase() : value);
@@ -452,7 +466,7 @@ const LogMasker = (() => {
   function restore(text, mapping) {
     if (mapping.quoted?.size) {
       let i=0;
-      text=text.replace(/"?(\[[A-Z0-9]+_(?:IP)?\d{3,}\])"?/g,(all,k)=>mapping.has(k)&&mapping.quoted.has(i++) ? k : all);
+      text=text.replace(/(?:\\*")?(\[[A-Z0-9]+_(?:IP)?\d{3,}\])(?:\\*")?/g,(all,k)=>mapping.has(k)&&mapping.quoted.has(i++) ? k : all);
     }
     const positions = new Map();
     return text.replace(token, label => {
