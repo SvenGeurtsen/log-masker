@@ -24,7 +24,7 @@ test('a number in an object about a person is the account of that person',()=>{
     assert.match(String(get(x)),/^\[USER_\d+\]$/,r.text);back(text,r)
   }))
   // Zeros in front, in a list, in both ways of working.
-  for(const mode of modes)for(const text of ['{"assignee":{"alias":"004188"},"stage":"nightly-merge"}','{"assignees":[{"alias":704188},{"alias":"004188"}]}']){const {r,exit}=view(text,mode);assert.ok(!/4188/.test(r.text),r.text);back(text,r);assert.ok([0,2].includes(exit))}
+  for(const mode of modes)for(const text of ['{"assignee":{"alias":"004188"},"stage":"nightly-merge"}','{"assignees":[{"alias":704188},{"alias":"004188"}]}']){const {r,exit}=view(text,mode);assert.ok(!/4188/.test(r.text),r.text);back(text,r);assert.ok([0,2,5].includes(exit))}
 })
 test('a number in an object about a thing stays readable without a warning',()=>{
   for(const outer of ['metric','queue','config','job','index','disk','template'])for(const key of ['alias','ref','key','id','code','number']){

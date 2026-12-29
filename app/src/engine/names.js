@@ -148,6 +148,8 @@ const DeviceNames=(()=>{
   const t=token.replace(/\$$/,'');
   // A code for a fault says so: FAN-LOST-4, T-ALARM-6, ERR-SLOT-6.
   if(/^[A-Z\d-]+$/.test(t)&&/(?:^|-)(?:ERR|ERROR|FAIL|FAILED|FAULT|DOWN|STOP|JAM|LOST|ALARM|ALERT|WARN|CRIT|TIMEOUT|EMPTY|LOW|HIGH|OFFLINE|DENIED|ABORT|RESET|MAINT|STORING|FOUT|LEEG|VOL)(?:-|$)/.test(t))return null;
+  // A thing in a building, a room, or the label on a machine.
+  if(Roles.sited(t)||Roles.room(t))return 'host';
   if(t.length<4||t.length>40||/^[\da-f]+$/i.test(t)&&!/^(?:5CD|C02)/.test(t)||!/[A-Za-z]/.test(t))return null;
   // Device names cannot contain an underscore. Service accounts often do.
   // Industrial and building systems do: PLC_HAL7_31. So do names with an environment.

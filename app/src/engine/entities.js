@@ -85,11 +85,11 @@ const Entities=(()=>{
   });
  }
  function spread(docs,all,policy,evidence=[]){
-  const single=new Map(),exact=new Map(),phrases=new Map(),phrase=/^\p{Lu}[\p{L}.'-]*(?: [\p{L}.'-]+)+$/u;
+  const single=new Map(),exact=new Map(),numbers=new Set(),phrases=new Map(),phrase=/^\p{Lu}[\p{L}.'-]*(?: [\p{L}.'-]+)+$/u;
   const learn=(type,v,sure)=>{
    const k=low(v);
    if(!['USER','HOST','FIREWALL','SERIAL'].includes(type)||!/^[\w.$-]+$/.test(v)||policy[type]===false)return false;
-   if(IdentityRules.genericUser(k)||/^\d+$/.test(k)&&k.length<8)return true;
+   if(IdentityRules.genericUser(k)||/^\d+$/.test(k)&&k.length<8){if(type==='USER'&&/^\d{5,7}$/.test(k)&&!Numbers.date(k))numbers.add(k);return true}
    if(/[\d_.-]/.test(k)&&/[a-z\d]{3}/.test(k)?k.length>=4:k.length>=5&&!IC.isWord(k))single.set(k,type);
    // An ordinary word in a named field, such as user=paprika. Repeated only in that spelling,
    // and never for the words that every log uses.
@@ -104,7 +104,8 @@ const Entities=(()=>{
    if(['PERSON','ORG'].includes(s.type)&&phrase.test(v)&&v.length>=6&&(s.detector!=='ner'||s.score>=.8))phrases.set(v,s.type);
   }));
   docs.forEach((text,i)=>{
-   const spans=all[i],found=[],heads=Fields.heads(text);let at=0;
+   const spans=all[i],found=[],heads=Fields.headsWithin(text);let at=0;
+   if(numbers.size)for(const m of text.matchAll(/(?<![\w.@\\/$%&+-])\d{5,7}(?![\w@\\/%-]|[.,:]\d)/g))if(numbers.has(m[0])&&Slots.single(text,m.index,m.index+m[0].length))found.push({type:'USER',start:m.index,end:m.index+m[0].length});
    if(single.size||exact.size)for(const m of text.matchAll(/[\p{L}\d_$-]+(?:\.[\p{L}\d_$-]+)*/gu)){
     const take=(v,start)=>{const t=single.get(low(v))||exact.get(v);if(t)found.push({type:t,start,end:start+v.length});return !!t};
     if(take(m[0],m.index)||!m[0].includes('.'))continue;

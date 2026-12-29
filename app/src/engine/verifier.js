@@ -172,20 +172,13 @@ const OutputVerifier=(()=>{
    const words=m[1].trim().split(' ');
    if(!words.every(w=>Lexicon.certain(w)||Products.known(w)||Roles.field(w)))add('medium','Rest of a name',m.index+m[0].length-m[1].length,m.index+m[0].length-m[1].length+m[1].trim().length);
   }
-  // One ordinary word that fills a slot of its own: |rietgors|, "-> rietgors", <rietgors>. A log
-  // word would explain itself there.
-  for(const m of text.matchAll(/(?:[|;\t] ?|(?:->|=>|<-|==>) |(?:^|[\s\]])<|\w\[)([a-z]{4,15})(?= ?[|;\t]|>(?:\s|$)|\]:| (?:::|->|<-)|\s*$)/gm)){
-   const v=m[1];
-   // Only English has a word list that can tell an everyday word from an unknown one.
-   if(IC.isWord(v)&&!Lexicon.certain(v)&&!Roles.thing(v)&&!Roles.field(v)&&!Products.known(v)&&!Roles.port(v)&&!/(?:ed|ing|ly|able|ible|ful|less|ion|tie|heid|ment|ity|ous|ive|al|elijk|baar|type|vlak|adres|code|versie|naam|nummer|lijst|vorm)$|^(?:ge|ver|be|ont|her|uit|aan|af|op|in)\w+(?:[dt]|en)$/.test(v)&&!fact(m.index+m[0].length-v.length))add('medium','Possible device name',m.index+m[0].length-v.length,m.index+m[0].length);
-  }
   // Everyday words that no log uses, joined into one name: heronmill would be one, and so
   // would mossy-pond-pier. With capitals, as in RustyMill, only where a machine is expected,
   // because programs are named like that too. With an underscore it is often a metric.
   for(const m of text.matchAll(/(?<![\w.@\\/$%&=?-])(?:(?<=\b(?:[Oo]n|[Oo]p|[Ff]rom|[Vv]an(?:af)?|[Tt]o|[Nn]aar|[Vv]ia|[Ww]ith|[Hh]ost|[Ss]erver) )[A-Z][a-z]{2,}(?:[A-Z][a-z]{2,}){1,2}|[a-z]{8,20}|[a-z]{3,}(?:-[a-z]{3,}){1,3})\d{0,3}(?![\w@\\(-]|\.\w|\s?=(?!=)|["']?\s*:\s*["'[{\d])/g))
-   if(!fact(m.index)&&joined(m[0].replace(/\d+$/,''))&&!Roles.labelled(text.slice(Math.max(0,m.index-48),m.index),text.slice(m.index+m[0].length,m.index+m[0].length+24)))add('medium','Possible device name',m.index,m.index+m[0].length);
+   if(!fact(m.index)&&joined(m[0].replace(/\d+$/,''))&&m[0].replace(/\d+$/,'').split(/-|(?<=[a-z])(?=[A-Z])/).some((w,i,a)=>a.length<2||NameThemes.has(w.toLowerCase()))&&!Roles.labelled(text.slice(Math.max(0,m.index-48),m.index),text.slice(m.index+m[0].length,m.index+m[0].length+24)))add('medium','Possible device name',m.index,m.index+m[0].length);
   // A machine name in a field about something else.
-  for(const m of text.matchAll(/(?<=[=:"'\s|;[/\\])[A-Za-z][A-Za-z\d-]{4,30}(?=["'\s|;,\]/\\)]|$)/gm))if(/\d/.test(m[0])&&DeviceNames.kind(m[0])==='host'&&!Roles.object(m[0])&&!/^(?:us|eu|ap|sa|ca|me|af|il)-[a-z]+-\d$/.test(m[0])&&!Products.known(m[0])&&!Roles.port(m[0]))add('medium','Possible device name',m.index,m.index+m[0].length);
+  for(const m of text.matchAll(/(?<=[=:"'\s|;[/\\])[A-Za-z][A-Za-z\d-]{4,30}(?=["'\s|;,\]/\\)]|$)/gm))if(/\d/.test(m[0])&&DeviceNames.kind(m[0])==='host'&&!(Roles.sited(m[0])&&fact(m.index))&&!Roles.object(m[0])&&!/^(?:us|eu|ap|sa|ca|me|af|il)-[a-z]+-\d$/.test(m[0])&&!Products.known(m[0])&&!Roles.port(m[0]))add('medium','Possible device name',m.index,m.index+m[0].length);
   // "rietgors: load 81 percent": what a line is about.
   for(const m of text.matchAll(/^(?:\[[\d:]{4,8}\] )?([a-z]{4,15})(?=: [a-z]|: \[)/gm)){const v=m[1];if(!Lexicon.certain(v)&&!Roles.thing(v)&&!Roles.field(v)&&!Products.known(v)&&!Roles.port(v)&&!Lexicon.small(v)&&!/(?:ed|ing|ly|en|t)$/.test(v))add('medium','Possible device name',m.index+m[0].length-v.length,m.index+m[0].length)}
   // Two capitalised words with a number, such as CopperDesk7, and a role with a number.
@@ -210,22 +203,13 @@ const OutputVerifier=(()=>{
   }
   // Short codes that mix letters and digits, such as nk4-p8t and k4tm7w.
   for(const m of text.matchAll(/(?<![\w.@\\/$%&=:#-])(?:[a-z]{1,3}\d{1,2}-[a-z]\d[a-z\d]|[a-f]\d{5}|(?=[a-z\d]*[g-z])[a-z]\d[a-z]{1,2}\d[a-z\d]{1,3})(?![\w@\\-]|\.\w)/g))if(!fact(m.index)&&!Products.known(m[0])&&!Roles.port(m[0]))add('medium',m[0].includes('-')?'Possible device name':'Possible account name',m.index,m.index+m[0].length);
-  // One word that no dictionary holds, in a line of ordinary words.
-  for(const row of text.matchAll(/[^\r\n\u2028]+/g)){
-   if(row[0].length>2000)continue;
-   const words=[...row[0].matchAll(/(?<![\w[\]=:"'./\\@-])[A-Za-z][a-z]*(?:['\u2019][a-z]+)?(?![\w\]=:"/\\@-]|\.\w)/g)];
-   // Only English has a word list that is large enough.
-   if(words.length<6||words.filter(w=>/^(?:the|is|was|to|and|of|on|for|has|that|with|from|not|in|by|are|will)$/i.test(w[0])).length<2||words.some(w=>/^(?:de|het|een|van|niet|wordt|en|op|voor|bij|naar|met)$/i.test(w[0])))continue;
-   const odd=words.filter(w=>/^[a-z]{5,}$/.test(w[0])&&!Lexicon.known(w[0])&&!Lexicon.known(w[0].replace(/s$/,''))&&!Terms.strong(w[0])&&!Products.known(w[0])&&!Roles.thing(w[0])&&!/(?:ing|ed|ate|ates|ion|ions|ize|ise|able|ible|ment|ness|ly|ous|ive|ism|stream|ware|name|time|word|down|less|ful|ity|ance|ence|ers?|ors?|links?|sets?|points?|keys?|files?|logs?)$/.test(w[0]));
-   if(odd.length&&odd.length<=words.length/8)for(const w of odd)add('medium','Possible account name',row.index+w.index,row.index+w.index+w[0].length);
-  }
   // Places that ask for a name. An ordinary word may be one there, so only the words that
   // every log uses are left out, and names that say they are a rule, a job or a release.
   const readable=v=>v.length>1&&!/^0x/i.test(v)&&!Roles.file(v)&&!Products.known(v)&&!/\.(?:exe|dll|sys|service|socket|sh|ps1|py|js)$/i.test(v)&&!Lexicon.certain(v)&&!Roles.fixed(v)&&!Roles.port(v)&&!/^[\d.,:%+-]+$/.test(v)&&!/^(?:localhost|any|all|self|other|yes|no|none|null|unknown|n\/a|mobile|tablet|phone|browser)$/i.test(v);
   for(const f of named){
    // A number in a field for a person, or a long one in a field that nobody knows.
    const digits=f.value.trim(),name=f.owner||f.key,about=(r=>r?.neutral?null:r)(Roles.about(name));
-   if(/^\d{3,12}$/.test(digits)&&!Numbers.date(digits)&&(about?.type==='USER'?!KnownSource.counted(name):!about&&digits.length>4&&digits.length<10&&!Roles.amount(name)&&!f.inner)){const at=f.start+f.value.indexOf(digits);add('medium','Possible account number',at,at+digits.length);continue}
+   if(/^\d{3,12}$/.test(digits)&&!Numbers.date(digits)&&(about?.type==='USER'?!KnownSource.counted(name):!about&&digits.length>4&&digits.length<10&&Roles.personal(name)&&!f.inner)){const at=f.start+f.value.indexOf(digits);add('medium','Possible account number',at,at+digits.length);continue}
    const role=about,v=f.value.trim(),first=(/^[^\s,;()[\]]+/.exec(v)||[''])[0].replace(/[.:]+$/,''),start=f.start+f.value.indexOf(v);
    if(!first||v[0]==='['||/[\\/=<>{}]/.test(first)||/^[\da-f-]{24,}$/i.test(first)||f.loose&&first.length<v.length&&!/[\d-]/.test(first))continue;
    if(role?.type&&['USER','HOST'].includes(role.type)){
@@ -237,7 +221,7 @@ const OutputVerifier=(()=>{
     if(readable(first)&&(role.strong||Roles.nameLike(first)))add(role.guess?'medium':'high','Readable identity field',start,start+first.length)}
    // An unknown field with one value that has the form of a name.
    else if(!role&&/^\p{Lu}\p{Ll}{2,}$/u.test(v)&&Lexicon.name(v))add('medium','Possible name in an unknown field',start,start+v.length);
-   else if(!role&&!f.inner&&first===v&&!Roles.settled(v)&&f.key.length>1&&v.length<40&&/^[A-Za-z]/.test(v)&&!/[:]|\..*\./.test(v)&&!/^(?:sha\d*|md5|fingerprint|hash|hmac|serial|sn|version|v|ver)$/i.test(f.key)&&readable(v)&&Roles.nameLike(v)&&(/[A-Za-z]{2}.*\d/.test(v)||/^[a-z]{4,}$|^[A-Z]{5,}$/.test(v)&&!Lexicon.known(v)||/[a-z][._-][a-z]/.test(v)&&!Roles.pieces(v).every(p=>Lexicon.known(p)))&&!Roles.labelled('',text.slice(start+v.length,start+v.length+24)))add('medium','Possible name in an unknown field',start,start+v.length);
+   else if(!role&&!f.inner&&first===v&&(k=>/^(?:code|person|theme)$/.test(k)||k==='word'&&v.length<7&&!IC.isWord(v))(Slots.kind(v))&&!Roles.settled(v)&&f.key.length>1&&v.length<40&&/^[A-Za-z]/.test(v)&&!/[:]|\..*\./.test(v)&&!/^(?:sha\d*|md5|fingerprint|hash|hmac|serial|sn|version|v|ver)$/i.test(f.key)&&readable(v)&&Roles.nameLike(v)&&(/[A-Za-z]{2}.*\d/.test(v)||/^[a-z]{4,}$|^[A-Z]{5,}$/.test(v)&&!Lexicon.known(v)||/[a-z][._-][a-z]/.test(v)&&!Roles.pieces(v).every(p=>Lexicon.known(p)))&&!Roles.labelled('',text.slice(start+v.length,start+v.length+24)))add('medium','Possible name in an unknown field',start,start+v.length);
   }
   // A project, namespace or tenant often carries the name of a customer.
   for(const f of named){const v=f.value.trim();if(!f.inner&&/^(?:project|namespace|tenant|workspace|repository|entity|subscription|bucket|site)$/.test(Roles.split(f.key).filter(w=>!/^(?:id|name|path|key|code)$/.test(w)).at(-1)||'')&&/^[a-z][\w./-]{2,60}$/i.test(v)&&v.split(/[-_./]/).some(p=>p.length>3&&!Lexicon.known(p)))add('medium','Possible organization in a name',f.start+f.value.indexOf(v),f.start+f.value.indexOf(v)+v.length)}

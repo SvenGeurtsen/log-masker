@@ -18,7 +18,7 @@ const OutputCheck=(()=>{
   const placeIn=(list,a)=>place(list,a);
   const place=(list,a,b)=>{let l=0,h=list.length;while(l<h){const m=(l+h)>>1;if(list[m][1]<=a)l=m+1;else h=m}return l};
   const hits=(list,a,b)=>{const i=place(list,a,b);return i<list.length&&list[i][0]<b};
-  const chosen=visible.map(v=>[v.start,v.end]),heads=Fields.heads(folded);
+  const chosen=visible.map(v=>[v.start,v.end]),heads=Fields.headsWithin(folded);
   function flag(severity,type,start,end,scope=''){
    // Trim quotes and brackets first. A label with a trailing quote is still a label.
    while(start<end&&/["'(<{\s]/.test(text[start]))start++;

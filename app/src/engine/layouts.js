@@ -140,8 +140,8 @@ const SourceLayouts=(()=>{
   // A cell with two or three words that no dictionary holds, each with a capital: the name
   // of a person, or of an organization without a form.
   for(const row of text.matchAll(/[^\r\n\u2028]+/g)){
-   const line=row[0],commas=(line.match(/,/g)||[]).length>3;if(line.length>4000||!/[|;\t]/.test(line)&&!commas)continue;
-   for(const m of line.matchAll(new RegExp('(?<=^|[|;\\t'+(commas?',':'')+'][ ]?"?)(\\p{Lu}\\p{Ll}{2,}(?:[ ](?:(?:van|de|der|den|het|ter|ten|te|op|el|al|von|du|da|di|del)[ ]){0,3}\\p{Lu}\\p{Ll}[\\p{L}\'\u2019-]+){1,2})(?="?[ ]*(?:[|;\\t'+(commas?',':'')+']|$))','gu'))){
+   const line=row[0],commas=(line.match(/,/g)||[]).length>3;if(line.length>4000||!/[|;\t]|::/.test(line)&&!commas)continue;
+   for(const m of line.matchAll(new RegExp('(?<=^|::|[|;\\t'+(commas?',':'')+'][ ]?"?)(\\p{Lu}\\p{Ll}{2,}(?:[ ](?:(?:van|de|der|den|het|ter|ten|te|op|el|al|von|du|da|di|del)[ ]){0,3}\\p{Lu}\\p{Ll}[\\p{L}\'\u2019-]+){1,2})(?="?[ ]*(?:::|[|;\\t'+(commas?',':'')+']|$))','gu'))){
     const words=m[1].split(' ').filter(w=>/^\p{Lu}/u.test(w));
     if(words.every(w=>(!Lexicon.known(w)||Lexicon.name(w))&&!Products.known(w)&&!Roles.thing(w.toLowerCase())&&!Roles.field(w)))value('PERSON',row.index+m.index,m[1],'Name in a cell');
    }
@@ -237,9 +237,9 @@ const SourceLayouts=(()=>{
    if(!m[2].includes('_')&&!Roles.strong(m[2])&&!Lexicon.certain(m[2])&&!/^\d+$/.test(m[2]))value('HOST',m.index+m[1].length+1,m[2],'Session');
   }
   // Forms of organizations that are always followed by their own name.
-  run('ORG',new RegExp("\\b((?:Gemeente|Provincie|Stichting|Vereniging|Waterschap|Ministerie van|Universiteit(?: van)?|University of|Hogeschool|Ziekenhuis|Zorggroep|Drukkerij|Notariskantoor|Basisschool|Co[öo]peratie|\\p{Lu}\\p{Ll}+(?:bedrijf|groep|kantoor|handel|centrum|stichting|school|kwekerij|makelaardij|transport|advies|techniek|bouw))[ ]"+name.replace('){1,3}','){0,3}')+')','gu'),'Organization form');
+  run('ORG',new RegExp("\\b((?:Gemeente|Provincie|Stichting|Vereniging|Waterschap|Ministerie van|Universiteit(?: van)?|University of|Hogeschool|Ziekenhuis|Zorggroep|Drukkerij|Notariskantoor|Basisschool|Co[öo]peratie|\\p{Lu}\\p{Ll}+(?:bedrijf|onderneming|maatschappij|vereniging|cooperatie|groep|kantoor|handel|centrum|stichting|school|kwekerij|makelaardij|transport|advies|techniek|bouw|zorg|kliniek|winkel|fabriek|drukkerij|bakkerij|slagerij|apotheek|praktijk))[ ]"+name.replace('){1,3}','){0,3}')+')','gu'),'Organization form');
   // Two to four words with a capital of which the last one names a kind of organization.
-  const kindOfOrg='(?:Group|Groep|Holdings?|Partners|Consulting|Consultancy|Consultants|Associates|Services|Solutions|Logistics|Logistiek|Transport|Freight|Shipping|Works|Industries|Industrie|Foods|Cooperative|Bank|Insurance|Verzekeringen|Care|Zorg|Zorggroep|Kliniek|Clinic|Hospital|Ziekenhuis|College|University|Universiteit|Academy|Academie|School|Institute|Instituut|Foundation|Studios?|Agency|Retail|Instruments|\\p{Lu}\\p{Ll}{2,}(?:techniek|verzekeringen|zorg|bouw|groep|handel|diensten|advies|beheer)(?![ ]\\p{Lu}\\p{Ll})|Trading|Handel|Bouw|Techniek|Energy|Energie|Pharma|Laboratories|Airlines|Hotels|Advies|Makelaars|Notarissen|Advocaten|Onderwijs|Company|Enterprises|Ventures)';
+  const kindOfOrg='(?:Homes?|Clinics|Schools|Stores?|Supplies|Systems|Holdings|Brothers|Freight|Haulage|Couriers|Catering|Facilities|Properties|Estates|Farms|Brewery|Bakery|Library|Museum|Council|Group|Groep|Holdings?|Partners|Consulting|Consultancy|Consultants|Associates|Services|Solutions|Logistics|Logistiek|Transport|Freight|Shipping|Works|Industries|Industrie|Foods|Cooperative|Bank|Insurance|Verzekeringen|Care|Zorg|Zorggroep|Kliniek|Clinic|Hospital|Ziekenhuis|College|University|Universiteit|Academy|Academie|School|Institute|Instituut|Foundation|Studios?|Agency|Retail|Instruments|\\p{Lu}\\p{Ll}{2,}(?:techniek|verzekeringen|zorg|bouw|groep|handel|diensten|advies|beheer)(?![ ]\\p{Lu}\\p{Ll})|Trading|Handel|Bouw|Techniek|Energy|Energie|Pharma|Laboratories|Airlines|Hotels|Advies|Makelaars|Notarissen|Advocaten|Onderwijs|Company|Enterprises|Ventures)';
   for(const m of text.matchAll(new RegExp('(?<![\\p{L}\\d_.@\\\\/-])((?:\\p{Lu}[\\p{L}&\'\u2019-]+[ ](?:(?:and|en|&)[ ])?){1,4})(?:'+kindOfOrg+'[ ]){0,2}'+kindOfOrg+'(?:[ ](?:District|Board|Trust|Council|International|Nederland|Netherlands|Belgium|Europe|Benelux|Global|Group|Groep|BV|NV|Ltd|Inc|LLC|GmbH))*(?![\\p{L}\\d_-])','gu'))){
    const words=m[1].trim().split(' ');let skip=0;
    // Words of the sentence in front of the name, unless a preposition already opens it.
@@ -292,7 +292,7 @@ const SourceLayouts=(()=>{
   places('HOST','\\b(?:[Oo]n|[Oo]p|[Ff]rom|[Vv]anaf|[Tt]o|[Nn]aar|[Vv]ia|[Oo]nto|[Uu]sing|[Uu]sed|[Tt]ot|[Aa]an|[Aa]t|[Vv]an|[Mm]et|[Ww]ith|[Ff]or|[Vv]oor|[Bb]ij|[Bb]ehind|[Aa]chter|[Rr]each(?:ed)?|[Bb]ereikt?)',v=>Roles.odd(v)&&!Roles.accountLike(v)||pair(v)||themed(v),'Device in text',true);
   places('USER','\\b(?:[Ff]or|[Vv]oor|[Vv]an|[Ff]rom|[Tt]o|[Aa]an|[Nn]aar|[Mm]et|[Ww]ith|[Vv]ia|[Oo]f|[Oo]n|[Oo]p)',v=>Roles.odd(v)&&Roles.accountLike(v)||Surnames.account(v),'Account in text',true);
   // The number of an employee behind such a word, unless something is counted.
-  for(const m of text.matchAll(/(?<![\w-])(?:door|als|as|namens|by)[ ](\d{5,8})(?=[ ](?:at|on|op|in|bij|from|als|as|via|to|aan|naar|is|was|for|voor|met|with|van|of)\b|[.,;)]?\s*(?:[\r\n\u2028]|$))/g))if(!Numbers.date(m[1])&&!/\b(?:\w*(?:creas|reduc|exceed|grew|grow|drop|fell|rose|divid|multipl)\w*|gestegen|gedaald|verhoogd|verlaagd|gedeeld|same|known|counted|zowel|meer|minder)[ ](?:by|door|as|als)[ ]$/.test(text.slice(Math.max(0,m.index-24),at(m,1))))value('USER',at(m,1),m[1],'Account number');
+  for(const m of text.matchAll(/(?<![\w-])(?:door|als|as|namens|by)[ ](\d{5,8})(?=[ ](?:at|on|op|in|bij|from|als|as|via|to|aan|naar|is|was|for|voor|met|with|van|of)\b|[.,;)]?\s*(?:[\r\n\u2028]|$))/g))if(!Numbers.date(m[1])&&!/\b(?:\w*(?:creas|reduc|exceed|grew|grow|drop|fell|rose|divid|multipl)\w*|gestegen|gedaald|verhoogd|verlaagd|gedeeld|same|known|counted|zowel|meer|minder)[ ](?:by|door|as|als)[ ]$/i.test(text.slice(Math.max(0,m.index-24),at(m,1))))value('USER',at(m,1),m[1],'Account number');
   for(const m of text.matchAll(new RegExp('(?<![\\w.@\\\\/$%&=:-])([A-Za-z][\\w-]*(?:\\.[\\w-]+)*)(?=[ ]'+Roles.state+'\\b)','g')))if(!isFact(m.index)&&!Roles.object(m[1])&&!Roles.port(m[1])&&(Roles.theme(m[1])||!Lexicon.known(m[1])&&Roles.nameLike(m[1])&&!/^\p{Lu}\p{Ll}+$/u.test(m[1])))value('HOST',m.index,m[1],'Device in text');
   // A copy or a connection between two machines.
   for(const m of text.matchAll(/(?<![\w.@\\/$%&=:-])([A-Za-z][\w-]*(?:\.[\w-]+)*)(\s*(?:-{1,2}>|=>|==>|<->|<-)\s*)([A-Za-z][\w-]*(?:\.[\w-]+)*)(?![\w\\(]|\s*=)/g)){
@@ -361,6 +361,8 @@ const SourceLayouts=(()=>{
     value(text[start+v.length]==='/'&&/^\/[\d.]+:\d+ /.test(text.slice(start+v.length,start+v.length+24))&&shape(v)!=='host'?'USER':'HOST',start,v,'Name next to an address')}
   // An environment, a role and a number: prd.fs.61.
   for(const m of text.matchAll(/(?<![\w.@\\/$%&-])(?:dev|tst|test|acc|prd|prod|uat|stg|qa)\.[a-z]{2,8}\.\d{1,3}(?![\w-]|\.\w)/gi))if(!isFact(m.index))value('HOST',m.index,m[0],'Device name');
+  // The code of a room or a floor, which is also the name of the screen or the lock in it.
+  for(const m of text.matchAll(/(?<![\w.@\\/$%&#§-])[A-Z]{1,3}-?\d{0,2}\.\d{2,3}[a-z]?(?![\w%-]|\.\w)/g))if(Roles.room(m[0])&&!isFact(m.index)&&!/(?:version|versie|firmware|release|build|model|type|artikel|article|section|paragraaf|formulier|form|sku|v\.?|nr\.?|rev)[ :=]{1,3}["']?$/i.test(text.slice(Math.max(0,m.index-16),m.index)))value('HOST',m.index,m[0],'Device name');
   // Serial numbers of HP that start with a digit.
   for(const m of text.matchAll(/(?<![\w.@\\/$%&-])5C[DG][A-Z\d]{6,8}(?![\w-]|\.\w)/g))if(!isFact(m.index))value('HOST',m.index,m[0],'Device name');
   // "job @ maple" and "VM maple on oak".

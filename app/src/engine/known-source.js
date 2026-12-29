@@ -24,7 +24,7 @@ const KnownSource=(()=>{
   const name=f.owner||f.key,role=Roles.about(name);
   // A number can stand for a person. It only explains itself in a field for facts, or when it
   // is too short, or a date.
-  if(/^\d{3,12}$/.test(v)&&!Numbers.date(v)){if(role?.type==='USER')return counted(name);if(v.length>4&&(role?.type||!role&&!Roles.measure(name)))return false}
+  if(/^\d{3,12}$/.test(v)&&!Numbers.date(v)){if(role?.type==='USER')return counted(name);if(v.length>4&&(role?.type||role?.either||!role&&!Roles.measure(name)))return false}
   if(!/\p{L}/u.test(v)||literal.test(v))return true;
   if(role&&!role.technical)return false;
   // A text with a field of its own, such as "host: port-3", is judged by that field.

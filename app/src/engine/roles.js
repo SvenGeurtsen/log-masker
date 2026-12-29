@@ -11,7 +11,7 @@ const Roles=(()=>{
   admin administrator beheerder technician technicus monteur employee medewerker member lid holder houder cardholder kaarthouder badgeholder pashouder reviewer melder reporter
   opr oper kassier cashier chauffeur apotheker pharmacist verpleegkundige nurse docent leraar teacher behandelaar dispatcher ack uitvoerder bediener subscriber abonnee impersonator samaccount samaccountname upn nickname sudoer steward engineer inspector supervisor uname usr
   performer executor executer signatory opener closer changer deleter granter grantor grantee invoker originator registrar claimant applicant attendee participant lender borrower renter buyer seller courier packer picker clerk crew guard porter janitor cleaner librarian receptionist secretary coach
-  staff personnel personeel personeelslid badge pas mdw mdwr emp empl pers collega agentid student pupil leerling cursist deelnemer bewoner huurder bezoeker chauffeur koerier inpakker magazijnmedewerker baliemedewerker telefonist planner roosteraar controleur keurmeester invoerder indiener opsteller verwerker afhandelaar goedkeurder wijziger aanmaker opvoerder registrator ontvanger afzender verzender besteller inkoper verkoper verhuurder uitgever ondertekenaar gemachtigde bevoegde dienstdoende begeleider coach mentor trainer arts dokter verzorger zuster portier bewaker conducteur bestuurder piloot machinist operateur bedienaar`);
+  staff personnel personeel personeelslid badge pas mdw mdwr emp empl pers collega agentid student pupil leerling cursist deelnemer bewoner huurder bezoeker chauffeur koerier inpakker magazijnmedewerker baliemedewerker telefonist planner roosteraar controleur keurmeester invoerder indiener opsteller verwerker afhandelaar goedkeurder wijziger aanmaker opvoerder registrator ontvanger afzender verzender besteller inkoper verkoper verhuurder uitgever ondertekenaar gemachtigde bevoegde dienstdoende begeleider coach mentor trainer patron operative warden curator usher surveillant suppoost planner inlog paraaf initialen bemanning crewlid rijder driver bestelbezorger bezorger invaller vrijwilliger volunteer oppas tolk conrector rector conciergerie concierge schipper stuurman kapitein captain skipper lasser schilder kapper kok chef ober waiter bartender barista huismeester toezichthouder examinator corrector redacteur vertaler fotograaf analytica laborant onderzoeker researcher auditor archivaris boekhouder accountant notulist notaris juriste jurist raadslid wethouder griffier agrarier teler veehouder trader dealer signer cosigner checker countersigner arts dokter verzorger zuster portier bewaker conducteur bestuurder piloot machinist operateur bedienaar`);
  // Kinds of machines that are programs at least as often. Their field holds either one.
  const softly=set('collector sensor scanner controller broker runner agentnode');
  const neutral=set('label tag item object resource entity value waarde entry record kenmerk reference referentie ref asset');
@@ -21,7 +21,8 @@ const Roles=(()=>{
  // Machines that carry a name of their own.
  const host=set(`host hostname computer computername machine machinename workstation werkstation workplace werkplek node nodename server servername endpoint device devicename
   toestel apparaat asset pc laptop desktop router switch firewall printer copier hypervisor vm vmname appliance sensor collector scanner terminal kiosk nas controller
-  ci box rig fqdn vhost virtualhost standby broker hypervisorhost netbios machineid hostid deviceid nodeid gateway accesspoint camera bastion jumphost mainframe afdrukserver printserver ap toegangspunt concentrator deurcontroller ups replica primaire kassa till zuil lezer paslezer regelaar kar cart boordunit beamer handset runner gw agentnode`);
+  ci box rig fqdn vhost virtualhost standby broker hypervisorhost netbios machineid hostid deviceid nodeid gateway accesspoint camera bastion jumphost mainframe afdrukserver printserver ap toegangspunt concentrator deurcontroller ups replica primaire kassa till zuil lezer paslezer regelaar kar cart boordunit beamer handset runner gw agentnode
+  paneel panel kast kastje cabinet installatie hub encoder decoder spooler booth cabine wagen truck heftruck forklift trolley slagboom turnstile tourniquet klok prikklok timeclock weegschaal weegbrug vitrine koelkast vriezer fridge freezer locker kluis automaat vending dispenser beeldscherm scherm display monitor tv projector intercom handheld handscanner pda tablet relais knooppunt uitleespunt boordcomputer omvormer inverter ketel boiler lift elevator oven kraan crane drone robot smartphone telefoontoestel thinclient chromebook wallboard narrowcaster mediaspeler plotter copyprinter labelprinter bonprinter stamper turbine dockingstation accesscontroller deurlezer pasjeslezer kaartlezer toegangslezer`);
  // One side of a connection or a copy. Often a machine, but also a program or a table.
  const side=set(`client source src destination dest dst target origin peer remote upstream downstream backend frontend station system systeem instance bron doel herkomst bestemming from to on
   sender receiver relay proxy guest cn unit emitter agent agents agenthost responder requesthost paal centrale via hop primary secondary primair secundair master slave leader follower`);
@@ -49,15 +50,17 @@ const Roles=(()=>{
  const number=set('id nr no num number nummer uuid guid key');
  const done=/^(?:.{3,}ed|made|run|sent|taken|written|built|begun|ge\w{3,}[dt]|ge\w{2,}en|\w{2,}(?:ge\w{2,}[dt]|ge\w{2,}en)|(?:ver|be|ont)\w{2,}[dtn]|beheerd|uitgevoerd|aangemaakt|behandeld)$/;
  // "Blocked by" and "sorted by" name a rule or a column.
- const technicalAct=/^(?:blocked|denied|allowed|caused|detected|matched|sorted|grouped|powered|filtered|limited|signed|encrypted|replaced|superseded|indexed|partitioned|veroorzaakt|geblokkeerd|gedetecteerd|gesorteerd|gegroepeerd|vervangen)$/;
- const nouns=['gebruikersaccount','accountnaam','account','username','gebruikersnaam','gebruiker','medewerker','beheerder','eigenaar','computer','machine','workstation','werkstation','werkplek','server','controller','gateway','router','switch','camera','scanner','sensor','terminal','regelaar','lezer','handset','systeem','system','apparaat','toestel','laptop','printer','host','node','device','user','login'];
+ const technicalAct=/^(?:blocked|denied|allowed|caused|detected|matched|sorted|grouped|powered|filtered|limited|signed|encrypted|superseded|indexed|partitioned|veroorzaakt|geblokkeerd|gedetecteerd|gesorteerd|gegroepeerd)$/;
+ const nouns=['gebruikersaccount','accountnaam','account','username','gebruikersnaam','gebruiker','medewerker','beheerder','eigenaar','computer','machine','workstation','werkstation','werkplek','server','controller','gateway','router','switch','camera','scanner','sensor','terminal','regelaar','lezer','handset','systeem','system','apparaat','toestel','laptop','printer','scherm','paneel','kastje','kast','automaat','slagboom','weegschaal','klok','tablet','monitor','display','kluis','zuil','unit','host','node','device','user','login'];
  const any=x=>user.has(x)||host.has(x)||side.has(x)||person.has(x)||org.has(x)||thing.has(x)||shape.has(x)&&x.length>2||number.has(x);
  function split(key){
   const w=key.trim().replace(/([a-z\d])([A-Z])/g,'$1 $2').replace(/([A-Z]+)([A-Z][a-z])/g,'$1 $2').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g,'').split(/[^a-z\d]+/).filter(Boolean),out=[];
   for(const x of w){
    if(any(x)||shape.has(x)){out.push(x);continue}
    // assignedto, createdby, servernaam, bronsysteem.
-   const m=/^(\w{4,})(by|door|to|aan|name|naam|id|nr|nummer|code)$/.exec(x);
+   // personeelsnummer, medewerkerscode: with an s in between.
+   const m=/^(\w{4,})(by|door|to|aan|naar|name|naam|id|nr|nummer|number|code|login|account)$/.exec(x);
+   if(m&&m[1].endsWith('s')&&!done.test(m[1])&&(user.has(m[1].slice(0,-1))||host.has(m[1].slice(0,-1))||person.has(m[1].slice(0,-1)))){out.push(m[1].slice(0,-1),m[2]);continue}
    if(m&&(done.test(m[1])||user.has(m[1])||host.has(m[1])||side.has(m[1])||person.has(m[1])||org.has(m[1])||thing.has(m[1]))){out.push(m[1],m[2]);continue}
    // eventtype, srcuser, errorcode: two words that are both known.
    let cut=0;for(let i=3;i<=x.length-3&&!cut;i++)if(any(x.slice(0,i))&&any(x.slice(i)))cut=i;
@@ -75,6 +78,7 @@ const Roles=(()=>{
   if(r===undefined){r=decide(key);if(memory.size<20000)memory.set(key,r)}
   return r;
  }
+ const either1=/^(?:worker|agent|client|probe|spooler|object|party|subject)$/;
  const technical={technical:true},is=(type,strong=true)=>({type,strong}),guess={type:'USER',strong:false,guess:true};
  function decide(key){
   let w=split(key),numbered=false;const named=/^(?:name|naam)$/.test(w.at(-1)||'');
@@ -85,11 +89,16 @@ const Roles=(()=>{
   // checkedOutBy, signed_off_by, handedOverTo: the little word belongs to the verb.
   if(w.length>2&&/^(?:by|door|to|aan|for|voor)$/.test(w.at(-1))&&/^(?:in|out|off|up|on|over|down|back|af|uit|op|terug|mee)$/.test(w.at(-2)))w=[...w.slice(0,-2),w.at(-1)];
   const head=w.at(-1),before=w.at(-2)||'';
-  if(/^(?:by|door)$/.test(head))return !before||done.test(before)?technicalAct.test(before)?technical:before==='ordered'?guess:is('USER'):null;
-  if(/^(?:to|aan|for|voor)$/.test(head)&&done.test(before))return is('USER');
+  // uitgifte_door, approval_by: a noun for what someone did.
+  if(/^(?:by|door)$/.test(head)&&/(?:gifte|ing|ie|voer|vraag|koord|vangst|name|slag|keur|roval|tion|ment|entry|request|change|review|issue|release)$/.test(before)&&before.length>4)return is('USER');
+  if(/^(?:by|door)$/.test(head))return !before||done.test(before)?technicalAct.test(before)?technical:/^(?:ordered|replaced|vervangen)$/.test(before)?guess:is('USER'):null;
+  // Someone gets something. A copy or an export goes to a place.
+  if(/^(?:to|aan|naar|for|voor)$/.test(head)&&done.test(before))return /^(?:pushed|copied|written|exported|saved|moved|synced|replicated|uploaded|routed|posted|published|streamed|restored|migrated|connected|bound|mapped|linked|attached|gekoppeld|geschreven|gekopieerd|verplaatst|geexporteerd|opgeslagen|verbonden|weggeschreven)$/.test(before)?null:is('USER');
   if(/^(?:on|op)$/.test(head)&&/^(?:installed|run|running|deployed|hosted|executed|ran|mounted|seen|geinstalleerd|uitgevoerd|gezien)$/.test(before))return is('HOST');
   // "changed-on" holds a time or a machine. The value decides.
   if(/^(?:on|op)$/.test(head)&&done.test(before))return is('HOST',false);
+  // "Sign-in: x" holds an account or a time.
+  if(w.length===2&&/^(?:sign|log)$/.test(before)&&/^(?:in|on)$/.test(head)&&!named||w.length===1&&/^(?:assigned|reassigned|toegewezen|issued|uitgereikt)$/.test(head))return guess;
   if(/^(?:aangemeld|ingelogd)$/.test(head)||head==='in'&&(/^(?:logged|signed)$/.test(before)||/^(?:sign|log)$/.test(before)&&named))return is('USER');
   if(/^(?:as|als)$/.test(head)&&before)return is('USER');
   if(head==='agent'&&before==='user'||/^(?:operating|file|besturings|ticket|payment)$/.test(before)&&/^(?:system|systeem)$/.test(head))return technical;
@@ -100,12 +109,16 @@ const Roles=(()=>{
   if(head==='principal'&&numbered)return technical;
   if(numbered&&/^(?:client|agent|source|target|system|session|contact|principal|object)$/.test(head))return technical;
   if(/^(?:domain|domein|netbiosdomain|ntdomain|realm)$/.test(head)&&/^(?:user|account|login|logon|agent|nt|ad|windows|netbios|gebruiker|host|computer|machine|client|source|target|auth|dns|mail)$/.test(before))return is('DOMAIN');
+  // userContext, beheerder_online: the last word says something about the person in front.
+  if(/^(?:context|online|offline|present|actief|active|onduty|aanwezig|dienst|nu|now)$/.test(head)&&user.has(before))return is('USER');
   if(user.has(head)||head.length>4&&head.endsWith('s')&&user.has(head.slice(0,-1))||head==='leden')return is('USER');
   if(host.has(head))return softly.has(head)?{type:'HOST',strong:true,soft:true}:is('HOST');
   if(org.has(head))return is('ORG');
   if(person.has(head)&&head!=='naam')return is('PERSON');
   if(head==='naam'||head==='name')return null;
   if(side.has(head))return is('HOST',false);
+  // A worker is a thread or a person, a replacement a part or a person. The value decides.
+  if(either1.test(head)&&w.length<3)return {technical:true,neutral:true,either:true};
   // What a record is about, without saying what kind of thing that is. The value decides.
   if(neutral.has(head))return {technical:true,neutral:true};
   if(thing.has(head)||number.has(head)||/^(?:is|has|num|max|min|total|avg)$/.test(w[0])||/^(?:ms|sec|seconds|minutes|mb|kb|gb|pct|percentage|enabled|disabled|allowed|required|supported)$/.test(head))return technical;
@@ -137,14 +150,51 @@ const Roles=(()=>{
  // number a request, a build or another thing do not count.
  const counts=/^(?:req|request|tx|txn|trx|trace|trc|span|evt|ev|event|msg|job|run|task|build|bld|commit|cmt|rev|sha|md|img|image|vol|pkg|doc|inv|ord|order|tkt|inc|chg|prb|ritm|case|ref|seq|batch|lot|ver|rel|fw|hw|sn|uuid|guid|key|tok|token|hash|crc|cve|cwe|kb|etag|nonce|salt|sig|blob|obj|rec|row|tbl|idx|part|disk|snap|bk|tmp|sess|sid|cid|mid|pid|tid|gid|corr|op|err|exc|rule|pol|cfg|tpl|v|x|ox|eth|ens|enp|eno|wlan|wlp|veth|br|tun|tap|utf|iso|rfc|tls|ssl|ip|ipv|mac|rgb|hex|bin|oct|dec|win|kv|http|https|sql|mp|h|ec|ed|page|pag|step|stap|line|regel|art|sku|zaak|dos|week|wk|kw|jan|feb|mrt|mar|apr|mei|may|jun|jul|aug|sep|okt|oct|nov|dec|mon|tue|wed|thu|fri|sat|sun|ma|di|wo|do|vr|za|zo|usd|eur|gbp|max|min|avg|num|nr|no|count|size|len|port|poort|vlan|zone|error|status|code|exit|level|type|mode|cat|class|stage|phase|fase|sha\d+|md\d)$/i;
  const madeUp=v=>{
-  if(v.length<6||v.length>24)return false;
+  if(v.length<6||v.length>28)return false;
   let m=/^([a-z]{1,5})[-_](?=[\da-f]*\d)(?=[\da-f]*[a-f])[\da-f]{4,8}$/i.exec(v)||/^([a-z]{2,5})[-_]\d{5,8}$/i.exec(v)||/^([A-Z]{2,5})\d{1,3}-(?=[A-Z\d]*\d)[A-Z\d]{2,5}$/.exec(v);
   if(m)return !counts.test(m[1])&&!Products.known(v);
+  // qx_otter41, wmz-larkspur-12: a prefix, a word that nothing technical uses, and a number.
+  m=/^([a-z]{2,4})[-_]([a-z]{4,})[-_]?\d{1,4}$/.exec(v);
+  if(m)return !counts.test(m[1])&&!Terms.strong(m[1])&&!technicalWord(m[1])&&!Lexicon.small(m[1])&&!strongWord(m[2])&&!weakWord(m[2])&&!seam(m[2])&&!Products.known(v);
   // The word behind the number belongs to no vocabulary of computing or administration.
   m=/^([a-z]{1,4})\d{2,4}[-_]?([a-z]{4,})$|^([A-Z]{1,4})\d{2,4}[-_]?([A-Z]{4,})$/.exec(v);
   if(!m)return false;
   const word=(m[2]||m[4]).toLowerCase();
   return !counts.test(m[1]||m[3])&&!strongWord(word)&&!weakWord(word)&&!seam(word)&&!Products.known(v);
+ };
+
+ // A thing with a fixed place in a building, a place itself, and what tells two of them
+ // apart: depot-achter, balie_scherm_2, gate_oost_4, koelkast12.
+ const fixture=set(`printer copier plotter beamer projector scale weegschaal weegbrug gate poort hek slagboom turnstile tourniquet desk counter balie loket kassa till kiosk zuil automaat dispenser locker lockers kluis kast cabinet safe shelf lift lifts elevator camera cam screen scherm beeldscherm display panel paneel wallboard tv trolley cart kar rolstoel bed fridge freezer koelkast vriezer vitrine oven ketel boiler pomp pump crane kraan conveyor sorter lasser robot intercom handheld handscanner tablet laptop pc printerbox clock klok prikklok boiler omvormer inverter turbine lamp lampbord sign signage bord whiteboard speaker mixer steiger dok dock perron spoor halte laadpaal paal charger wagen bus tram truck van heftruck forklift`),
+  either=set(`station unit terminal scanner reader lezer monitor sensor controller server node hub router switch gateway recorder relay relais encoder decoder meter device host box`),
+  area=set(`lobby hal hall foyer entree entrance ingang uitgang exit gang corridor atrium depot kelder basement zolder attic magazijn stockroom storeroom warehouse opslag loods kantine canteen restaurant bar keuken kitchen expeditie mediatheek bibliotheek library leeszaal wachtkamer wachtruimte receptie reception apotheek pharmacy triage parking parkeerplaats garage wasserij laundry werkplaats workshop zaal zaaltje kamer room lokaal klas klaslokaal gymzaal sporthal gym studio lab laboratorium office kantoor bureau dak roof terras tuin garden plein ward afdelingspost poli kliniek clinic theater podium stage kleedkamer kapel aula collegezaal archief archive serverruimte technische meterkast pantry toilet portiersloge balie loket kassa gate poort dock dok perron platform pier kade quay terminal hangar stal kas werf yard fabriek plant productie verpakking packing inpak retour ontvangst werkplek werkplekken floor verdieping etage vleugel wing gebouw building site locatie`),
+  sides=set(`left right links rechts center centre midden mid north south east west noord zuid oost noordoost noordwest zuidoost zuidwest upper lower boven beneden onder top bottom front rear back voor achter main spare reserve backup annex annexe inner outer binnen buiten nieuw oud new old big small groot klein`);
+ const sited=v=>{
+  if(v.length<4||v.length>32||!/^[a-z]+(?:[-_][a-z]+){0,3}(?:[-_]?\d{1,4}[a-z]?|[-_][a-z])?$/.test(v))return false;
+  const m=/^([a-z]+(?:[-_][a-z]+){0,3}?)(?:[-_]?\d{1,4}[a-z]?|[-_][a-z])?$/.exec(v),number=/\d|[-_][a-z]$/.test(v);let parts=m[1].split(/[-_]/),side=false;
+  while(parts.length>1&&sides.has(parts.at(-1))){parts=parts.slice(0,-1);side=true}
+  if(!number&&!side)return false;
+  const last=parts.at(-1),strong=parts.slice(0,-1).some(w=>Terms.strong(w)||Lexicon.certain(w)&&!area.has(w)&&!fixture.has(w)&&!either.has(w)&&!label.has(w));
+  if(fixture.has(last))return !(strong&&/^(?:shelf|bed|bord|sign|van|bus|scale|gate|panel|clock|lift|desk|counter|cart)$/.test(last))&&!(!side&&parts.length===1&&/^(?:shelf|sign|scale|panel|counter|clock|bus|van|gate|lamp|pump|mixer|speaker|display|screen|box|cart)$/.test(last)&&!/^(?:gate|scale|cart|pump|speaker|display|screen|clock)[-_]?\d{2,}$/.test(v));
+  if(either.has(last))return !parts.slice(0,-1).some(w=>Terms.strong(w)||technicalWord(w)&&w!=='label'||acts.has(w)&&w!=='pick')&&(parts.length>1||/\d/.test(v)&&!/^(?:node|unit|box|hub|device|host|server|switch|router|controller|meter|relay)[-_]?\d$/.test(v));
+  // A place with a side: depot-achter. With a number only when nothing technical is in it.
+  if(area.has(parts[0]))return (side||parts.length>1||!/^(?:stage|site|plant|platform|bar|hall|room|floor|terminal|bureau|office|studio|productie|retour|ontvangst|opslag|archief|archive|locatie|dock|pier)$/.test(parts[0]))&&parts.slice(1).every(w=>!technicalWord(w)&&!Terms.strong(w)&&!acts.has(w)&&!thing.has(w)&&!Terms.weak(w))&&!(parts[0]==='stage'||parts[0]==='archive'||parts[0]==='archief'||parts[0]==='productie'||parts[0]==='retour'&&number&&!side);
+  return false;
+ };
+ // The code of a room or a floor: B3.041, C-2.17, HK4.12, BG.07, V2-R114.
+ const room=v=>/^[A-Z]{1,3}-?\d{1,2}\.\d{2,3}[a-z]?$/.test(v)&&!/^(?:V|R|SP|CU|TLS|SSL|HTTP|SMB|FW|OS|RC|SDK|API|DB|PHP|IE|NET|UTF|ISO|EN|NEN|IP|PH|EUR|USD|GBP|KB|MB|GB|TB|MS|KW|KG|CM|MM|KM|HZ)-?\d/.test(v)||/^(?:BG|KLD|SOU|ZLD|GF|LG|UG|DG|EG|OG)\.\d{2,3}$/.test(v)||/^[A-Z]{1,2}\d{1,2}-(?:R|K|Z|Q|B|C|D|E|F|G|H|L|M|N|P)[A-Z]?\d{3}$/.test(v)&&!Products.known(v);
+ // Forms that somebody gave to a machine or an account to tell it apart.
+ const formed=v=>madeUp(v)||sited(v)||room(v);
+ // Two or three capitals with a long number: the label on a machine.
+ const asset=v=>/^[A-Z]{2,3}\d{4,6}$/.test(v)&&!Products.known(v)&&!/^(?:KB|SN|PO|SO|NR|NO|ID|EUR|USD|GBP|INV|ORD|REQ|INC|CHG|SR|WO|RMA|TKT|CVE|ORA|SQL|ERR|BR|RC|EC|UTF|ISO|CP|ART|SKU|DOC|REF|LOT|BAT)\d/.test(v);
+
+ // Could a field with an unknown name hold the number of a person? Not when it is an ordinary
+ // word of English, a participle, an abbreviation or a Dutch noun for something that happens.
+ const personal=key=>{
+  if(about(key)?.type==='USER')return true;
+  if(amount(key))return false;
+  const w=split(key),last=w.at(-1)||'';
+  return last.length>3&&w.length<4&&!w.some(x=>IC.isWord(x)||Lexicon.known(x)||Terms.strong(x)||Terms.weak(x))&&!/(?:ed|ing|ion|ment|ness|ity|age|ance|ence|ure|al|ive|ate|heid|tie|teit|schap|sel|getal|slot|tijd|duur|roep|beurt|orde|recht|punt|plaats|soort|vorm|deel|stuk|maat|cijfer|gang|stroom|kracht|last|lading|voorraad|tegoed|korting|prijs|boete|kosten|som|saldo)$/.test(last)&&!/^(?:ge|ver|be|ont|her|uitge|inge|aange|afge|opge|toege|overge|doorge|terugge)\w{2,}(?:[dt]|en)$/.test(last);
  };
 
  // The last word of a compound tells what it is: update-ring-3 is a ring, fs-ams-3 no ring.
@@ -174,7 +224,7 @@ const Roles=(()=>{
  // A role, an environment and a number make a machine: web-prd-71.
  const environment=/^(?:[a-z]{2,8}[-_])?(?:web|www|app|api|db|sql|mq|cache|proxy|mail|mx|smtp|ftp|file|fs|print|auth|sso|ldap|dc|dns|vpn|gw|fw|lb|git|ci|build|log|mon|monitor|search|es|kafka|redis|backup|bkp|storage|nas|front|frontend|back|backend|portal|shop|crm|erp|hr|bi|etl|job|batch|srv|server|vm|node|host|k8s|jump|bastion)[-_]?(?:prd|prod|acc|acpt|tst|test|dev|uat|stg|staging|ota|dr|lab|qa)[-_]?\d{1,3}[a-z]?$|^(?:dev|tst|test|acc|prd|prod|uat|stg|qa)(?:_[a-z]{2,5}_|\.[a-z]{2,8}\.|-(?:web|app|api|db|sql|mail|file|fs|dc|print|prn|proxy|vpn|gw|fw|sw|mon|bkp|srv|term|ts|rds|ldap|dns|ntp|log|build|ci|nas|cache|mq)-)\d{1,3}$/i;
  function judge(v){
-  if(madeUp(v))return false;
+  if(madeUp(v)||room(v)||sited(v))return false;
   if(/^(?:X|ED|CURVE)-?(?:25519|448)(?![a-z\d])/i.test(v))return 2;
   if(DeviceNames.strong(v)||DeviceNames.kind(v)==='account'||environment.test(v)||/^(?:plc|hmi|scada|bms|cam|rtu|prt|prn|srv|sw|fw|ap|dc|fs)_[a-z]+_?\d/i.test(v)||/^(?:svc|sa|adm|admin|srv|beh|ext|usr)[-_.][a-z]/i.test(v))return false;
   if(Products.known(v))return 2;
@@ -230,7 +280,7 @@ const Roles=(()=>{
   return r;
  }
  function sure(v){
-  if(madeUp(v))return false;
+  if(madeUp(v)||room(v)||sited(v))return false;
   if(Products.known(v))return true;
   const made1=/^([a-z]{4,})[-_]?\d+$/i.exec(v);if(made1&&made.has(made1[1].toLowerCase())&&!everyday.has(made1[1].toLowerCase())&&!machine.test(made1[1]))return true;
   if(/[-_.]v\d{1,2}$/.test(v))return true;
@@ -260,7 +310,7 @@ const Roles=(()=>{
   if(seams.size<50000)seams.set(w,r);return r;
  }
  // The name of a file or a program, and of a metric with its unit: import.log, wait_seconds.
- const file=v=>/\.(?:exe|dll|sys|ps1|psm1|cmd|bat|sh|py|js|ts|rb|pl|log|txt|xml|json|jsonl|yaml|yml|toml|csv|tsv|conf|cfg|ini|dat|db|bak|tmp|lock|pid|sock|zip|gz|tgz|tar|7z|iso|img|msi|cab|jar|war|pdf|docx?|xlsx?|pptx?|odt|ods|odp|rtf|md|svg|png|jpe?g|gif|bmp|webp|mp[34]|wav|pcap|pcapng|evtx|dmp|eml|msg|wim|ova|ovf|vhdx?|vmdk|html?|php|aspx?|jsp|css|sql|service|socket|timer|target|mount)$/i.test(v);
+ const file=v=>/\.(?:exe|dll|sys|ps1|psm1|cmd|bat|sh|py|js|ts|rb|pl|log|txt|xml|json|jsonl|yaml|yml|toml|csv|tsv|conf|cfg|ini|dat|db|bak|tmp|lock|pid|sock|zip|gz|tgz|tar|7z|iso|img|msi|cab|jar|war|pdf|docx?|xlsx?|pptx?|odt|ods|odp|rtf|md|svg|png|jpe?g|gif|bmp|webp|mp[34]|wav|pcap|pcapng|evtx|dmp|eml|msg|wim|ova|ovf|vhdx?|vmdk|tiff?|gpx|kml|geojson|parquet|avro|orc|idx|ods|dbf|mdb|accdb|xlsm|dotx|potx|odg|vsdx?|dwg|dxf|stl|step|ics|vcf|pem|crt|cer|key|pfx|p12|csr|jks|deb|rpm|apk|ipa|dmg|pkg|whl|gem|nupkg|class|dex|so|dylib|lib|obj|map|lst|out|err|trace|dump|swp|old|orig|patch|diff|rules|template|tmpl|j2|tpl|srt|vtt|flac|ogg|aac|m4a|avi|mkv|mov|webm|psd|ai|eps|indd|woff2?|ttf|otf|html?|php|aspx?|jsp|css|sql|service|socket|timer|target|mount)$/i.test(v);
  const unit=/^[a-z][a-z\d]*(?:[_.][a-z\d]+)*[_.](?:ms|msec|sec|secs|seconds|minutes|hours|bytes|kb|mb|gb|kbps|mbps|pct|percent|ppm|rpm|rms|kwh|kw|bar|mbar|psi|celsius|volt|volts|amps|watt|watts|hz|khz|mhz|ghz|db|dbm|lufs|min|max|avg|sum|cnt|count|total|ratio|rate|p\d\d)$/;
  const place=/^(?:station|terminal|printer|scanner|server|client|router|switch|camera|sensor|kiosk|laptop|desktop|workstation|host|node|room|desk|hall|line|balie|kassa|loket|kamer|zaal|hal|lijn|gate|dock)$/;
  const termed=new Map();
@@ -269,8 +319,15 @@ const Roles=(()=>{
   if(r===undefined){r=built(v);if(termed.size<50000)termed.set(v,r)}
   return r;
  }
+ // Words for a state, a moment, an amount or an act. Two words of the vocabulary with one of
+ // these at the end name something technical: time-slot-4, door_close2. River-view-4 does not,
+ // because no vocabulary holds the word in front.
+ const abstract=/^(?:open|opens|close|closed|miss|misses|hit|hits|reserve|slot|slots|time|times|state|states|mode|modes|level|levels|rate|rates|view|views|size|sizes|width|height|depth|length|limit|limits|gap|gaps|step|steps|stage|phase|turn|turns|move|shift|shifts|swap|change|check|checks|test|tests|scan|scans|call|calls|wait|hold|stop|start|end|begin|run|runs|load|loads|store|save|read|write|order|rank|score|value|values|amount|share|split|merge|join|drop|drops|skip|pass|fail|fails|block|lock|locks|reset|retry|entry|exit|input|output|index|key|keys|type|types|class|kind|form|format|formats|group|groups|list|lists|set|sets|range|scope|scale|speed|pulse|delay|window|period|cycle|cycles|loop|trend|ratio|balance|margin|quota|target|goal|plan|draft|copy|note|notes|tag|tags|label|labels|title|text|line|lines|page|pages|count|counts|use|usage|map|maps|sort|part|parts|code|codes|report|record|records|event|events)$/;
  function built(v){
   if(file(v))return true;
+  if(sited(v)||room(v)||madeUp(v))return false;
+  {const w=v.toLowerCase().split(/[-_.]/).filter(p=>/^[a-z]{3,}$/.test(p.replace(/\d+$/,''))).map(p=>p.replace(/\d+$/,''));
+   if(w.length>1&&abstract.test(w.at(-1))&&/^[a-z\d_.-]+$|^[A-Z\d_.-]+$/.test(v)&&w.every(x=>abstract.test(x)||Terms.strong(x)||Terms.weak(x)||thing.has(x)||acts.has(x)||technicalWord(x))&&!w.some(x=>NameThemes.has(x)))return true}
   // Objects of a database, identifiers with a kind in front, and names of ciphers.
   if(/^(?:tbl|vw|mv|idx|pk|fk|stg|dim|fct|fact|usp|sp|fn|seq|trg)_[a-z\d_]{3,}$/i.test(v)||/^[a-z]{2,5}_(?=[\da-f]*\d)[\da-f]{8,}$/.test(v)||/(?:sha[125]|nistp|25519|aes\d|gcm|cbc|hellman)/i.test(v)&&/-/.test(v))return true;
   // Skein-256, Kuznyechik-256, SSL_ERROR_BAD_MAC_READ, pg_temp_314, V7.31-SP4.
@@ -362,5 +419,5 @@ const Roles=(()=>{
   const a=/^['"\u2019\u201d)]?[ -]([\p{L}]+)/u.exec(after);
   return !!a&&heads.has(a[1].toLowerCase());
  }
- return {about,measure,madeUp,amount,environment:v=>environment.test(v),kindOfThing:key=>{const w=split(key).filter(x=>!shape.has(x)&&!number.has(x));return w.length>0&&label.has(w.at(-1))},labelled,machineCue,accountCue,actorCue,accessCue,state,port:v=>port.test(v)||/^(?:[shv]d|xvd)[a-z]\d{0,2}$/.test(v),field,object,fixed,settled,term,foreign,odd,file,strong:strongWord,weak:weakWord,seam,technical:technicalWord,everyday:w=>everyday.has(w),coded:v=>/^[a-z]{1,3}[\da-f]{4,8}-\d{1,3}$/i.test(v),accountLike,doubtful,nameLike,theme:v=>theme.has(v.toLowerCase())||NameThemes.has(v.toLowerCase()),split,user:w=>user.has(w),host:w=>host.has(w),identity:w=>user.has(w)?'USER':host.has(w)?'HOST':null,thing:w=>thing.has(w)||acts.has(w),pieces,word,certain};
+ return {about,personal,measure,madeUp,sited,room,asset,formed,amount,environment:v=>environment.test(v),kindOfThing:key=>{const w=split(key).filter(x=>!shape.has(x)&&!number.has(x));return w.length>0&&label.has(w.at(-1))},labelled,machineCue,accountCue,actorCue,accessCue,state,port:v=>port.test(v)||/^(?:[shv]d|xvd)[a-z]\d{0,2}$/.test(v),field,object,fixed,settled,term,foreign,odd,file,strong:strongWord,weak:weakWord,seam,technical:technicalWord,everyday:w=>everyday.has(w),coded:v=>/^[a-z]{1,3}[\da-f]{4,8}-\d{1,3}$/i.test(v),accountLike,doubtful,nameLike,theme:v=>theme.has(v.toLowerCase())||NameThemes.has(v.toLowerCase()),split,user:w=>user.has(w),host:w=>host.has(w),identity:w=>user.has(w)?'USER':host.has(w)?'HOST':null,thing:w=>thing.has(w)||acts.has(w),pieces,word,certain};
 })();

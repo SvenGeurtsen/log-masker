@@ -81,13 +81,15 @@ const Fields=(()=>{
    const line=row[0];
    if(line.length>200000||!/[=:]|>>/.test(line))continue;
    // Between semicolons or pipes a value may hold spaces: bedrijf=Vlier Foods;status=ok.
+   // key:value key:value, without blanks around the colon.
+   const close=(line.match(/(?:^|\s)[A-Za-z][\w.-]*:(?=[^\s/:])/g)||[]).length>1;
    const wide=!/"/.test(line)&&(line.match(/(?:[;|]|>>)\s*[\w.-]+=/g)||[]).length>1;
    pair.lastIndex=0;
    for(let m;m=pair.exec(line);){
     let key=m[1],value=m[3]??m[4],loose=false,start;
     if(value===undefined){
      // An unquoted value ends at a separator. After a tight "=" it is one word.
-     const tight=m[2]==='=',rest=m[5];loose=!tight;
+     const tight=m[2]==='='||close&&m[2]===':',rest=m[5];loose=!tight;
      value=tight?(wide?/^(?:(?!>>)[^;|])+/:/^[^\s"',;|&\])}>]+/).exec(rest)?.[0].trimEnd()||'':/^[^|;\t\])}>"]*?(?=\s{2,}|\s*[|;\t\])}>"]|,\s|\s+[\w.-]+=|\s+[A-Z][\w/-]*(?: [A-Z][\w/-]*){0,3}:\s|\s*$)/.exec(rest)?.[0]??rest;
      start=row.index+m.index+m[0].length-rest.length;
      // "annotations: deployed-by: mbos": the value is a field of its own.
@@ -132,7 +134,7 @@ const Fields=(()=>{
    if(sep==='  ')return [...line.matchAll(/\S+(?: \S+)*/g)].map(x=>[x.index,x[0]]);
    let at=0,rows=[];const re=sep===','||sep===';'?new RegExp('(?:^|'+sep+')(?:"((?:[^"]|"")*)"|([^'+sep+']*))','g'):null;
    if(re){for(const m of line.matchAll(re)){const v=m[1]??m[2]??'';rows.push([m.index+m[0].length-v.length-(m[1]!==undefined?1:0),v])}}
-   else for(const c of line.split(sep)){rows.push([at,c]);at+=c.length+1}
+   else for(const c of line.split(sep)){const q=/^"[^"]*"$/.test(c)?1:0;rows.push([at+q,q?c.slice(1,-1):c]);at+=c.length+1}
    return sep==='|'&&/^\s*\|.*\|\s*$/.test(line)?rows.slice(1,-1):rows;
   };
   for(const m of text.matchAll(/[^\r\n\u2028]+/g)){
@@ -157,5 +159,14 @@ const Fields=(()=>{
   const list=[];if(/[,;\t|~^]| {2}/.test(text)&&/[\r\n\u2028]/.test(text))table(text,()=>{},({key,start})=>list.push([start,start+key.length]));
   return list.sort((a,b)=>a[0]-b[0]);
  }
- return {each,table,heads,generic:k=>generic.test(k)};
+ // The same for tables that are packed in another notation. The last text is remembered.
+ let lastText=null,lastHeads=[];
+ function headsWithin(text,depth=0){
+  if(!depth&&text===lastText)return lastHeads;
+  const list=heads(text),inner=depth<5&&LogFormats.unpack(text);
+  if(inner)for(const [a,b] of headsWithin(inner.text,depth+1)){const p=inner.place(a,b);if(p)list.push(p)}
+  list.sort((a,b)=>a[0]-b[0]);if(!depth){lastText=text;lastHeads=list}
+  return list;
+ }
+ return {each,table,heads,headsWithin,generic:k=>generic.test(k)};
 })();

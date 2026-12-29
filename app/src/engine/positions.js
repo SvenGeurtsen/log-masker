@@ -100,7 +100,7 @@ const Positions=(()=>{
  function learn(docs,all,policy){
   const wanted=t=>policy[t]!==false,{accounts,parts}=people(docs,all),added=docs.map(()=>[]);
   // The names of columns describe a table and are never a value.
-  const heads=docs.map(text=>finder(Fields.heads(text).map(([start,end])=>({start,end}))));
+  const heads=docs.map(text=>finder(Fields.headsWithin(text).map(([start,end])=>({start,end}))));
   const put=(i,type,start,v,field)=>{if(!heads[i](start,start+v.length)&&wanted(type)&&!policy.keep?.(v)&&!IdentityRules.genericUser(v))added[i].push({type,start,end:start+v.length,field})};
   // 1. Accounts and names that follow from a person in the project.
   if(accounts.size)docs.forEach((text,i)=>{
