@@ -116,7 +116,7 @@ const SourceRules=(()=>{
   function machine(v,strong,soft){
    if(v.length<2||/^[\d.,:%+-]+$/.test(v)||/[\/\\=<>{}"]/.test(v)||/^[\da-f-]{24,}$/i.test(v)||Lexicon.certain(v)||/^(?:localhost|any|all|self|other|yes|no|mobile|tablet|phone|browser|unmanaged|managed|multiple|various)$/i.test(v))return false;
    if(Roles.port(v)||Products.certain(v)||strong&&Products.known(v)&&/^[A-Z]+-?\d+$/.test(v)&&/^(?:ORA|MSB|NU|AADSTS|ERR|KB|CVE|CRC)/.test(v))return false;
-   // No machine is called import-stage.log. A collector or a sensor can be a program, which
+   // No machine is called nightly-merge.log. A collector or a sensor can be a program, which
    // has a name of technical words.
    if(Roles.file(v)&&!DomainNames.real(v)||soft&&(Roles.term(v)||Roles.fixed(v)&&!Roles.foreign(v)))return false;
    if(!strong&&v.includes('_')&&DeviceNames.kind(v)!=='host'&&!/^[A-Z][A-Z\d]*(?:_[A-Z\d]+)*[-_]\d{1,3}$/.test(v))return false;
@@ -129,7 +129,7 @@ const SourceRules=(()=>{
    if(/^\p{Lu}[\p{L}'’.-]*(?: (?:(?:van|de|der|den|het|ter|ten|te|el|al|von|la|le|di|da) ){0,3}\p{Lu}[\p{L}'’.-]*){1,3}$/u.test(v)){if(!v.split(' ').some(w=>/^(?:team|afdeling|department|group|groep|desk|support|helpdesk|servicedesk|service|system|systeem|corporation|foundation|software|authority)$/i.test(w)||Products.certain(w)))value('PERSON',start,v,key);return}
    let name=v;if(/\s/.test(v)){if(!loose)return;name=/^\S+/.exec(v)[0].replace(/[,.:]$/,'');if(!Roles.nameLike(name)||/^\p{Lu}\p{Ll}+$/u.test(name))return}
    // A job or a rule can start something too: triggered_by=nightly-sync.
-   // With a word that belongs to no vocabulary and a number it is an account: job-osprey-25.
+   // With a word that belongs to no vocabulary and a number it is an account: job-velvet-25.
    if(Roles.settled(name)&&/[-_.]/.test(name)&&!(Roles.foreign(name)&&/\d/.test(name)&&!Products.known(name))||Roles.file(name)||Roles.term(name)&&/[-_.]/.test(name)&&!/^(?:svc|sa|adm|admin|srv)[-_.]/i.test(name))return;
    if(name.length<2||/^[\d.,:%+-]+$/.test(name)||/[\/=<>{}"]/.test(name)||Lexicon.certain(name)&&!Lexicon.name(name)||/^[\da-f-]{24,}$/i.test(name)||/^(?:cron|scheduler|automatic|automatisch|manual|handmatig|auto|self|any|all|yes|no|ja|nee)$/i.test(name))return;
    value('USER',start,name,key);

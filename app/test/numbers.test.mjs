@@ -43,12 +43,12 @@ test('an account with a word for a job in front is an account in its own field o
   for(const text of ['job=nightly-merge-61 state=ok','triggered_by=nightly-merge state=ok','queue=mail-retry-42 state=ok']){const {r,flags}=at(text);assert.equal(r.text,text);assert.deepEqual(flags,[])}
 })
 test('a collector or a sensor can be a program or a machine',()=>{
-  for(const v of ['nightly-merge.log','packet_loss_ms','cache-size-44','table_scan'])for(const key of ['collector','sensor','scanner'])assert.ok(at(JSON.stringify({[key]:v})).r.text.includes(v),key+' '+v)
+  for(const v of ['nightly-merge.log','disk_wait_ms','cache-size-44','table_scan'])for(const key of ['collector','sensor','scanner'])assert.ok(at(JSON.stringify({[key]:v})).r.text.includes(v),key+' '+v)
   for(const v of ['velvet-harp-61','larkspur','QRTWS0231'])for(const key of ['collector','sensor','scanner'])assert.ok(!at(JSON.stringify({[key]:v})).r.text.includes(v),key+' '+v)
 })
 test('technical words written in any way get no warning, names in the same place do',()=>{
   const verify=text=>engine.OutputCheck.run(text).filter(f=>f.severity!=='info').flatMap(f=>f.items.map(i=>text.slice(i.start,i.end)))
-  for(const v of ['packet-loss-71','packet_loss_71','packetloss71','PACKET_LOSS_71','disk.usage.total','voorraadtelling-7','report-export.csv','queue_wait_ms'])for(const text of ['Onderwerp '+v+'.','step '+v+' ended','[USER_001] | '+v+' | ok'])assert.deepEqual(verify(text),[],text)
+  for(const v of ['queue-depth-71','queue_depth_71','queuedepth71','QUEUE_DEPTH_71','disk.usage.total','voorraadtelling-7','report-export.csv','queue_wait_ms'])for(const text of ['Onderwerp '+v+'.','step '+v+' ended','[USER_001] | '+v+' | ok'])assert.deepEqual(verify(text),[],text)
   for(const v of ['velvet-harp-61','velvet_harp61','harp-44-velvet','larkspur'])for(const text of ['Onderwerp '+v+'.','[USER_001] | '+v+' | ok'])assert.deepEqual(verify(text),[v],text)
 })
 test('a warning points at the exact characters behind labels, letters outside ASCII and escapes',()=>{

@@ -2,65 +2,64 @@
 // animals, plants, stones, food, landscapes, weather, objects. English and Dutch. A log
 // hardly uses them for anything else. Words with a meaning in computing are left out.
 const NameThemes=(()=>{
- const words=new Set(`aansteker aardbol abacus achtbaan almanac amazonite anorak apatite apron aventurine bakfiets bakje balaclava balkon ballon barometer basilisk beanie bezemkast bifrost binoculars bloempot bluebonnet bobbin boekenkast
-  boemerang bonnet bookend boomhut bootje borstel bowtie bril broodplank broodrooster brug buidel bungalow calliope candelabra carafe cardigan carnelian castanet censer cerberus chaise chalcedony charon chessboard chimera
-  chrysoprase cinnabar cistern clog coaster colander corkboard cornflower corset crocus crucible cufflink cyclops dakpan decanter deken delphinium deurbel deurmat diorama dobbelsteen dobber doedelzak dolomite doormat
-  draaimolen draak dreidel dryad dustpan dwarf dweil earmuff edelweiss eetkamer eierdop emmertje epidote etui eyeglass fietsbel figurine flask flintlock fluitketel fluorite footstool forsythia foxtail frisbee galena
-  galoshes gavel gladiolus glijbaan goblet goldenrod golem gordijn gown grammofoon grinder gyroscope hairpin hangmat harpoen hatbox heirloom hellebore hengel hoed hollyhock honeydew hooiberg hooivork hookah houtblok
-  howlite huginn hypnos ijspegel inkpot inkwell jojo jonquil jumper kachel kaleidoscope kapstok karaf kazoo keyhole kiepkar kiln kilt kist klapstoel kleed knocker koffer koffiekan koffiemolen kompasroos kookpot koord kraal
-  krijtbord kroon kruk kunzite kurk kussen kyanite laars labradorite lampion lampshade lantaarnpaal lappendeken larimar larkspur lazuli lectern legging legpuzzel leunstoel lobelia loep lozenge luifel lunchbox mand mantel
-  marimba masker matchbox medaille metronome midgard milkweed minotaurus mjolnir moccasin molensteen morpheus muninn muts muziekdoos naaimachine nachtkastje nasturtium nutcracker nymph ocarina ogre oilcan olielamp oorbel
-  overcoat oxalis padlock pantoffel paraplubak parchment parka pavilion pebbles peddel pegboard pendule pennyroyal pepermolen pepperpot percolator periwinkle picnic pijl pipette pitcher pixie placemat plank poncho
-  poppenkast porselein postcard potholder potlood pottery proteus puppet quiver ragnarok raincoat ramekin rammelaar ranunculus rattle rekenraam ringband rolstoel rugzak rutile sambabal sandals satyr saucer sawhorse
-  scabbard schaakbord schaar schatkist schemerlamp schilderij schoen schort scythe seesaw selenite servet shawl sieve sjaal skelter sleipnir sleutelbos sleutelgat slinger snapdragon sneaker sneeuwpop sneeuwschuiver
-  snowglobe sodalite soeplepel sombrero spaarpot speeldoos spijkerbroek spinel springtouw spyglass stapler stoeptegel stoomboot stopwatch strijkijzer strik stuiter suitcase sweater tafelkleed tamboerijn tambourine tankard
-  tansy teaspoon tektite theedoek theekan theelepel theemuts thermos tiara tigereye toboggan tondel toolbelt toverstaf trechter tribune trillium trinket trivet trophy trui tulband tureen tuxedo tweezers vaandel valkyrie
-  vergiet verrekijker vingerhoed vishaak vlag vlaggenmast vliegtuig vogelhuis vouwfiets vulpen waaier waistcoat wandelstok wardrobe washboard wasknijper watchtower waterkan waterrad waterwheel weathervane wekker wieg
-  wielklem wigwam windchime wreath yarrow yggdrasil zaklamp zandloper zeepbel zeepkist zeolite zonnebril zonnewijzer zweefvliegtuig zwemband
-  aap aardappel aardbei aardvark abrikoos abyss acacia accordion acorn afterglow agate alabaster albatross alder alligator almond almonds alpaca amaranth amaryllis amethyst anaconda ananas anemone angelfish anise ansjovis
-  anteater antelope anvil appel apricot aquamarine archipelago armadillo armchair arroyo artichoke asparagus aspen aster asteroid atoll augurk avalanche avocado axe azalea azurite baai baars backpack badger badlands bagel
-  balloon bamboo banaan banana bandana banjo banshee banyan baobab barley barracuda basalt basil bassoon bathtub bayou beach beaver beer beetle begonia beret beryl beuk bever bezem birch biscuit bison blackbird blanket
-  blossom bluebell blueberry bluebird bluff boar bobcat boeg boei bog bonfire boomerang boomgaard boomklever  bosbes bosuil boterbloem boterham boulder boxwood braam bracelet bramble branding brandnetel breeze briar
-  brioche broccoli bromfiets bromvlieg brook broom brownie buckle buffalo bugle buizerd bulldog bumblebee burgundy burrito butte butter buttercup butterfly buzzard cabbage cabin cactus camel camellia canary candle canoe
-  canteen canyon capybara caracal caramel caravan cardamom caribou carnation carousel carriage carrot cashew castle catapult caterpillar catfish cathedral cauldron cauliflower cavern cedar celery cello centaur chalet
-  chalice chameleon chandelier chapel chariot cheddar cheese cheetah cherry chestnut chickadee chicken chili chimpanzee chinchilla chipmunk chisel chocolate chopstick chrysanthemum chutney cicada cider cinnamon citrine
-  citroen clam clarinet clematis cliff clove clover coast cobalt cobra cobweb cockatoo cocoa coconut comet condor conifer constellation coral coriander corkscrew cormorant cosmos cottage cougar cove coyote crab cradle
-  cranberry crater crayon creek crescent cricket crimson crocodile croissant crow crowbar crown crumble cuckoo cucumber cumin curlew currant cushion custard cutlass cyan cyclone cymbal cypress dadel daffodil dageraad
-  dagger dahlia daisy dale dandelion dauw daybreak deer desert dewdrop diamond dijk dinghy dingo distel dogwood dolfijn dolphin donkey doorbell dormouse dove dragon dragonfly drawbridge driehoek drizzle duck duif duin
-  dulcimer dumpling dune dusk eagle easel ebony echidna ecru eekhoorn eel eend egel eggplant egret eik eikel eiland ekster eland elderberry elephant elk elm emerald emmer emu equinox ermine erwt esdoorn espresso estuary
-  eucalyptus ezel fakkel falafel fazant feldspar fennel fern ferret ficus fiddle fiets finch firefly fireplace fjord flagship flamingo flint fluit flute footbridge foothill fountain fox foxglove framboos freesia frigate
-  frog frost fuchsia fudge furnace fuut galaxy galleon gallium gannet gans gardenia gargoyle garlic garnet gazebo gazelle gecko geit gember geranium gerbil geyser gibbon gieter ginger gingerbread ginkgo giraf giraffe
-  gitaar glacier glade gladiator glen gletsjer glove gnome goblin goldfinch gondola gong goose gopher gorge gorilla gorse goshawk goudsbloem goudvis gramophone granite grape grapefruit graphite grasshopper griffon grot
-  grotto grouse grove grutto guava guitar gulch gull gully guppy gypsum haai haan haas hagelslag hailstone halibut halo hamer hammer hammock hamster harbour hare harmonica harp harpoon harrier hatchet havik hawk hawthorn
-  haystack hazel hazelaar hazelnut headland heath heather hedgehog heide helmet hematite hemlock hermelijn heron herring hert heuvel hibiscus hickory hillside hilltop hippo hoefijzer holly hommel hond honeysuckle honing
-  horizon hornbeam hornet horse horseshoe hortensia hourglass huismus hulst hummingbird hummus hurricane hyacinth hydrangea hyena ibex ibis iceberg igloo iguana ijsbeer ijsvogel impala indigo indium inktvis inlet iridium
-  iris isle ivy jackal jackdaw jackrabbit jade jaguar jasmine jasper jay jelly jellyfish jeneverbes jester jigsaw jukebox juniper kaars kaas kale kameel kanarie kandelaar kaneel kangaroo karamel karper kastanje kasteel
-  kauw kayak kemphaan kerkuil kestrel ketchup ketel kettle keystone khaki kiekendief kieviet kievit kikker kingfisher kite kiwi klaproos klarinet klaver klif klimop klomp knapsack knoflook knoll koala koekje koekoek komeet
-  komkommer kompas konijn kookaburra koolmees korenbloem kornoelje kraai kraanvogel krab kraken kreeft kreek krekel krokus kruidnagel kruik kruiwagen kwal kwikstaart ladybug lagoon lantaarn lantern lapis larch larix lark
-  lasagna lasso latte laurel lavendel lavendelblauw lavender leek leeuw leeuwerik lelie lemming lemon lemur lentil leopard lepel leprechaun lettuce libel libelle lichen licorice lifeboat lighthouse lijster lijsterbes lilac
-  lily limestone limoen linde linden lion lizard llama lobster locket locust loon lotus luchtballon lupin lute lychee lynx macaroni macaw mackerel madelief madeliefje magenta magnesium magnolia magpie mahogany makreel
-  malachite mallard mallet manatee mandarijn mandarin mandolin mango mangrove maple marble margriet marigold marionette marlin marmot maroon marsh marten marter marzipan mauve meadow meerkat meerkoet meeuw meidoorn melon
-  merel meringue mermaid mesa meteor meteorite mica mier mimosa mistletoe mistral mitten moat mocha mockingbird moeras mole molen mongoose monk monkey monocle monsoon moonbeam moonlight moonrise moonstone moor moose
-  moraine mos mosaic mosquito moss mossel mosterd moth mountain mozaiek muesli muffin mug mulberry mule mushroom muskrat mustard myrtle naald nachtegaal narcis narcissus narwhal nebula necklace nectarine nettle neushoorn
-  newt nickel nightfall nightingale nijlpaard ninja noodle noorderlicht nootmuskaat nougat nuthatch nutmeg oak oase oasis oatmeal oboe obsidian oceaan ocean ocelot ochre octopus oever oleander olifant olijf olive omelet
-  onyx ooievaar opal opossum orangutan orchard orchid orchidee oregano oriole osmium osprey ostrich otter owl oyster paard paardenbloem paddle paintbrush palladium pancake panda pannenkoek pansy panther papaya papegaai
-  paprika parachute parakeet paraplu parasol parel parelhoen parrot parsley parsnip partridge pasta patrijs pauw peach peacock peanut pearl pebble pecan peer pelican pelikaan pendulum penguin peninsula peony pepernoot
-  pepper peridot perzik peterselie petunia pewter pheasant piano pickle pigeon pillow pimpelmees pindakaas pineapple pinguin pinguïn pinwheel pioen piranha pirate pistachio pizza  plateau platypus plough plum poema
-  poes poffertje polder polecat pomegranate pompoen popcorn poplar poppy populier porcupine porpoise porthole potato prairie praline prei pretzel primrose pruim pudding puffin pulley puma pumpkin pyramid pyrite quail
-  quarry quartz quasar quay quiche quill quilt quince quokka raaf rabarber rabbit raccoon racket radijs radish  rainbow raindrop rainforest raisin rapids raspberry raven ravine ravioli redwood reef regenboog reiger
-  reindeer rhino rhododendron rhubarb ridge rietgors rif ringslang ripple risotto river riverbank rivier robin rocket ronin roodborst roos rooster rosemary rosewood rots rowan rowboat rudder rups saddle saffraan saffron
-  sailboat salamander salami salmon samurai sandal sandbank sandbar sandpiper sandstone sapphire sardine savanna savanne saxophone scarecrow scarf scarlet schaap schelp schemering schildpad schol scholekster schommel
-  schooner schoorsteen schorpioen schuur scone scooter scorpion screwdriver seagull seahorse sepia sequoia sering serpentine sesame sextant shark sheep shoreline shovel shrew shrimp sienna sinaasappel skunk skylark slang
-  sled slee sleet sleigh slipper sloep sloth snail snake sneeuw sneeuwklokje sneeuwvlok snoek snorkel snowball snowdrop snowfall snowflake snowstorm solstice sorbet sorcerer soybean spade spar sparrow spartan spatula
-  specht speedboat speer spijker spinach spinazie  spreeuw sprinkhaan spruce spur squid squire squirrel starfish starlight starling steenbok steenuil stekelbaars steppe stier stingray stoel stork strait strand
-  strawberry stroopwafel struisvogel summit sunbeam sundial sunflare sunflower sunrise sunset sunstone supernova sushi swallow swamp swan swordfish sycamore syrup taco tadpole taiga tamarind tangerine tanzanite tapioca
-  tapir tapuit tarantula teacup teak teal teapot telescope termite tern terrier theepot thicket thimble thistle thrush thunder thunderbolt thyme tiger tijger tipi titanium toad toendra toffee tomaat tomato topaz torenvalk
-  tornado torpedo tortelduif tortoise toucan tourmaline tractor trampoline travertine tricycle troll trombone trommel trompet trout trowel truffle trumpet tuba  tulip tulp tuna tundra tungsten turkey turkoois turnip
-  turquoise turtle twilight typewriter typhoon uil ukulele ultramarine umber umbrella unicorn unicycle vaas valk vallei valley vanadium vanilla varen varken vase ven vennetje verbena vergeetmij vermilion viaduct vijg
-  viking vineyard vink violet violin viool viper vleermuis vlieger vlier vlinder vlot volcano vole vos vulkaan vulture vuurtoren wafel waffle wagon wallaby walnoot walnut walnuts walrus walvis warbler warthog wasabi wasp
-  waterfall waterhoen waterlelie watermelon weasel weegschaal weide wetland wezel whale wheelbarrow whirlwind whisk wielewaal wilderness wilg willow windmill windmolen wisteria witlof wizard woestijn wolf wolk wolverine
-  wombat woodland woodpecker wren wulp xylophone yacht yak yeti yew yoghurt yogurt yurt zaag zalm zebra zeearend zeehond zeemeeuw zeepaard zeester zeil zeilboot zephyr zeppelin zinc zinnia zircon zonnebloem zonsondergang
-  zonsopgang zucchini zuring zwaan zwaard zwaluw`.split(/\s+/));
+ const words=new Set(`aansteker aap aardappel aardbei aardbol aardvark abacus abrikoos abyss acacia accordion achtbaan acorn afterglow agate alabaster albatross alder alligator almanac almond almonds alpaca amaranth amaryllis amazonite
+  amethyst anaconda ananas anemone angelfish anise anorak ansjovis anteater antelope anvil apatite appel apricot apron aquamarine archipelago armadillo armchair arroyo artichoke asparagus aspen aster asteroid atoll augurk
+  avalanche aventurine avocado axe azalea azurite baai baars backpack badger badlands bagel bakje balaclava balkon ballon balloon bamboo banaan banana bandana banjo banshee banyan baobab barley barometer barracuda basalt
+  basil basilisk bassoon bathtub bayou beach beanie beaver beer beetle begonia beret beryl beuk bever bezem bezemkast binoculars birch biscuit bison blackbird blanket bloempot blossom bluebell blueberry bluebird bluebonnet
+  bluff boar bobbin bobcat boeg boei boekenkast boemerang bog bonfire bonnet bookend boomerang boomgaard boomhut boomklever bootje borstel bosbes bosuil boterbloem boterham boulder bowtie boxwood braam bracelet bramble
+  branding brandnetel breeze briar bril brioche broccoli bromfiets bromvlieg broodplank broodrooster brook broom brownie buckle buffalo bugle buidel buizerd bulldog bumblebee bungalow burgundy burrito butte butter
+  buttercup butterfly buzzard cabbage cabin cactus calliope camel camellia canary candelabra candle canoe canteen canyon capybara caracal carafe caramel caravan cardamom cardigan caribou carnation carnelian carousel
+  carriage carrot cashew castanet castle catapult caterpillar catfish cathedral cauldron cauliflower cavern cedar celery cello censer centaur cerberus chaise chalcedony chalet chalice chameleon chandelier chapel chariot
+  charon cheddar cheese cheetah cherry chessboard chestnut chickadee chicken chili chimera chimpanzee chinchilla chipmunk chisel chocolate chopstick chrysanthemum chrysoprase chutney cicada cider cinnamon cistern citrine
+  citroen clam clarinet clematis cliff clog clove clover coast coaster cobalt cobra cobweb cockatoo cocoa coconut colander comet condor conifer constellation coral coriander corkboard corkscrew cormorant cornflower corset
+  cosmos cottage cougar cove coyote crab cradle cranberry crater crayon creek crescent cricket crimson crocodile crocus croissant crow crowbar crown crucible crumble cuckoo cucumber cufflink cumin curlew currant cushion
+  custard cutlass cyan cyclone cyclops cymbal cypress dadel daffodil dageraad dagger dahlia daisy dakpan dale dandelion dauw daybreak decanter deer deken delphinium desert deurbel deurmat dewdrop diamond dijk dinghy dingo
+  diorama distel dobbelsteen dobber doedelzak dogwood dolfijn dolomite dolphin donkey doorbell doormat dormouse dove draaimolen draak dragon dragonfly drawbridge dreidel driehoek drizzle dryad duck duif duin dulcimer
+  dumpling dune dusk dustpan dwarf dweil eagle earmuff easel ebony echidna ecru edelweiss eekhoorn eel eend eetkamer egel eggplant egret eierdop eik eikel eiland ekster eland elderberry elephant elk elm emerald emmer
+  emmertje emu epidote equinox ermine erwt esdoorn espresso estuary etui eucalyptus eyeglass ezel fakkel falafel fazant feldspar fennel fern ferret ficus fiddle fiets fietsbel figurine finch firefly fireplace fjord
+  flagship flamingo flask flint flintlock fluit fluorite flute footbridge foothill footstool forsythia fountain fox foxglove foxtail framboos freesia frigate frisbee frog frost fuchsia fudge furnace fuut galaxy galena
+  galleon gallium galoshes gannet gans gardenia gargoyle garlic garnet gavel gazebo gazelle gecko geit gember geranium gerbil geyser gibbon gieter ginger gingerbread ginkgo giraf giraffe gitaar glacier glade gladiator
+  gladiolus glen gletsjer glijbaan glove gnome goblet goblin goldenrod goldfinch golem gondola gong goose gopher gordijn gorge gorilla gorse goshawk goudsbloem goudvis gown grammofoon gramophone granite grape grapefruit
+  graphite grasshopper griffon grinder grot grotto grouse grove grutto guava guitar gulch gull gully guppy gypsum gyroscope haai haan haas hagelslag hailstone hairpin halibut halo hamer hammer hammock hamster hangmat
+  harbour hare harmonica harp harpoen harpoon harrier hatbox hatchet havik hawk hawthorn haystack hazel hazelaar hazelnut headland heath heather hedgehog heide heirloom hellebore helmet hematite hemlock hengel hermelijn
+  heron herring hert heuvel hibiscus hickory hillside hilltop hippo hoed hoefijzer holly hollyhock hommel hond honeydew honeysuckle honing hooivork hookah horizon hornbeam hornet horse horseshoe hortensia hourglass
+  houtblok howlite huginn huismus hulst hummingbird hummus hurricane hyacinth hydrangea hyena hypnos ibex ibis iceberg igloo iguana ijsbeer ijspegel ijsvogel impala indigo indium inkpot inktvis inlet iridium iris isle ivy
+  jackal jackdaw jackrabbit jade jaguar jasmine jasper jay jelly jellyfish jeneverbes jester jigsaw jojo jonquil jukebox jumper juniper kaars kaas kachel kale kaleidoscope kameel kanarie kandelaar kaneel kangaroo karaf
+  karamel karper kastanje kasteel kauw kayak kazoo kemphaan kerkuil kestrel ketchup ketel kettle keyhole keystone khaki kiekendief kiepkar kieviet kievit kikker kiln kilt kingfisher kist kite kiwi klaproos klapstoel
+  klarinet klaver kleed klif klimop klomp knapsack knocker knoflook knoll koala koekje koekoek koffer koffiekan koffiemolen komeet komkommer kompas kompasroos konijn kookaburra kookpot koolmees koord korenbloem kornoelje
+  kraai kraal kraanvogel krab kraken kreeft kreek krekel krijtbord krokus kroon kruidnagel kruik kruiwagen kruk kunzite kurk kussen kwal kwikstaart kyanite laars labradorite ladybug lagoon lampion lampshade lantaarn
+  lantaarnpaal lantern lapis lappendeken larch larimar larix lark larkspur lasagna lasso latte laurel lavendel lavendelblauw lavender lazuli lectern leek leeuw leeuwerik legging legpuzzel lelie lemming lemon lemur lentil
+  leopard lepel leprechaun lettuce leunstoel libel libelle lichen licorice lifeboat lighthouse lijster lijsterbes lilac lily limestone limoen linde linden lion lizard llama lobelia lobster locket locust loep loon lotus
+  lozenge luchtballon luifel lunchbox lupin lute lychee lynx macaroni macaw mackerel madelief madeliefje magenta magnesium magnolia magpie mahogany makreel malachite mallard mallet manatee mand mandarijn mandarin mandolin
+  mango mangrove mantel maple marble margriet marigold marimba marionette marlin marmot maroon marsh marten marter marzipan masker matchbox mauve meadow medaille meerkat meerkoet meeuw meidoorn melon merel meringue mermaid
+  mesa meteor meteorite metronome mica midgard mier milkweed mimosa minotaurus mistletoe mistral mitten mjolnir moat moccasin mocha mockingbird moeras mole molen molensteen mongoose monk monkey monocle monsoon moonbeam
+  moonlight moonrise moonstone moor moose moraine morpheus mos mosaic mosquito moss mossel mosterd moth mountain mozaiek muesli muffin mug mulberry mule muninn mushroom muskrat mustard muts muziekdoos myrtle naaimachine
+  naald nachtegaal nachtkastje narcis narcissus narwhal nasturtium nebula necklace nectarine nettle neushoorn newt nickel nightfall nightingale nijlpaard ninja noodle noorderlicht nootmuskaat nougat nutcracker nuthatch
+  nutmeg nymph oak oase oasis oatmeal oboe obsidian ocarina oceaan ocean ocelot ochre octopus oever ogre oilcan oleander olielamp olifant olijf olive omelet onyx ooievaar oorbel opal opossum orangutan orchard orchid
+  orchidee oregano oriole osmium osprey ostrich otter overcoat owl oxalis oyster paard paardenbloem paddle padlock paintbrush palladium pancake panda pannenkoek pansy panther pantoffel papaya papegaai paprika parachute
+  parakeet paraplu paraplubak parasol parchment parel parelhoen parka parrot parsley parsnip partridge pasta patrijs pauw pavilion peach peacock peanut pearl pebble pebbles pecan peddel peer pegboard pelican pelikaan
+  pendule pendulum penguin peninsula pennyroyal peony pepermolen pepernoot pepper pepperpot percolator peridot perzik peterselie petunia pewter pheasant piano pickle picnic pigeon pijl pillow pimpelmees pindakaas pineapple
+  pinguin pinguïn pinwheel pioen pipette piranha pirate pistachio pitcher pixie pizza placemat plank plateau platypus plough plum poema poes poffertje polder polecat pomegranate pompoen poncho popcorn poplar poppenkast
+  poppy populier porcupine porpoise porselein porthole postcard potato potholder potlood pottery prairie praline prei pretzel primrose pruim pudding puffin pulley puma pumpkin puppet pyramid pyrite quail quarry quartz
+  quasar quay quiche quill quilt quince quiver quokka raaf rabarber rabbit raccoon racket radijs radish ragnarok rainbow raincoat raindrop rainforest raisin ramekin rammelaar ranunculus rapids raspberry rattle raven ravine
+  ravioli redwood reef regenboog reiger reindeer rekenraam rhino rhododendron rhubarb ridge rietgors rif ringband ringslang ripple risotto river riverbank rivier robin rocket rolstoel ronin roodborst roos rooster rosemary
+  rosewood rots rowan rowboat rudder rugzak rups rutile saddle saffraan saffron sailboat salamander salami salmon sambabal samurai sandal sandals sandbank sandbar sandpiper sandstone sapphire sardine satyr saucer savanna
+  savanne sawhorse saxophone scabbard scarecrow scarf scarlet schaakbord schaap schaar schatkist schelp schemering schemerlamp schilderij schildpad schoen schol scholekster schommel schooner schoorsteen schorpioen schort
+  schuur scone scooter scorpion screwdriver scythe seagull seahorse seesaw selenite sepia sequoia sering serpentine servet sesame sextant shark shawl sheep shoreline shovel shrew shrimp sienna sieve sinaasappel sjaal
+  skelter skunk skylark slang sled slee sleet sleigh sleipnir sleutelgat slinger slipper sloep sloth snail snake snapdragon sneaker sneeuw sneeuwklokje sneeuwschuiver sneeuwvlok snoek snorkel snowball snowdrop snowfall
+  snowflake snowglobe snowstorm sodalite soeplepel solstice sombrero sorbet sorcerer soybean spaarpot spade spar sparrow spartan spatula specht speedboat speer spijker spijkerbroek spinach spinazie spinel spreeuw
+  springtouw sprinkhaan spruce spur spyglass squid squire squirrel stapler starfish starlight starling steenbok steenuil stekelbaars steppe stier stingray stoel stoomboot stopwatch stork strait strand strawberry
+  strijkijzer strik stroopwafel struisvogel stuiter suitcase summit sunbeam sundial sunflare sunflower sunrise sunset sunstone supernova sushi swallow swamp swan sweater swordfish sycamore syrup taco tadpole tafelkleed
+  taiga tamarind tamboerijn tambourine tangerine tankard tansy tanzanite tapioca tapir tapuit tarantula teacup teak teal teapot teaspoon tektite telescope termite tern terrier theedoek theekan theelepel theepot thermos
+  thicket thimble thistle thrush thunder thunderbolt thyme tiara tiger tigereye tijger tipi titanium toad toendra toffee tomaat tomato tondel toolbelt topaz torenvalk tornado torpedo tortelduif tortoise toucan tourmaline
+  toverstaf tractor trampoline travertine trechter tribune tricycle trillium trinket trivet troll trombone trommel trompet trophy trout trowel truffle trui trumpet tuba tulip tulp tuna tundra tungsten tureen turkey
+  turkoois turnip turquoise turtle tuxedo tweezers twilight typewriter typhoon uil ukulele ultramarine umber umbrella unicorn unicycle vaandel vaas valk valkyrie vallei valley vanadium vanilla varen varken vase ven
+  vennetje verbena vergeetmij vergiet vermilion verrekijker viaduct vijg viking vineyard vingerhoed vink violet violin viool viper vishaak vlag vlaggenmast vleermuis vlieger vliegtuig vlier vlinder vlot vogelhuis volcano
+  vole vos vouwfiets vulkaan vulpen vulture vuurtoren waaier wafel waffle wagon waistcoat wallaby walnoot walnut walnuts walrus walvis wandelstok warbler wardrobe warthog wasabi washboard wasknijper wasp watchtower
+  waterfall waterhoen waterkan waterlelie watermelon waterrad waterwheel weasel weathervane weegschaal weide wekker wetland wezel whale wheelbarrow whirlwind whisk wieg wielewaal wielklem wigwam wilderness wilg willow
+  windchime windmill windmolen wisteria witlof wizard woestijn wolf wolk wolverine wombat woodland woodpecker wreath wren wulp xylophone yacht yak yarrow yeti yew yoghurt yogurt yurt zaag zaklamp zalm zandloper zebra
+  zeearend zeehond zeemeeuw zeepaard zeepbel zeepkist zeester zeil zeilboot zeolite zephyr zeppelin zinc zinnia zircon zonnebloem zonnebril zonnewijzer zonsondergang zonsopgang zucchini zuring zwaan zwaard zwaluw
+  zweefvliegtuig zwemband`.split(/\s+/));
  return {has:w=>words.has(w)};
 })();
 
@@ -101,15 +100,18 @@ const Surnames=(()=>{
   if(!r&&/^[a-z](?:vande[rn]?|van|vd)[a-z]{4,}$/.test(v)&&!Lexicon.known(v))r=true;
   if(memory.size<50000)memory.set(v,r);return r;
  }
- // Two or more parts that hold a given name or a family name: quang.dang, oldenkamp.g,
- // imane_novak, a.dijkgraaf.admin. An address or a file has another ending.
+ // Two or more parts that hold a given name or a family name: mila.vermond, vermond.q,
+ // quirine_vermond, q.vermond.admin. An address or a file has another ending.
  const tail=/^(?:ext|extern|adm|admin|beheer|svc|priv|da|sa|test|old|tmp|temp|nl|be|van|de|der|den|ten|ter|el|al|von|di|la|le|\d+)$/;
  function personal(v){
   if(/^\p{Lu}\p{Ll}+_\p{Lu}\p{Ll}+$/u.test(v))v=v.toLowerCase();
-  // A kind of account in front of a name that is no word of computing: ext.rpostma, gmsa_crm01.
+  // A kind of account in front of a name that is no word of computing: ext.qvermond, gmsa_crm01.
   const kind=/^(?:ext|extern|inhuur|hr|ict|adm|admin|beheer|t[0-2]|usr|gmsa|bot)[._-]([a-z]{3,})\d{0,3}$/.exec(v);
   if(kind&&(/^gmsa/.test(v)||account(kind[1])||words.has(kind[1])||Lexicon.name(kind[1])||!Lexicon.known(kind[1])&&!Roles.strong(kind[1])&&!Roles.weak(kind[1])&&!Roles.seam(kind[1])))return true;
   if(!/^[a-z]+(?:[._-][a-z]+){1,4}\d{0,3}$/.test(v)||v.length<6||v.length>40)return false;
+  // One letter and a word that nobody else uses: q.vermond, vermond.q, q.vermond.admin.
+  const single=/^(?:[a-z][._-]([a-z]{4,})|([a-z]{4,})[._][a-z])(?:[._-](?:ext|extern|adm|admin|beheer|svc|priv|da))?\d{0,3}$/.exec(v),stem=single&&(single[1]||single[2]);
+  if(stem&&!Lexicon.known(stem)&&!Roles.strong(stem)&&!Roles.weak(stem)&&!Roles.seam(stem)&&!Roles.field(stem)&&!Products.known(stem))return true;
   const parts=v.replace(/\d+$/,'').split(/[._-]/),core=parts.filter(p=>!tail.test(p)&&p.length>1);
   if(!core.length||core.length<parts.length-3||!core.some(p=>Lexicon.name(p)&&!Roles.strong(p)&&!Roles.weak(p)||words.has(p)&&!Lexicon.known(p)||account(p)))return false;
   return core.every(p=>Lexicon.name(p)||words.has(p)||account(p)||!Roles.strong(p)&&!Roles.weak(p)&&!Lexicon.known(p));
@@ -144,7 +146,7 @@ const DeviceNames=(()=>{
  }
  function judge(token){
   const t=token.replace(/\$$/,'');
-  // A code for a fault says so: LNK-DOWN-2, E-STOP-3, ERR-KAART-11.
+  // A code for a fault says so: FAN-LOST-4, T-ALARM-6, ERR-SLOT-6.
   if(/^[A-Z\d-]+$/.test(t)&&/(?:^|-)(?:ERR|ERROR|FAIL|FAILED|FAULT|DOWN|STOP|JAM|LOST|ALARM|ALERT|WARN|CRIT|TIMEOUT|EMPTY|LOW|HIGH|OFFLINE|DENIED|ABORT|RESET|MAINT|STORING|FOUT|LEEG|VOL)(?:-|$)/.test(t))return null;
   if(t.length<4||t.length>40||/^[\da-f]+$/i.test(t)&&!/^(?:5CD|C02)/.test(t)||!/[A-Za-z]/.test(t))return null;
   // Device names cannot contain an underscore. Service accounts often do.
@@ -155,8 +157,8 @@ const DeviceNames=(()=>{
   // A god, a planet or a star with a number, and site-role-number: atlas41, del-file-27.
   const themed=/^([a-z]{3,})(?:\d{1,4}|-[a-z])$/i.exec(t);if(themed&&Roles.theme(themed[1])&&!Products.certain(themed[1]))return 'host';
   const site=/^([a-z]{2,5})-([a-z]{2,5})-\d{1,3}$/i.exec(t);if(site&&inner.test(site[2])&&!Roles.thing(site[1])&&!Products.known(site[1])&&!inner.test(site[1]))return 'host';
-  // A service with a number, a site or an environment in between: mongo-w22, ap-k8-dmz-17,
-  // dns034. And a kind of device with a hexadecimal code: hmi-be65b3.
+  // A service with a number, a site or an environment in between: redis-x31, ap-z4-gast-31,
+  // ldap041. And a kind of device with a hexadecimal code: plc-4c1d7e.
   if(service(t)||staged.test(t)||roomed.test(t)||combined.test(t)||owned.test(t)&&!/^(?:shared|spare|loan|test|demo|company|new|old|gast|leen|reserve)/i.test(t)||/^[a-z]{3,6}-(?=[\da-f-]*\d)[\da-f]{4}-[\da-f]{2}$/.test(t)||/^(?:thin|zero|vdi|kiosk|node|edge|term)(?=[\da-f]*\d)[\da-f]{4}$/.test(t)||numbered.test(t)||/^(?:hmi|plc|cam|sensor|node|srv|vm|gw|ap|sw|prn|prt|nas|term|kiosk|pc|ws|host|iot|esp\d*)-(?=[\da-f]*\d)(?=[\da-f]*[a-f])[\da-f]{6}$/.test(t)||/^(?:NB|WS|PC|LT|TAB|DT|TC|LAP|WKS)[-_]?(?=[A-Z\d]*\d{4})[A-Z\d]{5,8}$/.test(t)||/^(?:PRN|PRT|LBL|SRV|SW|FW|AP|TERM|CAM|SCAN|KIOSK|HMI|PLC|MR|TV)_[A-Z\d]{2,8}[-_]\d{1,3}$/i.test(t)||/^(?:APP|DB|WEB|VM|NAS|SAN|DC|HV|ESX|FILE|MAIL|SQL|WS|PC|NB|LT|TAB|GW|RTR|UPS|KVM)_[A-Z\d]{2,14}[-_]\d{1,3}$/.test(t)||pool.test(t)||coordinate.test(t)||compact.test(t)&&!Lexicon.known(t.replace(/\d.*/,'')))return 'host';
   if(/^svc[-_.][a-z]/.test(t)||/^[a-z]{3,}[-_]svc\d{0,2}$/.test(t)||Surnames.personal(t))return 'account';
   // surname_initial, and host-90417.
@@ -202,15 +204,15 @@ const DeviceNames=(()=>{
   return tail&&m[1].length-tail[0].length>=2||/^vm/i.test(m[1])||/^[A-Z]+$/.test(m[1])?'host':null;
  }
  const served=/^(?:pg|ora|mongo|elk|kafka|redis|ceph|hpc|ldap|dns|ntp|sftp|ftp|smtp|imap|dhcp|radius|git|proxy|vpn|lb|ap|sql|db|mq|web|app|api|mail|mx|file|fs|print|prt|prn|hmi|plc|srv|nas|san|bkp|mon|rtr|sw|fw|gw|esx|hv|vm|k8s|jump|bastion|term|rds|ts|cam)(?:-(?=[a-z\d]*[a-z])[a-z]{1,5}\d{0,2}){1,2}-?\d{2,3}$|^(?:pg|ora|mongo|elk|kafka|redis|ceph|hpc|ldap|dns|ntp|sftp|ftp|smtp|imap|dhcp|radius|git|proxy|vpn|lb|ap|mq|web|mail|mx|fs|print|prt|prn|hmi|plc|srv|nas|san|bkp|mon|rtr|sw|fw|gw|esx|hv|term|rds|cam)-[a-z]?\d{2,3}$/;
- // mes-prd-c, lijn7_hmi_c: a system, its environment or kind, and one letter or a number.
+ // wms-tst-b, baan2_plc_a: a system, its environment or kind, and one letter or a number.
  const staged=/^[a-z]{2,8}\d{0,2}[-_](?:prd|prod|prod?|tst|test|acc|acpt|dev|uat|stg|hmi|plc|scada|srv|sql|web|app|db)[-_](?:[a-z]|\d{1,3}|[a-z]\d{1,2})$/;
- // R284-PC14, HAL7_PC_38, k522-ws3: a room or a hall with a machine in it.
+ // B112-PC31, ZAAL3_PC_12, b112-ws4: a room or a hall with a machine in it.
  const roomed=/^[A-Z]{1,6}\d{1,4}[-_](?:PC|WS|LT|NB|TC|PRT|PRN|AP|SW|CAM|TAB|TV|HMI|KIOSK|DESK|LAPTOP|SCAN|TERM)[-_]?\d{0,3}$|^[a-z]{1,6}\d{1,4}-(?:pc|ws|lt|nb|tc|prt|prn|ap|cam|tab|tv|hmi|kiosk|desk|laptop|scan|term)\d{0,3}$/;
- // webfront27, fileserver-14, mailgw7, printsrv4.
+ // mailhost31, printserver-31, proxygw3, filesrv9.
  const combined=/^(?:web|file|print|mail|db|app|jump|proxy|vpn|backup|log|term|time|auth|dns|data|media|cache|build)(?:front|server|srv|svr|box|gw|host|gate|way|node|hub|store)-?\d{1,3}$/;
- // MBP-banerjee, siphos-macbook: a personal device with the name of its owner.
+ // MBP-vermond, milas-macbook: a personal device with the name of its owner.
  const owned=/^(?:MBP|MBA|MacBook|iPad|iPhone|iMac|Surface|Pixel|Galaxy|ThinkPad)-[a-z]{3,}$|^[a-z]{3,}-(?:macbook|iphone|ipad|imac|mbp|thinkpad|surface|laptop|tablet)$/;
- // file-limit-75 names a setting: the word in the middle is no site.
+ // file-timeout-31 names a setting: the word in the middle is no site.
  const service=t=>served.test(t)&&!t.split('-').slice(1,-1).some(w=>/^[a-z]{4,}$/.test(w)&&(Terms.strong(w)||Terms.weak(w)||Roles.thing(w)));
  const numbered=/^(?:dns|ldap|ftp|sftp|smtp|imap|ntp|dhcp|git|db|web|mail|mx|file|proxy|vpn|nas|mongo|redis|kafka|elk|radius)\d{2,3}$/;
  // Forms that need no support from the words around them.
@@ -218,11 +220,11 @@ const DeviceNames=(()=>{
  const room=/^(?:[a-z]*(?:ward|zaal|room|kamer|lokaal|hal|balie|kantoor|gebouw|ruimte|studio|office)|lok|gang|poort|etage|floor|desk|bay|dock|gate|lane|kassa|loket|receptie|reception|magazijn|werkplaats|loods|expeditie|archief|kantine|keuken|lounge|lobby|lab|labo|atelier|garage|kelder|zolder|vleugel|warehouse|store|shop|canteen|kitchen|archive|building|wing)-?[A-Z]?\d+(?:\.\d+)?-[A-Z]{2,}\d*$/i;
  const personal=/^(?:[A-Z]\p{L}+s?-(?:iPhone|iPad|MacBook|MBP|iMac|Laptop|PC)|(?:iPhone|iPad|MacBook|MBP|iMac|MAC|Laptop|LAPTOP|DESKTOP|PC)-(?:(?:van|of|von|de)-)?\p{Lu}\p{L}{2,})$/u;
  // Machines that a pool creates by itself: runner-4f1b0c. And NODE_FILE_09.
- // node-gpu-7-f80f59-8, gke-main-3-59a7d3-10: a pool names its machines like this.
+ // node-batch-2-4c1d7e-5, gke-web-1-7e4c1d-2: a pool names its machines like this.
  const pool=/^(?:node|vmss|aks|gke|eks|worker|pool|runner|instance|ip|vm)(?:-[a-z\d]+){1,3}-(?=[\da-f]*\d)[\da-f]{5,8}(?:-\d{1,3})?$/;
- // 54atelier-pc8, 3westws3: a floor or a room, a place and a kind of machine.
+ // 12studio-pc3, 2oostws1: a floor or a room, a place and a kind of machine.
  const coordinate=/^\d{1,3}[a-z]{3,14}-?(?:pc|ws|tc|lt|nb|prt|prn|ap|cam|tv|kiosk|tab|laptop|desktop)\d{1,3}$/i;
- // plvw277p: country, system, service, a number and the environment.
+ // dezq314t: country, system, service, a number and the environment.
  const compact=/^[a-z]{4}\d{3}[ptado]$/;
  const pooled=/^(?:runner|worker|pool|agent|edge|node|builder|vm|host|srv|instance|gke|aks|eks|vmss)-(?=[\da-f-]*\d)(?:[\da-f]{6,12}|[\da-f]{4}-[\da-f]{4})$/,coded=/^(?:NODE|VM|APPL|APP|SRV|SERVER|HOST|SITE|LOC)_(?:[A-Z]{2,3}|FILE|MAIL|PRINT|DATA|CORE|EDGE|PROXY|BACKUP|TERM|LDAP|DHCP)_\d{1,3}$/;
  // PrintServerCentral: a machine word inside, a place or an order behind it.

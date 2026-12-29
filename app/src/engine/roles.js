@@ -238,7 +238,7 @@ const Roles=(()=>{
   if(w.length>6&&!strongWord(w)&&!weakWord(w))for(let i=3;i<=w.length-3&&!r;i++){const a=w.slice(0,i),b=w.slice(i);if((a.length>3||b.length>3)&&(strongWord(a)||weakWord(a))&&(strongWord(b)||weakWord(b))&&(strongWord(a)||strongWord(b)))r=[a,b]}
   if(seams.size<50000)seams.set(w,r);return r;
  }
- // The name of a file or a program, and of a metric with its unit: import.log, lag_seconds.
+ // The name of a file or a program, and of a metric with its unit: import.log, wait_seconds.
  const file=v=>/\.(?:exe|dll|sys|ps1|psm1|cmd|bat|sh|py|js|ts|rb|pl|log|txt|xml|json|jsonl|yaml|yml|toml|csv|tsv|conf|cfg|ini|dat|db|bak|tmp|lock|pid|sock|zip|gz|tgz|tar|7z|iso|img|msi|cab|jar|war|pdf|docx?|xlsx?|pptx?|odt|ods|odp|rtf|md|svg|png|jpe?g|gif|bmp|webp|mp[34]|wav|pcap|pcapng|evtx|dmp|eml|msg|wim|ova|ovf|vhdx?|vmdk|html?|php|aspx?|jsp|css|sql|service|socket|timer|target|mount)$/i.test(v);
  const unit=/^[a-z][a-z\d]*(?:[_.][a-z\d]+)*[_.](?:ms|msec|sec|secs|seconds|minutes|hours|bytes|kb|mb|gb|kbps|mbps|pct|percent|ppm|rpm|rms|kwh|kw|bar|mbar|psi|celsius|volt|volts|amps|watt|watts|hz|khz|mhz|ghz|db|dbm|lufs|min|max|avg|sum|cnt|count|total|ratio|rate|p\d\d)$/;
  const place=/^(?:station|terminal|printer|scanner|server|client|router|switch|camera|sensor|kiosk|laptop|desktop|workstation|host|node|room|desk|hall|line|balie|kassa|loket|kamer|zaal|hal|lijn|gate|dock)$/;
@@ -252,7 +252,7 @@ const Roles=(()=>{
   if(file(v))return true;
   // Objects of a database, identifiers with a kind in front, and names of ciphers.
   if(/^(?:tbl|vw|mv|idx|pk|fk|stg|dim|fct|fact|usp|sp|fn|seq|trg)_[a-z\d_]{3,}$/i.test(v)||/^[a-z]{2,5}_(?=[\da-f]*\d)[\da-f]{8,}$/.test(v)||/(?:sha[125]|nistp|25519|aes\d|gcm|cbc|hellman)/i.test(v)&&/-/.test(v))return true;
-  // Fletcher-32, ARIA-128, TLSV1_ALERT_UNKNOWN_CA, pg_toast_16412, R81.20-JHF53.
+  // Skein-256, Kuznyechik-256, SSL_ERROR_BAD_MAC_READ, pg_temp_314, V7.31-SP4.
   if(/^[A-Z][A-Za-z]{2,}-(?:8|16|26|32|64|128|160|192|224|256|384|512)$/.test(v)||/^pg_[a-z_]+\d*$/.test(v)||/^[A-Z]*\d[A-Z\d]*[-_.]?(?:\d+\.)+\d+[\w.-]*$/.test(v)||/^[A-Z][A-Z\d]*(?:_[A-Z\d]+){2,}$/.test(v)&&!DeviceNames.kind(v)&&!/_\d{1,3}$/.test(v))return true;
   if(DeviceNames.kind(v)||environment.test(v)||/^(?:svc|sa|adm|admin|srv|beh|ext|usr)[-_.][a-z]/i.test(v)||/^[a-z]{1,4}-?(?=[\da-f]*\d)(?=[\da-f]*[a-f])[\da-f]{5,}$/i.test(v))return false;
   if(unit.test(v))return true;
@@ -261,12 +261,12 @@ const Roles=(()=>{
   if(words.length===1&&/\d$/.test(v))return last.length>7&&strongWord(last)&&!host.has(last)&&!place.test(last);
   if(words.length<2||host.has(last)||user.has(last)||/\d$/.test(v)&&(place.test(last)||machine.test(last)&&!strongWord(last)))return false;
   if(!words.every(w=>strongWord(w)||weakWord(w)))return false;
-  // patch-group, health-check: two words that software uses as well, the last one a kind of thing.
+  // patch-group, status-check: two words that software uses as well, the last one a kind of thing.
   const soft=w=>Terms.weak(w)||thing.has(w)||acts.has(w)||made.has(w)||label.has(w)||w.length<3;
   return words.some(strongWord)||words.every(soft)&&(made.has(last)||label.has(last)||last==='monitor');
  }
  // Does a compound hold a word that belongs to no vocabulary of computing or administration?
- // Then it can be a name, whatever its other words are: job-osprey-25, lagoon-hook.
+ // Then it can be a name, whatever its other words are: job-velvet-25, velvet-hook.
  const wordsOf=v=>pieces(v).filter(p=>/^\p{L}{3,}$/u.test(p)).map(p=>p.toLowerCase()).flatMap(w=>seam(w)||[w]);
  const foreign=v=>wordsOf(v).some(w=>!strongWord(w)&&!weakWord(w));
  // The form that administrators give to names, with at least one such word or a code: words
@@ -279,9 +279,9 @@ const Roles=(()=>{
  }
  function strange(v){
   if(v.length<4||v.length>40||port.test(v)||/^v?\d/.test(v)||term(v)||Products.known(v)&&!/^[A-Z]{2,3}-(?=[\da-f]*[a-f])(?=[\da-f]*\d)[\da-f]{6}$/.test(v))return false;
-  // KB-78ae6e, x44397c: a short code with hexadecimal digits.
+  // QX-4c1d7e, q4c1d7e: a short code with hexadecimal digits.
   if(/^[A-Z]{2,3}-(?=[\da-f]*[a-f])(?=[\da-f]*\d)[\da-f]{6}$/.test(v)||/^[a-z](?=[\da-f]*\d)(?=[\da-f]*[a-f])[\da-f]{6}$/.test(v)&&!/^[\da-f]+$/.test(v))return true;
-  // desk-526-58: a place or a machine with two numbers.
+  // desk-314-15: a place or a machine with two numbers.
   if(/^[a-z]{3,}-\d{2,4}-\d{1,3}$/.test(v)&&!strongWord(v.split('-')[0]))return true;
   const words=wordsOf(v),last=words.at(-1);
   if(!words.length||!foreign(v)||made.has(last)||label.has(last)||lead.test(words[0])&&words.length>2)return false;

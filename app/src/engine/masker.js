@@ -180,7 +180,7 @@ const LogMasker = (() => {
       while(ei<existing.length&&existing[ei].end<=h.start)ei++;
       // A partial match inside a longer name must not leave the rest readable.
       const near=existing[ei];
-      // mail.retry.high is the name of a queue or a metric, not of a domain.
+      // sms.resend.low is the name of a queue or a metric, not of a domain.
       if(h.type==='DOMAIN'&&/^[a-z\d_.-]+$/.test(source.slice(h.start,h.end))&&Roles.term(source.slice(h.start,h.end))&&!DomainNames.real(source.slice(h.start,h.end)))continue;
       if(near?.start<h.end&&(near.type==='SECRET'||near.hex||near.start<=h.start&&near.end>=h.end||h.type!=='DOMAIN'))continue;
       const v=source.slice(h.start,h.end);
@@ -269,13 +269,13 @@ const LogMasker = (() => {
           // A compound with a word that only a log uses: DiskReadTotal, Afdruk-Profiel. And the
           // groups that every Windows domain has.
           if(!/^(?:WIN|DESKTOP|LAPTOP|PC|WS|SRV)-/i.test(v)&&['PERSON','ORG','LOCATION','IDENTIFIER'].includes(c.type)&&!placeOf(before)&&(/^\p{Lu}[\p{L}-]+$/u.test(v)&&/\p{L}-\p{L}|\p{Ll}\p{Lu}|\p{Lu}{2}\p{Ll}/u.test(v)&&(v.split(/-|(?<=\p{Ll})(?=\p{Lu})|(?<=\p{Lu})(?=\p{Lu}\p{Ll})/u).some(p=>Roles.technical(p.toLowerCase()))||Roles.strong(v.split(/-|(?<=\p{Ll})(?=\p{Lu})/u).at(-1).toLowerCase())||v.includes('-')&&Roles.strong(v.split('-')[0].toLowerCase()))||Terms.strong(v.toLowerCase())&&!Lexicon.name(v)||/^(?:(?:Print|Backup|Account|Server) )?Operators$|^(?:Domain|Enterprise|Schema) Admins$|^Remote Desktop Users$/.test(v)))return false;
-          // Bewaar-90-Dagen, Geo-Fence-West: a title of ordinary words. The parts of a double name
-          // are names themselves. The same goes for words in lower case: warm-cache-eu.
+          // Wissen-Na-30-Dagen, Zone-Check-Noord: a title of ordinary words. The parts of a double name
+          // are names themselves. The same goes for words in lower case: cold-start-us.
           if(['PERSON','ORG','LOCATION','IDENTIFIER'].includes(c.type)&&!placeOf(before)&&/^\p{L}[\p{L}\d]*(?:[-_]\p{L}?[\p{L}\d]+)+$/u.test(v)&&!/^(?:WIN|DESKTOP|LAPTOP)-/.test(v)){
             const parts=v.split(/[-_]/).filter(p=>/\p{L}{3}/u.test(p)),named=p=>Lexicon.name(p)||Surnames.has(p.toLowerCase());
             if(parts.length&&!parts.some(named)&&(/^\p{Lu}/u.test(v)?parts.some(p=>Lexicon.known(p)||Roles.strong(p.toLowerCase())||Roles.weak(p.toLowerCase())):parts.every(p=>Lexicon.known(p)||Roles.strong(p)||Roles.weak(p)||!!Roles.seam(p))&&!Roles.odd(v)&&!parts.some(p=>NameThemes.has(p))))return false;
           }
-          // Pitot-buis, Kalman filter, Merkle tree: a method or an instrument with the name of its inventor.
+          // Venturi-buis, Kalman filter, Merkle tree: a method or an instrument with the name of its inventor.
           if(['PERSON','ORG','LOCATION','IDENTIFIER','HOST'].includes(c.type)&&!placeOf(before)&&Terms.invention(v,after))return false;
           // Capitals and field names in a log are words of the log.
           if(['PERSON','ORG','LOCATION'].includes(c.type)&&words.length===1&&(/^[A-Z]{4,}$/.test(v)&&(Lexicon.certain(v)||/VPN|SSL|LDAP|SAML|DHCP|HTTP/.test(v))||/^(?:CET|CEST|UTC|GMT|EST|PST|MET)$/.test(v)||Roles.field(v)&&!placeOf(before)))return false;
@@ -433,7 +433,7 @@ const LogMasker = (() => {
       if(source!==original){while(s.start<s.end&&/\s/.test(source[s.start]))s.start++;while(s.end>s.start&&/\s/.test(source[s.end-1]))s.end--}
       // The sign behind a name is no part of it: C:\\Users\\mbos> dir, (mbos).
       if(['USER','HOST','FIREWALL','DOMAIN'].includes(s.type)&&!s.hex)while(s.end-s.start>1&&/[>)\]},;]/.test(original[s.end-1])&&!/[<([{]/.test(original.slice(s.start,s.end)))s.end--;
-      // svc_ldapbind$: the sign belongs to the name of a machine or a service account.
+      // svc_printrun$: the sign belongs to the name of a machine or a service account.
       if(s.type==='USER'&&original[s.end]==='$'&&!/[\w({$]/.test(original[s.end+1]||''))s.end++;
       const ok=escapes.fit(s);s.start=Math.max(s.start,end);if(!ok||s.start>=s.end)return false;
       // What is left of a value may be nothing but quotes and brackets.

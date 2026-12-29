@@ -190,7 +190,7 @@ const SourceLayouts=(()=>{
   // "Zainab Halloran: no, that one": two words that no log uses, then a message.
   for(const m of text.matchAll(/^(\p{Lu}\p{Ll}{2,14}) ((?:(?:van|de|der|den|ter|ten|el|al|von|la) ){0,2}\p{Lu}[\p{L}'\u2019-]{2,20})(?=: \p{Ll})/gmu))if(!Lexicon.known(m[1])&&!Lexicon.known(m[2].split(' ').at(-1)))value('PERSON',m.index,m[0],'Chat sender');
   // A common first name followed by a surname that is no ordinary word.
-  const full=/(?<![\p{L}\d_.@\\/'\u2019-])(\p{Lu}\p{Ll}{2,14})[ ]((?:(?:van|de|der|den|het|ter|ten|te|el|al|von|la|le|di|da)[ ]){0,3}\p{Lu}\p{Ll}[\p{L}'\u2019-]+)(?![\p{L}\d_@\\/]|\.\w)/gu;
+  const full=/(?<![\p{L}\d_.@\\/'\u2019-])(\p{Lu}\p{Ll}{2,14})[ ]((?:(?:in|uit|op|aan)[ ](?=(?:'t|de|den|der|het)[ ]))?(?:(?:van|de|der|den|het|'t|ter|ten|te|el|al|von|la|le|di|da|dos|du)[ ]){0,3}\p{Lu}\p{Ll}[\p{L}'\u2019-]+)(?![\p{L}\d_@\\/]|\.\w)/gu;
   for(let m;m=full.exec(text);){
    const last=m[2].split(' ').at(-1);
    // "Notitie Noor Visser": the name can start at the second word.
@@ -211,9 +211,9 @@ const SourceLayouts=(()=>{
   for(const m of text.matchAll(/^[ \t]*[[(<]?(?:\d{1,4}[-/.]\d{1,2}[-/.]\d{1,4}[ T])?\d{1,2}:\d\d(?::\d\d)?[\])>]?[ ]((?:\p{Lu}\.[ ]?){0,3}\p{Lu}[\p{Ll}'\u2019-]{1,20}(?:(?:[ ](?:van|de|der|den|ter|ten|el|al|von|in|'t|op|la)){0,3}[ ]\p{Lu}[\p{L}'\u2019-]{2,24})?)(?=: \S)/gmu)){const words=m[1].split(' ').filter(w=>/^\p{Lu}\p{Ll}/u.test(w));if(words.length&&words.every(w=>Lexicon.name(w)||Surnames.has(w.toLowerCase())||!Lexicon.known(w)&&!Terms.strong(w.toLowerCase())&&!Roles.field(w)&&!Products.known(w)&&!/(?:ing|tie|heid|ment|tion|eid|sel|te|er|or|us|al|en)$/.test(w)))value('PERSON',at(m,1),m[1],'Chat sender')}
   // "mvos (Vos, M.)", "door mvos (Mila Bos)": an account with the name of its owner.
   for(const m of text.matchAll(/(?<![\w.@\\/-])([A-Za-z][\w.-]{1,24})(?= \((?:\p{Lu}[\p{L}'\u2019-]+(?: \p{Lu}[\p{L}'\u2019-]+){0,2}, (?:\p{Lu}\.){1,4}|\p{Lu}\p{Ll}+ (?:(?:van|de|der|den|ter|ten|el|al) ){0,3}\p{Lu}\p{Ll}+)\))/gu))if(!Lexicon.known(m[1])&&!Roles.field(m[1])&&!Roles.term(m[1])&&/^[a-z\d._-]+$|^[A-Z\d]+$/.test(m[1])&&/\b(?:by|door|from|van|user|account|as|als|for|voor|login|gebruiker)[ ]$/i.test(text.slice(Math.max(0,m.index-12),m.index)))value('USER',m.index,m[1],'Account with a name');
-  // An account with the sign of a machine or a service: svc_ldapbind$, app-faxgate$.
+  // An account with the sign of a machine or a service: svc_printrun$, app-mailrun$.
   for(const m of text.matchAll(/(?<![\w$%{(@.\\/-])([A-Za-z][\w.-]{2,40}\$)(?![\w({$])/g)){const v=m[1].slice(0,-1);if(!isFact(m.index)&&(/[-_.\d]/.test(v)||!Lexicon.known(v)&&!Roles.strong(v)&&!Roles.weak(v)))value('USER',m.index,m[1],'Account name')}
-  // A floor or a room in front: 54atelier-pc8.
+  // A floor or a room in front: 12studio-pc3.
   for(const m of text.matchAll(/(?<![\w.@\\/-])\d{1,3}[a-z]{3,14}-?(?:pc|ws|tc|lt|nb|prt|prn|ap|cam|tv|kiosk|tab|laptop|desktop)\d{1,3}(?![\w-]|\.\w)/gi))value('HOST',m.index,m[0],'Device name');
   // The number of a person behind a word for one: "Medewerker 704188", "badge nr. 004188".
   for(const m of text.matchAll(/(?<![\p{L}\d_-])(\p{L}{3,24})(?:[ ](?:nummer|number|nr\.?|no\.?|id|code|is|met personeelsnummer|with number)){0,2}(?:[ ]?[:=#][ ]?|[ ])[<([#]?(\d{4,9})(?![\w:%/-]|[.,]\d|[ ](?:ms|sec|seconds|bytes|items|times|keer|x|of|van de|euro|eur|km|kg)\b)/gu)){
@@ -226,6 +226,15 @@ const SourceLayouts=(()=>{
    // Words of the sentence in front: "Called Vlier & Oost Ltd".
    while(skip<words.length-1&&!/[,&]/.test(words[skip])&&!/^(?:&|en|and)[ ]$/.test(words[skip+1]||'')&&(Lexicon.known(words[skip].trim())||Roles.field(words[skip].trim())||Terms.strong(words[skip].trim().toLowerCase())))skip++;
    const cutoff=words.slice(0,skip).join('').length;if(!/^(?:&|en|and)[ ]/.test(m[0].slice(cutoff)))value('ORG',m.index+cutoff,m[0].slice(cutoff),'Organization form');
+  }
+  // A given name alone, when it is no word in English or Dutch: "Actie Tigran: bel terug".
+  for(const m of text.matchAll(/(?<![\p{L}\d_.@\\/&'\u2019-]|\p{Lu}[\p{L}.'\u2019-]{0,24},? )\p{Lu}\p{Ll}{2,14}(?![\p{L}\d_@\\/&-]|\.\w|\s?=|["']\s*:| \p{Lu}| (?:van|de|der|den|ter|ten|el|al|von|di|da|dos|du|'t|(?:in|uit|op|aan) (?:'t|de|den|der|het))[ ]\p{Lu}| (?:van|de|der|den|ter|ten|el|al|von|di|da) (?:de|der|den|la|het) \p{Lu})/gu))if(Lexicon.name(m[0])&&!IC.isWord(m[0].toLowerCase())&&!Products.known(m[0])&&!Roles.field(m[0])&&!isFact(m.index))value('PERSON',m.index,m[0],'Known first name');
+  // account@machine without a domain: "ext.mbos@kassa17 -> server2". Behind the sign of a
+  // database session stands the name of the database, which often has an underscore.
+  for(const m of text.matchAll(/(?<![\w.@/:\\+-])([A-Za-z\d][\w.$-]{1,40})@([A-Za-z\d][\w-]{1,40})(?![\w@:/.-])/g)){
+   if(isFact(m.index)||/^(?:sha\d+|md5|v?\d+)$/i.test(m[2])||Products.known(m[1])||Roles.term(m[1]))continue;
+   if(!IdentityRules.genericUser(m[1]))value('USER',m.index,m[1],'Session');
+   if(!m[2].includes('_')&&!Roles.strong(m[2])&&!Lexicon.certain(m[2])&&!/^\d+$/.test(m[2]))value('HOST',m.index+m[1].length+1,m[2],'Session');
   }
   // Forms of organizations that are always followed by their own name.
   run('ORG',new RegExp("\\b((?:Gemeente|Provincie|Stichting|Vereniging|Waterschap|Ministerie van|Universiteit(?: van)?|University of|Hogeschool|Ziekenhuis|Zorggroep|Drukkerij|Notariskantoor|Basisschool|Co[öo]peratie|\\p{Lu}\\p{Ll}+(?:bedrijf|groep|kantoor|handel|centrum|stichting|school|kwekerij|makelaardij|transport|advies|techniek|bouw))[ ]"+name.replace('){1,3}','){0,3}')+')','gu'),'Organization form');

@@ -150,7 +150,7 @@ const OutputVerifier=(()=>{
   for(const m of text.matchAll(/(?<![\w.@\/])@([a-z][a-z\d._-]{2,30})(?=[ ,:!?]|\.(?:\s|$)|$)|(?<=^|[\]\d] )<([A-Za-z][\w.-]{2,30})>(?= \S)/gm)){const v=(m[1]||m[2]).replace(/\.$/,'');if(!Lexicon.certain(v)&&!Roles.field(v)&&!/^(?:here|channel|everyone|all|iedereen|media|import|param|return|override|deprecated|see|since)$/.test(v))add('medium','Possible account name',m.index+m[0].indexOf(v),m.index+m[0].indexOf(v)+v.length)}
   // A folder or a part of a path that carries the name of its owner.
   for(const m of text.matchAll(/(?<=[\w:.][\\/]{1,16})([A-Za-z][\w.-]{3,30})(?=[\\/])/g))if(!Roles.file(m[0])&&!Roles.term(m[0])&&(Surnames.account(m[0])||Surnames.personal(m[0])||Roles.odd(m[0])||NameThemes.has(m[0])||Lexicon.name(m[0])&&/^[a-z]/.test(m[0])))add('medium','Possible account name',m.index,m.index+m[0].length);
-  // Letters without a vowel and three digits: nlxr711.
+  // Letters without a vowel and three digits: dkqz314.
   for(const m of text.matchAll(/(?<![\w.@\\/$%&=:#-])(?:[bcdfghjklmnpqrstvwxz]{4}|[a-z]\d[a-z]{3})\d{3}[a-z]?(?![\w@\\-]|\.\w)/g))if(!fact(m.index)&&!Products.known(m[0])&&!Roles.term(m[0])&&!Roles.port(m[0]))add('medium','Possible device name',m.index,m.index+m[0].length);
   // Someone who speaks: "Karim: hi", "[08:50] Lotte: hello", "comment from Karim:".
   for(const m of text.matchAll(/(?:^|[\u2028])[ \t]*(?:[[(<]?[\d:.T -]{4,24}[\])>]?[ ]{1,3})?(\p{Lu}\p{Ll}{2,14})(?=: \p{L})/gmu)){const v=m[1];if(Lexicon.name(v)||Surnames.has(v.toLowerCase())&&!Lexicon.known(v))add('medium','Possible person name',m.index+m[0].length-v.length,m.index+m[0].length)}
@@ -261,9 +261,9 @@ const OutputVerifier=(()=>{
    for(const m of row[0].matchAll(/(?<![\p{L}\d_[\\/.@'-])\p{Lu}\p{Ll}[\p{L}'-]*(?:[ ](?:(?:van|de|der|den|ter|ten|el|al|von|la|le)[ ]){0,2}\p{Lu}[\p{L}'.-]+){0,3}(?![\p{L}\d_\\/@]|\.\w)/gu)){
     const list=m[0].split(' ').filter(w=>/^\p{Lu}/u.test(w)),odd=list.filter(w=>!w.replace(/\.$/,'').split(/-|(?<=[a-z])(?=[A-Z])/).every(p=>Lexicon.known(p)||/^[A-Z]{2,4}$/.test(p)));
     if(!odd.length||odd.every(w=>Products.known(w)||Roles.identity(w.toLowerCase()))||/^(?:Jan|Feb|Mar|Apr|May|Jun|Jul|Aug|Sep|Oct|Nov|Dec)$/.test(m[0])&&/^ {1,2}\d/.test(row[0].slice(m.index+m[0].length))||Roles.object(m[0]))continue;
-    // "policy HiFi-Stereo", "map Offerte-Standaard loaded": the word in front says what it is.
+    // "policy Audio-Hoog", "map Brief-Neutraal loaded": the word in front says what it is.
     if(!/ /.test(m[0])&&Roles.labelled(row[0].slice(Math.max(0,m.index-48),m.index),row[0].slice(m.index+m[0].length,m.index+m[0].length+24)))continue;
-    // BriefhoofdBlauw, Pitot tube: templates and methods are written like this, people are not.
+    // BriefpapierGroen, Pitot tube: templates and methods are written like this, people are not.
     if(Terms.invention(m[0].split(' ')[0],row[0].slice(m.index+m[0].split(' ')[0].length,m.index+m[0].length+24))||/^\p{Lu}\p{Ll}+(?:-?\p{Lu}\p{Ll}+)+$/u.test(m[0])&&!/^(?:Mc|Mac|De|Van|Le|La|Di)\p{Lu}/u.test(m[0])&&!m[0].split(/-|(?<=\p{Ll})(?=\p{Lu})/u).some(p=>Lexicon.name(p)||Surnames.has(p.toLowerCase())))continue;
     const before=row[0].slice(0,m.index),opening=!before.trim()||/[.!?:\])-]\s*$/.test(before);
     // One unknown word at the start of a sentence is usually just a verb or noun.
