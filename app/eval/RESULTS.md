@@ -2,9 +2,53 @@
 
 **Lees dit eerst.** Alle documenten zijn synthetisch en gemaakt door dezelfde ontwikkelaar als de regels. De cijfers zijn dus geen voorspelling voor echte klantlogs. Per document staan er meerdere vergelijkbare regels in, daarom is per document herbemonsterd voor het 95%-interval.
 
+## v14.2.1 op onbekende bronnen
+
+**Dit is het cijfer om op te sturen.** 720 korte logs uit 72 verzonnen bronnen, waarvan 620 met gevoelige waarden, samen 3.155 waarden en 1.395 onschuldige termen. Eén keer gemeten met GLiNER op commit `bbf1a55`, gewone tekst. Tussen haakjes staat het 95%-interval, met hele bronnen als eenheid.
+
+| Maat | v14.1 | v14.2 | v14.2.1 | Doel tegenover v14.1 | Gehaald |
+| --- | --- | --- | --- | --- | --- |
+| Recall, waarde volledig verborgen | 73,1% | 82,4% | **87,3%** (85,4 - 89,1) | Per type niet lager | Ja |
+| Documenten waarin iets leesbaar bleef | 66,1% | 52,9% | **42,9%** (37,6 - 48,0) | | |
+| Documenten met een stille rest | 36,0% | 32,1% | **19,4%** (15,3 - 23,6) | Hooguit de helft | **Nee**, net niet |
+| Resterende waarden waar een waarschuwing naar wijst | 22,8% | 19,5% | **31,1%** (26,0 - 37,6) | Minstens 60% | **Nee** |
+| Status "klaar" met een rest | 211 van 376 | 2 van 6 | **0 van 1** | Hooguit 5% | Ja, op één document |
+| Context behouden | 62,0% | 85,9% | **85,3%** | Hooguit 0,5 punt lager | Ja |
+| Onschuldige termen gemaskeerd | 38,0% | 14,1% | **14,7%** | Hooguit 6% | **Nee** |
+| Onschuldige termen gemeld | 5,4% | 5,8% | **9,1%** | Hooguit 10% | Ja |
+| Valse meldingen per 100 regels | 6,7 | 7,1 | **12,5** (8,5 - 17,6) | Niet meer dan v14.1 | **Nee** |
+
+| Type | v14.1 | v14.2 | v14.2.1 |
+| --- | --- | --- | --- |
+| Systemen | 66,6% | 81,8% | 83,1% |
+| Accounts | 52,5% | 78,3% | 85,0% |
+| Personen | 71,2% | 73,8% | 81,5% |
+| Organisaties | 74,8% | 81,0% | 91,0% |
+| MAC | 86,7% | 85,3% | 86,7% |
+| IP, e-mail en domein | 96% tot 100% | 98% tot 100% | 99% tot 100% |
+
+Verpakt als JSON in JSON brak v14.2 bij 16 van de 720 logs de binnenste laag. v14.2.1 brak er geen.
+
+**Na deze meting is de detectie nog aangepast.** Veel onnodige meldingen op programma's en meetwaarden zijn weg, en namen als `Bos, J.` en `Vlier Beveiliging b.v.` worden in hun geheel gemaskeerd. Op dezelfde set geeft dat 91,2% recall, 13,4% stille documenten, 42,3% aangewezen en 9,3 valse meldingen per 100 regels. Die set is daarmee gebruikt en telt niet meer als bewijs. Voor de uiteindelijke versie bestaat dus geen meting op ongeziene logs.
+
+Een eerdere set van 660 logs, één keer gemeten op commit `fa5f330`, liet zien dat de eerste reparatie van de eindcontrole vooral paste op de bekende voorbeelden: 27,1% aangewezen tegen 23,9% in v14.2, terwijl dezelfde code op de set van Codex 76,9% haalde.
+
+## v14.2.1 op de set van Codex
+
+Deze set was de onafhankelijke eindmeting van v14.2 en is daarna gebruikt om af te stellen. De cijfers van v14.2.1 bewaken dus alleen regressies. 5.568 logs in vier vormen, met GLiNER.
+
+| Maat | v14.2, gemeten door Codex | v14.2.1, bekend materiaal |
+| --- | --- | --- |
+| Recall | 91,8% | 98,4% |
+| Documenten met een rest | 20,2% | 4,2% |
+| Stille documenten | 14,5% | 0,7% |
+| Resterende waarden aangewezen | 22,7% | 80,0% |
+| Status "klaar" met een rest | 8 van 506 | 0 van 500 |
+| Logs met beschadigde geneste JSON | 96 | 0 |
+
 ## v14.2 op onbekende bronnen
 
-**Dit is het cijfer om op te sturen.** 600 korte logs uit 50 bronnen, elk in vier vormen: gewone tekst, JSON, JSON in JSON en CSV. 5.172 gevoelige waarden en 802 onschuldige technische termen per vorm die op een naam lijken. Eén keer gemeten met GLiNER, op commit `adf56af`. Tussen haakjes staat het 95%-interval, met hele bronnen als eenheid.
+De meting van de vorige versie. 600 korte logs uit 50 bronnen, elk in vier vormen: gewone tekst, JSON, JSON in JSON en CSV. 5.172 gevoelige waarden en 802 onschuldige technische termen per vorm die op een naam lijken. Eén keer gemeten met GLiNER, op commit `adf56af`. Tussen haakjes staat het 95%-interval, met hele bronnen als eenheid.
 
 | Maat | v14.1 | v14.2 | Doel | Gehaald |
 | --- | --- | --- | --- | --- |
@@ -34,7 +78,7 @@
 
 Een eerdere set van 576 logs, één keer gemeten op commit `46e6d18`, gaf een minder goed beeld: stille resten van 27,1% naar 16,6%, 21,4% aangewezen en 19,6% van de documenten met status "klaar" had nog een rest. De oorzaken zijn daarna hersteld. Dat verschil laat zien hoe sterk de uitkomst van de gekozen logs afhangt.
 
-**Beperking van deze metingen:** de sets zijn gemaakt door losse Claude-agenten die de broncode en de plannen niet kenden. Dat is geen onafhankelijke partij. De onafhankelijke meting van v14.2 doet Codex.
+**Beperking van deze metingen:** de sets zijn gemaakt door losse Claude-agenten die de broncode en de plannen niet kenden. Dat is geen onafhankelijke partij. De onafhankelijke meting van v14.2 is gedaan door Codex, zie hierboven.
 
 ## v14.2 op bekende sets
 
@@ -141,6 +185,17 @@ De gevonden gaten zijn daarna gedicht. Op dezelfde soorten documenten is de reca
 spaCy en GLiNER samen gaven in een eerdere vergelijking geen hogere recall dan GLiNER alleen. De int8-variant vond niets extra's en was niet sneller.
 
 ## Snelheid
+
+v14.2.1 tegenover v14.2, zonder GLiNER, analyse en eindcontrole samen, om en om gemeten:
+
+| Invoer | v14.2 | v14.2.1 |
+| --- | --- | --- |
+| 40.000 regels syslog, 6 MB | 10,8 s | 11,8 s |
+| 12.000 regels met JSON in JSON, 1,6 MB | 7,0 s | 8,9 s |
+| Eén JSON-document met 9.000 geneste berichten, 1,2 MB | 5,3 s | 6,9 s |
+| Eén regel van 100 KB met 17.000 dubbele punten | 66,7 s | 3,2 s |
+
+### v14.2 tegenover v14.1
 
 v14.2 is trager dan v14.1, omdat ingepakte berichten nu ook door de modellen worden gelezen en er meer regels zijn. Opdrachtregel zonder GLiNER, één meting per bestand terwijl er ook ander werk liep. Kijk naar het verschil, niet naar de absolute tijd.
 
