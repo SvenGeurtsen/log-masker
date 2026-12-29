@@ -2,10 +2,14 @@
 // gets {key, value, start, loose}. loose: the end of the value is a guess, because the
 // notation has no closing mark. Offsets refer to the text as given.
 const Fields=(()=>{
- const generic=/^(?:name|naam|id|handle|value|waarde|label|alias|code|login|display_?name|short_?name|host_?name)$/i;
+ const generic=/^(?:name|naam|id|handle|value|waarde|label|alias|code|login|display_?name|short_?name|host_?name|key|ref|reference|referentie|nr|no|number|nummer|uid|nick|nick_?name)$/i;
  // The name of a list is the name of its members: users, policies.
  const member=k=>k.replace(/(?<=id|Id|ID|nr|Nr)s$/,'').replace(/(?<=[a-z]{3})ies$/,'y').replace(/(?<=[a-z]{3})(?<!s)s$/,'');
- function json(text,visit){
+ function json(text,plain){
+  // A general name gets the name of the object around it as well.
+  const owners=new Map();
+  if(text.includes('"'))owned(text,(owner,name,value,start,number)=>{owners.set(start,owner);if(!number||/^\d{4,18}$/.test(value))plain({key:owner,inner:name,value,start,...(number&&{number:true})})});
+  const visit=f=>{const owner=owners.get(f.start);plain(owner===undefined?f:{...f,owner})};
   for(const m of text.matchAll(/"([^"\\\r\n]{1,64})"\s*:\s*(?:"((?:[^"\\]|\\.)*)"|\[((?:\s*"(?:[^"\\]|\\.)*"\s*,?){1,200})\s*\])/g)){
    if(m[2]!==undefined){visit({key:m[1],value:m[2],start:m.index+m[0].length-1-m[2].length});continue}
    const base=m.index+m[0].lastIndexOf(m[3]);
@@ -17,20 +21,45 @@ const Fields=(()=>{
   }
   // A number without quotes. Only an account or a customer can be one.
   for(const m of text.matchAll(/"([^"\\\r\n]{2,64})"\s*:\s*(\d{4,18})(?=\s*[,}\]])/g))visit({key:m[1],value:m[2],start:m.index+m[0].length-m[2].length,number:true});
-  // {"requestedBy":{"handle":"x"}}: the outer name tells whose handle it is.
-  for(const m of text.matchAll(/"([^"\\\r\n]{2,48})"\s*:\s*\[?\s*\{(?=([^{}[\]]{1,2000}))/g))
-   for(const x of m[2].matchAll(/"(\w{2,14})"\s*:\s*"((?:[^"\\]|\\.)*)"/g))
-    if(generic.test(x[1]))visit({key:member(m[1]),inner:x[1],value:x[2],start:m.index+m[0].length+x.index+x[0].length-1-x[2].length});
-  // The same with a number: "actor":{"id":73960718}.
-  for(const m of text.matchAll(/"([^"\\\r\n]{2,48})"\s*:\s*\[?\s*\{(?=([^{}[\]]{1,2000}))/g))
-   for(const x of m[2].matchAll(/"(\w{2,14})"\s*:\s*(\d{4,18})(?=\s*(?:,|$))/g))
-    if(/^(?:id|code|nr|no|number|nummer|login)$/i.test(x[1]))visit({key:member(m[1]),inner:x[1],value:x[2],start:m.index+m[0].length+x.index+x[0].length-x[2].length,number:true});
+ }
+ // The value of a general name inside an object belongs to the object: {"requestedBy":
+ // {"handle":"x"}} holds the handle of the one who requested. A name that only groups other
+ // names is skipped, on any depth and in lists. visit(owner, name, value, start, number).
+ const grouping=/^(?:profile|data|attributes?|attr|details?|info|meta(?:data)?|values?|items?|entry|entries|object|properties|props|fields?|content|payload|body|record|records|result|results|self|main|primary|current|x|v|d)$/i;
+ function owned(text,visit){
+  if(!/[{[]/.test(text))return;
+  let stack=[],name='',last='';const words=/"((?:[^"\\\r\n]|\\.)*)"|[{}[\],:]|(?<![\w.+-])-?\d+(?:\.\d+)?(?![\w.])|\n(?=\{")/g;
+  for(let m;m=words.exec(text);){
+   const t=m[0];
+   if(t==='\n'){stack=[];name='';continue}
+   if(t==='{'||t==='['){if(stack.length<64)stack.push(name||(last==='['||last===','?stack.at(-1)||'':''));name='';last=t;continue}
+   if(t==='}'||t===']'){stack.pop();name='';last=t;continue}
+   if(t===','||t===':'){if(t===',')name='';last=t;continue}
+   const text1=m[1]!==undefined;
+   if(text1&&/^\s*:/.test(text.slice(words.lastIndex,words.lastIndex+8))){name=m[1].slice(0,64);last='name';continue}
+   if(name&&generic.test(name)&&stack.length>1&&last===':'){
+    let k=stack.length-1;while(k>0&&(!stack[k]||grouping.test(stack[k])||generic.test(stack[k])))k--;
+    if(stack[k]&&!grouping.test(stack[k]))visit(member(stack[k]),name,text1?m[1]:t,m.index+(text1?1:0),!text1);
+   }
+   last='value';
+  }
+ }
+ // The last element in front of a place that is still open there.
+ function around(before){
+  const open=[];
+  for(const m of before.matchAll(/<(\/)?([A-Za-z][\w:.-]{0,60})(?:\s[^<>]*?)?(\/)?>/g))if(m[1]){const k=open.lastIndexOf(m[2]);if(k>=0)open.length=k}else if(!m[3])open.push(m[2]);
+  while(open.length&&(grouping.test(open.at(-1))||generic.test(open.at(-1))))open.pop();
+  return open.at(-1)||'';
  }
  function xml(text,visit){
   if(!/<\/?[A-Za-z]/.test(text))return;
   for(const m of text.matchAll(/<([A-Za-z][\w:.-]{0,60})(\s[^<>]{0,400})?>([^<>]{1,200})(?=<\/\1\s*>)/g)){
    const named=/\s(?:name|key|field|id)\s*=\s*["']([^"']{2,60})["']/i.exec(m[2]||'');
-   visit({key:named&&!/^(?:td|th|div|span|p)$/i.test(m[1])?named[1]:m[1],value:m[3],start:m.index+m[0].length-m[3].length});
+   const start=m.index+m[0].length-m[3].length,key=named&&!/^(?:td|th|div|span|p)$/i.test(m[1])?named[1]:m[1];
+   // <assignee><alias>x</alias></assignee>: the element around it tells whose alias it is.
+   const owner=generic.test(key)?around(text.slice(Math.max(0,m.index-2000),m.index)):'';
+   if(owner)visit({key:owner,inner:key,value:m[3],start,...(/^\d+$/.test(m[3])&&{number:true})});
+   visit({key,value:m[3],start,...(owner&&{owner})});
   }
   for(const m of text.matchAll(/<([A-Za-z][\w:.-]{0,60})\s([^<>]{1,800})/g)){
    const list=[...m[2].matchAll(/([A-Za-z_][\w:.-]{0,60})\s*=\s*(?:"([^"]*)"|'([^']*)')/g)],at=x=>m.index+m[0].length-m[2].length+x.index+x[0].length-1-(x[2]??x[3]).length;
@@ -90,9 +119,12 @@ const Fields=(()=>{
  function table(text,visit,named){
   if(/"[^"]*[\r\n]/.test(text)){
    const names=[],cells=[];let lines=false;
-   if(LogFormats.table(text,(r,c,a,b)=>{const v=text.slice(a,b),t=v.trim();if(!r)names.push([t,a+v.indexOf(t)]);else if(/[\r\n]/.test(v))lines=true;else if(t&&names[c])cells.push({key:names[c][0],value:t,start:a+v.indexOf(t),cell:true})})&&lines&&names.every(([n])=>/^[\p{L}_][\p{L}\d_ ./()#-]{0,47}$/u.test(n))){
-    if(named)for(const [key,start] of names)named({key,start});
-    cells.forEach(visit);return;
+   if(LogFormats.table(text,(r,c,a,b)=>{const v=text.slice(a,b),t=v.trim();if(!r)names.push([t,a+v.indexOf(t)]);else if(/[\r\n]/.test(v))lines=true;else if(t&&names[c])cells.push({key:names[c][0],value:t,start:a+v.indexOf(t),cell:true,row:r})})&&lines&&names.every(([n])=>/^[\p{L}_][\p{L}\d_ ./()#-]{0,47}$/u.test(n))){
+    // The names of the columns can return further down.
+    const again=new Map();for(const c of cells)again.set(c.row,(again.get(c.row)??0)+(c.value===c.key?1:names.length));
+    if(named){for(const [key,start] of names)named({key,start});for(const c of cells)if(again.get(c.row)===names.length&&c.value===c.key)named({key:c.key,start:c.start})}
+    for(const c of cells)if(!(again.get(c.row)===names.length&&c.value===c.key))visit(c);
+    return;
    }
   }
   let header=null;
@@ -108,6 +140,7 @@ const Fields=(()=>{
    if(/^[\s|:+-]*-{2,}[\s|:+-]*$/.test(line))continue;
    if(header){
     const row=cut(line,header.sep);
+    if(row.length===header.names.length&&row.every(([,v],k)=>v.trim()===header.names[k])){if(named)row.forEach(([i,v],k)=>named({key:header.names[k],start:m.index+i+v.indexOf(header.names[k])}));continue}
     if(row.length===header.names.length){row.forEach(([i,v],k)=>{const t=v.trim();if(t)visit({key:header.names[k],value:t,start:m.index+i+v.indexOf(t),cell:true})});continue}
     header=null;
    }
@@ -119,5 +152,10 @@ const Fields=(()=>{
    }
   }
  }
- return {each,table};
+ // The names of columns, as sorted ranges. They describe the table and hold no value.
+ function heads(text){
+  const list=[];if(/[,;\t|~^]| {2}/.test(text)&&/[\r\n\u2028]/.test(text))table(text,()=>{},({key,start})=>list.push([start,start+key.length]));
+  return list.sort((a,b)=>a[0]-b[0]);
+ }
+ return {each,table,heads,generic:k=>generic.test(k)};
 })();

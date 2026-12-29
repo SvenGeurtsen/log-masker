@@ -82,6 +82,8 @@ const Roles=(()=>{
   if(w.length>1&&/^(?:type|soort|model|kind|aantal|number|count|num|max|min)$/.test(w[0]))return technical;
   // Keep the last word that says what the value is.
   while(w.length>1&&(shape.has(w.at(-1))||number.has(w.at(-1)))){if(number.has(w.at(-1)))numbered=true;w=w.slice(0,-1)}
+  // checkedOutBy, signed_off_by, handedOverTo: the little word belongs to the verb.
+  if(w.length>2&&/^(?:by|door|to|aan|for|voor)$/.test(w.at(-1))&&/^(?:in|out|off|up|on|over|down|back|af|uit|op|terug|mee)$/.test(w.at(-2)))w=[...w.slice(0,-2),w.at(-1)];
   const head=w.at(-1),before=w.at(-2)||'';
   if(/^(?:by|door)$/.test(head))return !before||done.test(before)?technicalAct.test(before)?technical:before==='ordered'?guess:is('USER'):null;
   if(/^(?:to|aan|for|voor)$/.test(head)&&done.test(before))return is('USER');
@@ -122,11 +124,28 @@ const Roles=(()=>{
  // number in another field can be the number of a person.
  const counted=set(`odo volg rit ritten tram trein bus vlucht kamer lokaal tafel stoel bed doos rek vak gang baan spoor perron halte tank klep pomp motor pixel digit teller tal reiziger patient bezoek bon beurt slag tik stap ronde blok zone rij kolom cijfer punt klik hit hop page view token byte bit char word file row line cell frame kg mg km cm mm hl ml ltr liter kwh kva mhz ghz dpi fps bpm`);
  const suffix=/(?:code|stand|grootte|aantal|duur|tijd|datum|waarde|bedrag|omvang|percentage|temperatuur|snelheid|hoogte|breedte|lengte|diepte|gewicht|druk|verbruik|capaciteit|limiet|drempel|count|size|bytes|length|height|width|depth|weight|rate|speed|total|amount|offset|index)$/;
- const measure=key=>{if(suffix.test(key.toLowerCase())&&!field(key)?.type)return true;const w=split(key),last=w.at(-1)||'',one=x=>counted.has(x)||x.endsWith('nen')&&thing.has(x.slice(0,-3))||x.endsWith('s')&&thing.has(x.slice(0,-1))||x.endsWith('id')&&thing.has(x.slice(0,-2));return w.some(one)||!!field(key)?.technical||w.length>0&&(Terms.strong(last)||Terms.weak(last)||thing.has(last)||/^(?:ts|ms|us|ns|kb|mb|gb|b|s|sec|min|max|avg|sum|rss|vsz|qps|rpm|len|off|cnt|idx|seq|ref|crc|inode|jiffies|aantal|bedrag|totaal|duur|omvang|lengte|gewicht|hoogte|breedte|stand|waarde|teller|epoch|stamp|up|down|in|out|sent|received|read|written|limiet|limit|quota|poolsize|zip|postcode|bon|kaart|order|zaak|dossier|polis|artikel|partij|kavel|pand|unit|lag|threshold|drempel|setpoint|load|speed|temp|volt|amp|watt|puls|pulse|bar|psi|lux|ppm|serial|serienummer|barcode|sku|isbn|ean|lot|charge|colli|pallet|meterstand|odometer|km|mileage)$/.test(last)||w.some(x=>/^(?:num|count|aantal|total|totaal|max|min|avg|size|bytes|time|tijd|date|datum|duration|duur)$/.test(x)))};
+ // An alias or a handle says who someone is. On its own it counts nothing.
+ const naming=/^(?:alias|handle|login|nick|name|naam|contact)$/;
+ const measure=key=>{if(naming.test(split(key).at(-1)||''))return false;if(suffix.test(key.toLowerCase())&&!field(key)?.type)return true;const w=split(key),last=w.at(-1)||'',one=x=>counted.has(x)||x.endsWith('nen')&&thing.has(x.slice(0,-3))||x.endsWith('s')&&thing.has(x.slice(0,-1))||x.endsWith('id')&&thing.has(x.slice(0,-2));return w.some(one)||!!field(key)?.technical||w.length>0&&(Terms.strong(last)||Terms.weak(last)||thing.has(last)||/^(?:ts|ms|us|ns|kb|mb|gb|b|s|sec|min|max|avg|sum|rss|vsz|qps|rpm|len|off|cnt|idx|seq|ref|crc|inode|jiffies|aantal|bedrag|totaal|duur|omvang|lengte|gewicht|hoogte|breedte|stand|waarde|teller|epoch|stamp|up|down|in|out|sent|received|read|written|limiet|limit|quota|poolsize|zip|postcode|bon|kaart|order|zaak|dossier|polis|artikel|partij|kavel|pand|unit|lag|threshold|drempel|setpoint|load|speed|temp|volt|amp|watt|puls|pulse|bar|psi|lux|ppm|serial|serienummer|barcode|sku|isbn|ean|lot|charge|colli|pallet|meterstand|odometer|km|mileage)$/.test(last)||w.some(x=>/^(?:num|count|aantal|total|totaal|max|min|avg|size|bytes|time|tijd|date|datum|duration|duur)$/.test(x)))};
 
  // Less certain: the plural of an unknown word, and the number of something that is no person.
  // Such a field is still not explained, but there is no reason to point at it.
  const amount=key=>measure(key)||split(key).some(x=>x.length>4&&/(?:s|en)$/.test(x)&&!user.has(x.replace(/(?:s|en)$/,'')))||/(?:nummer|number|nr|no|num)$/i.test(key.replace(/[^\p{L}]+$/u,''))&&!about(key);
+
+ // A short prefix with a code of digits and letters, or letters around a number: kx-4c1d7e,
+ // qx71-204, rv204otter. Someone made it up to number an account or a machine. Prefixes that
+ // number a request, a build or another thing do not count.
+ const counts=/^(?:req|request|tx|txn|trx|trace|trc|span|evt|ev|event|msg|job|run|task|build|bld|commit|cmt|rev|sha|md|img|image|vol|pkg|doc|inv|ord|order|tkt|inc|chg|prb|ritm|case|ref|seq|batch|lot|ver|rel|fw|hw|sn|uuid|guid|key|tok|token|hash|crc|cve|cwe|kb|etag|nonce|salt|sig|blob|obj|rec|row|tbl|idx|part|disk|snap|bk|tmp|sess|sid|cid|mid|pid|tid|gid|corr|op|err|exc|rule|pol|cfg|tpl|v|x|ox|eth|ens|enp|eno|wlan|wlp|veth|br|tun|tap|utf|iso|rfc|tls|ssl|ip|ipv|mac|rgb|hex|bin|oct|dec|win|kv|http|https|sql|mp|h|ec|ed|page|pag|step|stap|line|regel|art|sku|zaak|dos|week|wk|kw|jan|feb|mrt|mar|apr|mei|may|jun|jul|aug|sep|okt|oct|nov|dec|mon|tue|wed|thu|fri|sat|sun|ma|di|wo|do|vr|za|zo|usd|eur|gbp|max|min|avg|num|nr|no|count|size|len|port|poort|vlan|zone|error|status|code|exit|level|type|mode|cat|class|stage|phase|fase|sha\d+|md\d)$/i;
+ const madeUp=v=>{
+  if(v.length<6||v.length>24)return false;
+  let m=/^([a-z]{1,5})[-_](?=[\da-f]*\d)(?=[\da-f]*[a-f])[\da-f]{4,8}$/i.exec(v)||/^([a-z]{2,5})[-_]\d{5,8}$/i.exec(v)||/^([A-Z]{2,5})\d{1,3}-(?=[A-Z\d]*\d)[A-Z\d]{2,5}$/.exec(v);
+  if(m)return !counts.test(m[1])&&!Products.known(v);
+  // The word behind the number belongs to no vocabulary of computing or administration.
+  m=/^([a-z]{1,4})\d{2,4}[-_]?([a-z]{4,})$|^([A-Z]{1,4})\d{2,4}[-_]?([A-Z]{4,})$/.exec(v);
+  if(!m)return false;
+  const word=(m[2]||m[4]).toLowerCase();
+  return !counts.test(m[1]||m[3])&&!strongWord(word)&&!weakWord(word)&&!seam(word)&&!Products.known(v);
+ };
 
  // The last word of a compound tells what it is: update-ring-3 is a ring, fs-ams-3 no ring.
  const product=/^(?:windows|win|wifi|bitlocker|defender|cis|stig|glibc|libc|systemd|bind|sqlite|curl|sudo|bash|zlib|libssl|ntp|ntpsec|chrony|cups|samba|krb|kerberos|grub|dbus|polkit|gnutls|git|httpd|haproxy|squid|postfix|dovecot|exim|sendmail|openldap|openvpn|openwrt|rsync|wireguard|strongswan|veeam|fw|fos|asa|ftd|chrome|firefox|edge|teams|outlook|ubuntu|debian|rhel|centos|rocky|alma|fedora|macos|ios|ipados|android|kernel|linux|office|exchange|sharepoint|dotnet|java|jdk|jre|node|nodejs|python|php|perl|ruby|go|rust|openssl|openssh|nginx|apache|tomcat|mysql|mariadb|postgres|postgresql|mssql|oracle|redis|kafka|docker|containerd|k8s|kubernetes|esxi|vsphere|vmware|panos|pan|fortios|junos|nxos|kb|ms|sha|md|aes|rsa|ecdsa|ecdhe|dhe|tls|ssl|smb|ldap|ntlm|http|ipv|cve|cwe|rfc|iso|iec|nen|utf|x|v|ver|rel|rev|rc|lts|utc|gmt|cet|cest|us|eu|ap|sa|ca|me|af|il|eth|ens|eno|enp|wlan|wlp|tun|tap|veth|bond|br|vlan|vsys|vmnic|vmk|lo|ge|xe|et|gi|te|fa|port|ethernet|tty|pts|com|lpt|usb|sda|sdb|nvme|cpu|gpu|dimm|raid|lun|disk)$/i;
@@ -155,6 +174,7 @@ const Roles=(()=>{
  // A role, an environment and a number make a machine: web-prd-71.
  const environment=/^(?:[a-z]{2,8}[-_])?(?:web|www|app|api|db|sql|mq|cache|proxy|mail|mx|smtp|ftp|file|fs|print|auth|sso|ldap|dc|dns|vpn|gw|fw|lb|git|ci|build|log|mon|monitor|search|es|kafka|redis|backup|bkp|storage|nas|front|frontend|back|backend|portal|shop|crm|erp|hr|bi|etl|job|batch|srv|server|vm|node|host|k8s|jump|bastion)[-_]?(?:prd|prod|acc|acpt|tst|test|dev|uat|stg|staging|ota|dr|lab|qa)[-_]?\d{1,3}[a-z]?$|^(?:dev|tst|test|acc|prd|prod|uat|stg|qa)(?:_[a-z]{2,5}_|\.[a-z]{2,8}\.|-(?:web|app|api|db|sql|mail|file|fs|dc|print|prn|proxy|vpn|gw|fw|sw|mon|bkp|srv|term|ts|rds|ldap|dns|ntp|log|build|ci|nas|cache|mq)-)\d{1,3}$/i;
  function judge(v){
+  if(madeUp(v))return false;
   if(/^(?:X|ED|CURVE)-?(?:25519|448)(?![a-z\d])/i.test(v))return 2;
   if(DeviceNames.strong(v)||DeviceNames.kind(v)==='account'||environment.test(v)||/^(?:plc|hmi|scada|bms|cam|rtu|prt|prn|srv|sw|fw|ap|dc|fs)_[a-z]+_?\d/i.test(v)||/^(?:svc|sa|adm|admin|srv|beh|ext|usr)[-_.][a-z]/i.test(v))return false;
   if(Products.known(v))return 2;
@@ -210,6 +230,7 @@ const Roles=(()=>{
   return r;
  }
  function sure(v){
+  if(madeUp(v))return false;
   if(Products.known(v))return true;
   const made1=/^([a-z]{4,})[-_]?\d+$/i.exec(v);if(made1&&made.has(made1[1].toLowerCase())&&!everyday.has(made1[1].toLowerCase())&&!machine.test(made1[1]))return true;
   if(/[-_.]v\d{1,2}$/.test(v))return true;
@@ -341,5 +362,5 @@ const Roles=(()=>{
   const a=/^['"\u2019\u201d)]?[ -]([\p{L}]+)/u.exec(after);
   return !!a&&heads.has(a[1].toLowerCase());
  }
- return {about,measure,amount,environment:v=>environment.test(v),kindOfThing:key=>{const w=split(key).filter(x=>!shape.has(x)&&!number.has(x));return w.length>0&&label.has(w.at(-1))},labelled,machineCue,accountCue,actorCue,accessCue,state,port:v=>port.test(v)||/^(?:[shv]d|xvd)[a-z]\d{0,2}$/.test(v),field,object,fixed,settled,term,foreign,odd,file,strong:strongWord,weak:weakWord,seam,technical:technicalWord,everyday:w=>everyday.has(w),coded:v=>/^[a-z]{1,3}[\da-f]{4,8}-\d{1,3}$/i.test(v),accountLike,doubtful,nameLike,theme:v=>theme.has(v.toLowerCase())||NameThemes.has(v.toLowerCase()),split,user:w=>user.has(w),host:w=>host.has(w),identity:w=>user.has(w)?'USER':host.has(w)?'HOST':null,thing:w=>thing.has(w)||acts.has(w),pieces,word,certain};
+ return {about,measure,madeUp,amount,environment:v=>environment.test(v),kindOfThing:key=>{const w=split(key).filter(x=>!shape.has(x)&&!number.has(x));return w.length>0&&label.has(w.at(-1))},labelled,machineCue,accountCue,actorCue,accessCue,state,port:v=>port.test(v)||/^(?:[shv]d|xvd)[a-z]\d{0,2}$/.test(v),field,object,fixed,settled,term,foreign,odd,file,strong:strongWord,weak:weakWord,seam,technical:technicalWord,everyday:w=>everyday.has(w),coded:v=>/^[a-z]{1,3}[\da-f]{4,8}-\d{1,3}$/i.test(v),accountLike,doubtful,nameLike,theme:v=>theme.has(v.toLowerCase())||NameThemes.has(v.toLowerCase()),split,user:w=>user.has(w),host:w=>host.has(w),identity:w=>user.has(w)?'USER':host.has(w)?'HOST':null,thing:w=>thing.has(w)||acts.has(w),pieces,word,certain};
 })();

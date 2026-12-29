@@ -66,10 +66,11 @@ const OutputVerifier=(()=>{
     if(n(a)>2&&(n(a)===n(b)||/^[\s|:+=-]*[=-]{3}[\s|:+=-]*$/.test(b))&&!(i&&heads.length&&heads.at(-1)[1]===rows[i].index-1))heads.push([rows[i].index,rows[i].index+a.length]);
    }
   }
-  const inHead=at=>heads.length>0&&heads.some(h=>h[0]<=at&&at<h[1]);
+  const inHead=at=>heads.length>0&&heads.some(h=>h[0]<=at&&at<h[1]),names=Fields.heads(text),inNames=at=>{let l=0,h=names.length;while(l<h){const m=(l+h)>>1;if(names[m][1]<=at)l=m+1;else h=m}return l<names.length&&names[l][0]<=at};
   const add=(level,type,start,end)=>{
    const v=text.slice(start,end).replace(/^["'(<[{]+|["')>\]},;]+$/g,'');
    if(!v||label.test(text.slice(start,end))||label.test(v)||/^(?:REDACTED|[A-Z0-9]+_(?:IP)?\d{3,})/.test(v))return;
+   if(level!=='critical'&&names.length&&inNames(start))return;
    // A name that is built from words of computing names a rule, a job, a metric or a file.
    if(level==='medium'&&(/^[\w.-]+$/.test(v)&&Roles.term(v)||inHead(start)&&!/\d/.test(v)))return;
    out.push({level,type,start,end});
@@ -223,8 +224,8 @@ const OutputVerifier=(()=>{
   const readable=v=>v.length>1&&!/^0x/i.test(v)&&!Roles.file(v)&&!Products.known(v)&&!/\.(?:exe|dll|sys|service|socket|sh|ps1|py|js)$/i.test(v)&&!Lexicon.certain(v)&&!Roles.fixed(v)&&!Roles.port(v)&&!/^[\d.,:%+-]+$/.test(v)&&!/^(?:localhost|any|all|self|other|yes|no|none|null|unknown|n\/a|mobile|tablet|phone|browser)$/i.test(v);
   for(const f of named){
    // A number in a field for a person, or a long one in a field that nobody knows.
-   const digits=f.value.trim(),about=(r=>r?.neutral?null:r)(Roles.about(f.key));
-   if(/^\d{3,12}$/.test(digits)&&!Numbers.date(digits)&&(about?.type==='USER'?!KnownSource.counted(f.key):!about&&digits.length>4&&digits.length<10&&!Roles.amount(f.key)&&!f.inner)){const at=f.start+f.value.indexOf(digits);add('medium','Possible account number',at,at+digits.length);continue}
+   const digits=f.value.trim(),name=f.owner||f.key,about=(r=>r?.neutral?null:r)(Roles.about(name));
+   if(/^\d{3,12}$/.test(digits)&&!Numbers.date(digits)&&(about?.type==='USER'?!KnownSource.counted(name):!about&&digits.length>4&&digits.length<10&&!Roles.amount(name)&&!f.inner)){const at=f.start+f.value.indexOf(digits);add('medium','Possible account number',at,at+digits.length);continue}
    const role=about,v=f.value.trim(),first=(/^[^\s,;()[\]]+/.exec(v)||[''])[0].replace(/[.:]+$/,''),start=f.start+f.value.indexOf(v);
    if(!first||v[0]==='['||/[\\/=<>{}]/.test(first)||/^[\da-f-]{24,}$/i.test(first)||f.loose&&first.length<v.length&&!/[\d-]/.test(first))continue;
    if(role?.type&&['USER','HOST'].includes(role.type)){
@@ -243,6 +244,10 @@ const OutputVerifier=(()=>{
   // Windows DNS writes a name as (6)portal(5)maple(2)nl(0).
   each('high','Domain name',/\(\d{1,2}\)([a-z\d-]{2,63})(?=\(\d{1,2}\)[a-z]{2,}\(0\))/gi,v=>!/^(?:microsoft|windows|windowsupdate|google|office|live|akamai|digicert)$/i.test(v));
   for(const h of Positions.hints(text))add('medium',h.type==='USER'?'Possible account name':'Possible device name',h.start,h.end);
+
+  // What stands in the place of an account or a machine, next to the values that were masked.
+  {const spans=[...text.matchAll(/\[([A-Z0-9]+?)_(?:IP)?\d{3,}\]/g)].map(m=>({start:m.index,end:m.index+m[0].length,type:/^NET\d/.test(m[1])?'IP':m[1]}));
+   for(const f of Slots.find(text,spans))if(f.sure||!fact(f.start))add('medium',f.type==='HOST'?'Possible device name':/^\d+$/.test(text.slice(f.start,f.end))?'Possible account number':'Possible account name',f.start,f.end)}
 
   // A cue word followed by something that is not an ordinary word.
   const unknown=v=>v.length>2&&!Products.known(v)&&!Roles.fixed(v)&&!Roles.port(v)&&!/\.(?:exe|dll|sys|service|socket|sh|ps1|py|js)$/i.test(v)&&/[a-z]/i.test(v)&&!Lexicon.known(v)&&!v.split(/[-_.]/).every(p=>!p||/^\d+$/.test(p)||codes.test(p)||Lexicon.known(p));

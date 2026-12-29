@@ -72,6 +72,8 @@ const SourceRules=(()=>{
     if(ip.parse(host[1])||/^\d+$/.test(host[1])||/^localhost$/i.test(host[1]))return;
     return put('HOST',start,start+host[1].length,field);
    }
+   // A column for employees can hold their numbers.
+   if(type==='PERSON'&&/^\d{4,9}$/.test(v)&&!Numbers.date(v)&&Roles.field(field)?.type==='USER')type='USER';
    if(ip.parse(v)||(type!=='USER'&&!/\p{L}/u.test(v)))return;
    put(type,start,start+v.length,field);
   }

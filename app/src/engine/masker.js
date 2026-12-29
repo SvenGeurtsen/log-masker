@@ -408,11 +408,18 @@ const LogMasker = (() => {
     // The legal form belongs to the name in front of it: "[ORG] b.v.".
     for(const m of matches)if(m.type==='ORG'){const form=/^(?:[ ]\p{Lu}[\p{L}'\u2019&-]+){0,3},?[ ](?:[bBnN]\.[vV]\.|[BN]V|Inc\.?|Ltd\.?|LLC|LLP|PLC|GmbH|S\.A\.|SARL|U\.A\.|AG|AB|Oyj?|Sp\. z o\.o\.|(?:& |en )(?:Zn\.|Zonen|Zoon|Co\.?|Sons))(?![\p{L}\d])/u.exec(source.slice(m.end,m.end+64));if(form)m.end+=form[0].length}
     if(policy.hybrid)complete(source,matches);
+    // Places in a sentence or a record that can only hold an account or a machine.
+    for(const f of Slots.find(text,solid(matches)))if(f.sure&&!inEventField(f.start,f.end))record({type:f.type,start:f.start,end:f.end,field:'Place in the line'});
+    matches.sort((a,b)=>a.start-b.start||b.end-a.end);
+    // The name of a column is no value. A credential or a term of the reviewer stays masked.
+    const heads=Fields.heads(text);
+    if(heads.length){let h=0;for(let i=0;i<matches.length;i++){const m=matches[i];while(h<heads.length&&heads[h][1]<=m.start)h++;if(h<heads.length&&heads[h][0]<m.end&&!['SECRET','CUSTOM','CLIENT'].includes(m.type)&&(m.start>=heads[h][0]||m.end<=heads[h][1]))m.drop=true}}
     const spans = [];
     const protectedFields = schema.protectedSpans.sort((a,b) => a.start-b.start);
     let at = 0;
     let addressEnd = -1;
     for (const match of matches) {
+      if (match.drop) continue;
       while (at < protectedFields.length && protectedFields[at].end <= match.start) at++;
       const evidence = protectedFields[at];
       if (evidence && evidence.start < match.end && match.type !== 'SECRET' && !match.hex) continue;
@@ -439,6 +446,13 @@ const LogMasker = (() => {
       // What is left of a value may be nothing but quotes and brackets.
       if(s.type!=='SECRET'&&s.type!=='CUSTOM'&&!s.hex&&!/[\p{L}\d]/u.test(original.slice(s.start,s.end)))return false;
       end=s.end;return true});
+  }
+
+  // The found values without overlap, in their order.
+  function solid(matches) {
+    const out=[];
+    for(const m of matches){const last=out.at(-1);if(last&&m.start<last.end){if(m.end>last.end)last.end=m.end}else out.push({start:m.start,end:m.end,type:m.type})}
+    return out;
   }
 
   // Cuts a value at the borders of the cells of a table. Each cell keeps its own part.

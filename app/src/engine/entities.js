@@ -104,7 +104,7 @@ const Entities=(()=>{
    if(['PERSON','ORG'].includes(s.type)&&phrase.test(v)&&v.length>=6&&(s.detector!=='ner'||s.score>=.8))phrases.set(v,s.type);
   }));
   docs.forEach((text,i)=>{
-   const spans=all[i],found=[];let at=0;
+   const spans=all[i],found=[],heads=Fields.heads(text);let at=0;
    if(single.size||exact.size)for(const m of text.matchAll(/[\p{L}\d_$-]+(?:\.[\p{L}\d_$-]+)*/gu)){
     const take=(v,start)=>{const t=single.get(low(v))||exact.get(v);if(t)found.push({type:t,start,end:start+v.length});return !!t};
     if(take(m[0],m.index)||!m[0].includes('.'))continue;
@@ -114,7 +114,7 @@ const Entities=(()=>{
    const added=[];
    for(const f of found.sort((a,b)=>a.start-b.start||b.end-a.end)){
     while(at<spans.length&&spans[at].end<=f.start)at++;
-    if(spans[at]?.start<f.end||added.at(-1)?.end>f.start)continue;
+    if(spans[at]?.start<f.end||added.at(-1)?.end>f.start||heads.length&&heads.some(h=>h[0]<f.end&&h[1]>f.start))continue;
     const before=text[f.start-1]||'',after=text.slice(f.end,f.end+3);
     if(/[\p{L}\d_@[]/u.test(before)||/^(?:[\p{L}\d_@]|\s?[=:](?!\d)|"\s?:)/u.test(after)||policy.keep?.(text.slice(f.start,f.end)))continue;
     added.push({...f,field:'Repeated identity'});

@@ -1,0 +1,178 @@
+// Places that ask for an account or a machine, whatever stands there. A line is read as a
+// row of words, numbers and values that were masked before. A sentence tells by its verbs who
+// acts and who receives something: "handed over to 704188", "704188 signed off". A record
+// tells it by what its other cells hold. The detector masks the clear cases (sure), the
+// final check points at the others as well.
+const Slots=(()=>{
+ const set=s=>new Set(s.trim().split(/\s+/)),fold=s=>s.normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLowerCase();
+ // Someone gets something. The receiver follows after "to", "aan" or "naar".
+ const given=set(`assigned reassigned handed passed issued lent loaned given gave granted awarded dispatched escalated delegated forwarded transferred sent returned delivered referred entrusted reported rented offered allotted allocated
+  toegewezen toegekend toebedeeld uitgegeven uitgereikt uitgeleend geleend verstrekt overgedragen overhandigd afgegeven gegeven teruggegeven doorgegeven doorgezet doorgestuurd doorverbonden gestuurd verstuurd verzonden gemeld gerapporteerd geescaleerd gedelegeerd verhuurd afgeleverd geleverd teruggebracht overgezet overgeschreven overgeboekt toevertrouwd aangeboden verleend uitbesteed voorgelegd teruggestuurd`);
+ // What a person does. Behind these words stands what it was done with, or a particle.
+ const acts=set(`signed logged clocked badged checked tapped punched took takes gave gives left leaves came comes went goes wrote writes said says asked asks wants called calls reported reports requested requests entered enters joined joins submitted submits approved approves rejected rejects relieved relieves confirmed confirms acknowledged acknowledges denied denies accepted accepts claimed claims opened opens closed closes returned returns handed hands picked picks collected collects borrowed borrows uploaded uploads downloaded downloads edited edits changed changes released releases started starts stopped stops ran runs created creates deleted deletes removed removes renamed renames scanned scans printed prints reviewed reviews finished finishes completed completes cancelled cancels ordered orders booked books paid pays sold sells moved moves reset resets unlocked unlocks swapped swaps replaced replaces noted notes answered answers forgot lost found brought brings returned tried tries needs has had does did
+  tekende tekent meldde meldt belde belt logde logt opende opent sloot sluit startte start stopte stopt bevestigde bevestigt keurde keurt vroeg vraagt nam neemt gaf geeft leverde levert wijzigde wijzigt verwijderde verwijdert maakte maakt voegde voegt registreerde registreert scande scant printte print accepteerde accepteert weigerde weigert annuleerde annuleert controleerde controleert paste past zette zet kwam komt ging gaat haalde haalt bracht brengt checkte checkt vertrok vertrekt stuurde stuurt heeft had leende leent boekte boekt verwerkte draagt droeg rondde rondt schreef schrijft reageerde reageert wil mag moet kon kan bestelde bestelt betaalde betaalt vond vindt verloor plaatste plaatst verplaatste legde legt ruilde ruilt nam vergat probeerde probeert`);
+ // Words that can also say what was done to a number of things: "704188 imported from x".
+ const passive=/(?:ed|en|wn|nt|ld|id|ught)$/,particle=set('in out on off up over af uit aan op toe mee terug door');
+ // Someone undergoes something, and a preposition or an arrow follows.
+ const undergo=set(`admit admitted accept accepted verified verify identified recognised recognized authenticated authorised authorized enrolled registered assigned relieved notified paged invited blocked unlocked locked suspended welcomed greeted refused onboarded offboarded badged phoned emailed contacted reminded warned escorted
+  toegelaten aangemeld afgemeld herkend geverifieerd geregistreerd gewaarschuwd uitgenodigd geblokkeerd gedeblokkeerd ontgrendeld geschorst gebeld gemaild begeleid ingeschreven uitgeschreven`);
+ const join=set('to for at against on from as in with about after by via of over aan voor bij tegen op van vanaf als met over na door via naar per om en and or of');
+ // Places and machines that carry a name of their own.
+ const spot=set(`cabine balie loket kassa kiosk terminal checkpoint gate poort slagboom lift locker kluis automaat zuil paal kraan pomp robot oven turbine boiler omvormer heftruck truck bus tram trein wagen voertuig vehicle vessel crane forklift booth desk counter register till panel paneel scherm screen display tablet handheld scanner reader lezer sensor camera printer server host node machine laptop computer werkstation workstation werkplek toestel apparaat device endpoint station unit controller regelaar router switch firewall gateway hypervisor tv beamer projector plotter copier intercom telefoon phone handset mixer encoder decoder speler player recorder radio antenne antenna meter weegschaal vriezer koelkast incubator centrifuge microscoop microscope analyzer pers press draaibank lathe maaier tractor drone boot schip ship ferry`);
+ const quantity=/^(?:reduced|increased|raised|lowered|grew|rose|fell|dropped|divided|multiplied|incremented|decremented|exceeded|limited|capped|verhoogd|verlaagd|gestegen|gedaald|gedeeld|vermeerderd|verminderd|beperkt|begrensd|toegenomen|afgenomen|set|ingesteld|gezet|changed|gewijzigd)$/;
+ // Behind a number: what is measured or counted. The second list also follows an account.
+ const measured=/^(?:ms|msec|s|sec|secs|seconds?|seconden|minutes?|min|minuten|hours?|uur|days?|dagen|bytes?|kb|mb|gb|tb|kib|mib|gib|bits?|kbps|mbps|rows?|rijen|regels|lines?|records?|items?|files?|bestanden|entries|messages?|berichten|packets?|pakketten|events?|hits|times|keer|maal|x|km|m|cm|mm|kg|g|l|ltr|liter|kwh|kw|w|v|a|hz|khz|mhz|ghz|rpm|ppm|euro|eur|usd|pct|percent|procent|pages?|pagina|points?|punten|users?|gebruikers|people|personen|tokens?|steps?|stappen|units?|stuks|jobs?|tasks?|requests?|sessions?|connections?|calls?|orders?|tickets?|objects?|blocks?|frames?|samples?|cycles?|retries|attempts?|pogingen|words?|woorden|chars?|tekens|copies|kopieen|results?|resultaten|errors?|fouten|warnings?)$/;
+ const unit={test:w=>measured.test(w)||/^(?:of|van|per|and|total|totaal|deleted|created|skipped|failed|processed|verwerkt|imported|exported|written|read|sent|received|remaining|free|used|open|left)$/.test(w)};
+ // Does a word in front of a number say what is numbered? "ticket 704188".
+ const numbered=w=>!!w&&!given.has(w)&&!undergo.has(w)&&!acts.has(w)&&!join.has(w)&&!Lexicon.small(w)&&!Roles.user(w)&&!/(?:ed|ing)$|^ge\w+[dt]$/.test(w);
+ const thing=w=>numbered(w)&&(Roles.thing(w)||Roles.technical(w)||Roles.host(w)||Terms.strong(w)||Terms.weak(w)||Lexicon.certain(w)||spot.has(w)||/(?:bon|nummer|nr|code|order|zaak|dossier|kaart|polis|factuur|zending|rit|partij|artikel|lading|zegel|serie|reeks|volg|stand|teller|kenmerk|referentie)$/.test(w));
+ // On duty, on behalf of, at hand: words that stand without an article in these places anyway.
+ const idiom=set(`behalf duty hold demand purpose track board premise premises vacation leave sight schedule average paper scratch home abroad above below there here where hand mistake accident phone email mail letter train foot heart nature name birth law virtue means way reason example instance request default night noon midnight dawn dusk risk ease length last least most best first once twice loan sale stock standby battery mains site shift stage
+  afstand locatie slot zijn haar deze mijn onze afroep aanvraag afwijkingen orde kantoor vakantie verzoek straat school werk papier voorraad tijd termijn proef basis grond voorhand hetzelfde zichzelf elkaar iemand niemand iedereen wie wat waar toen sindsdien daarna daarvoor hierbij hiermee tevoren vandaag morgen gisteren vannacht heden nieuw oud groen rood geel blauw oranje zwart wit scherp stand gang gebied rij zolder kelder hoek`);
+ const number=v=>/^\d{5,9}$/.test(v)&&!Numbers.date(v);
+
+ // The words, numbers, signs and masked values of one line.
+ const words=/->|=>|<-|::|[\p{L}\d_](?:[\p{L}\d_$]|[.'\u2019@:\\/+&%-](?=[\p{L}\d_[]))*|[^\s]/gu;
+ function read(text,from,to,spans,k){
+  const out=[];let at=from;
+  const plain=(a,b)=>{
+   for(const m of text.slice(a,b).matchAll(words)){
+    const v=m[0],start=a+m.index;
+    if(!/[\p{L}\d]/u.test(v)){out.push({s:start,e:start+v.length,v,sign:true});continue}
+    // Part of an address, a path or a pair: no value of its own.
+    const before=text[start-1]||'',after=text[start+v.length]||'';
+    out.push({s:start,e:start+v.length,v,w:fold(v),glued:/[\\/@=#$%&+~\w\]]/.test(before)||/[@=(\\\w[]/.test(after)||/[@\\/:%&+]/.test(v)||after===':'&&/\d/.test(text[start+v.length+1]||'')});
+   }
+  };
+  for(;k<spans.length&&spans[k].start<to;k++){
+   const s=spans[k];if(s.end<=from)continue;
+   if(s.start>at)plain(at,s.start);
+   out.push({s:s.start,e:s.end,type:s.type==='FIREWALL'?'HOST':s.type,w:''});at=Math.max(at,s.end);
+  }
+  if(at<to)plain(at,to);
+  return out;
+ }
+ // What a word looks like. num: a long number. code: made up of letters and digits. person: built
+ // from a family name or a given name. word: an ordinary or unknown word that no log uses.
+ const kinds=new Map();
+ function kind(v){
+  let r=kinds.get(v);if(r===undefined){r=look(v);if(kinds.size<50000)kinds.set(v,r)}
+  return r;
+ }
+ function look(v){
+  if(/^\d+$/.test(v))return number(v)?'num':'';
+  if(v.length<3||v.length>40||/^[\d.,:-]+$/.test(v)||Roles.port(v)||Roles.file(v))return '';
+  if(Roles.madeUp(v))return 'code';
+  if(Products.known(v)||Roles.term(v)||DomainNames.real(v))return '';
+  if(/\d/.test(v))return Roles.odd(v)||Roles.doubtful(v)&&!Roles.fixed(v)||DeviceNames.kind(v)&&!Roles.object(v)?'code':'';
+  if(Surnames.personal(v)||Surnames.account(v))return 'person';
+  if(/^[a-z]{3,}-[a-z]{3,}$/.test(v))return Roles.foreign(v)&&!Roles.fixed(v)?'pair':'';
+  if(!/^(?:[a-z]{3,15}|[A-Z]{4,15})$/.test(v))return '';
+  const w=v.toLowerCase();
+  if(idiom.has(w)||Lexicon.certain(w)||Lexicon.small(w)||Roles.thing(w)||Roles.technical(w)||Roles.everyday(w)||Roles.field(w)||Terms.strong(w)||Terms.weak(w)||Roles.seam(w)||Lexicon.compound(w)||acts.has(w)||given.has(w)||undergo.has(w)||spot.has(w)||join.has(w)||unit.test(w))return '';
+  if(Lexicon.name(w)&&!IC.isWord(w))return 'person';
+  if(/(?:ed|ing|ly|able|ible|ful|less|ion|ity|ment|ness|ous|ive|ize|ise|heid|lijk|baar|tie|schap|teit|elijke|ige|isch|ische)$/.test(w)||/^(?:ge|ver|be|ont|her|inge|uitge|aange|afge|opge|toege|overge|doorge|terugge)\w{3,}(?:[dt]|en)$/.test(w))return '';
+  return Roles.theme(w)?'theme':'word';
+ }
+ const people=new Set(['num','code','person']);
+
+ // find(text, spans): spans are the masked values in their order.
+ function find(text,spans){
+  const out=[],taken=new Set(),shapes=new Map();let k=0;
+  for(const m of text.matchAll(/[^\r\n\u2028]+/g)){const n=shape(m[0]);if(n)shapes.set(n,(shapes.get(n)||0)+1)}
+  const put=(t,type,sure,why)=>{if(t.type||t.sign||taken.has(t.s))return;taken.add(t.s);out.push({start:t.s,end:t.e,type,sure,why})};
+  for(const m of text.matchAll(/[^\r\n\u2028]+/g)){
+   const from=m.index,to=from+m[0].length;
+   while(k<spans.length&&spans[k].end<=from)k++;
+   if(m[0].length>4000)continue;
+   const list=read(text,from,to,spans,k);if(list.length<2)continue;
+   sentence(text,list,put);record(text,m[0],list,put,shapes.get(shape(m[0]))>1);
+  }
+  return out.sort((a,b)=>a.start-b.start);
+ }
+ // Signs that may stand between a cue and its value, and signs that open a clause.
+ const opens=/^["'\u2018\u201c(<[:#]$/,clause=/^["'.:;!?,|\])>\u2013\u2014-]$|^(?:::|->|=>)$/;
+ function sentence(text,list,put){
+  const labelled=list.some(t=>t.type);
+  for(let i=0;i<list.length;i++){
+   const t=list[i];if(t.sign||t.type||t.glued)continue;
+   const what=kind(t.v);if(!what)continue;
+   const n1=list[i+1],n2=list[i+2];let b=i-1,colon=false;while(b>=0&&list[b].sign&&opens.test(list[b].v)&&b>i-3){colon||=list[b].v===':';b--}
+   const p1=list[b],p2=list[b-1],cue=p1&&!p1.sign?p1.w||'':'',next=n1&&!n1.sign?n1.w||'':'',ended=!n1||n1.sign&&!/^[-/%*+=]$/.test(n1.v);
+   const reached=/^(?:to|aan|naar|by|door)$/.test(cue);
+   if(what==='num'&&((reached?measured:unit).test(next)&&!acts.has(next)||n1?.sign&&/^[%/*]$/.test(n1.v)))continue;
+   const known=people.has(what);
+   // 1. handed over to X, toegewezen aan X.
+   if(/^(?:to|aan|naar)$/.test(cue)){
+    let g=-1;for(let j=b-1;j>=0&&j>=b-5&&g<0;j--){if(list[j].sign&&!/^["')\]]$/.test(list[j].v))break;if(given.has(list[j].w))g=j}
+    if(g>=0&&(known||what!=='pair')){put(t,'USER',known,'given');continue}
+   }
+   // A list goes on: "assigned to 704188 en 704199".
+   if(/^(?:en|and|of|or|&)$/.test(cue)&&known&&p2&&(p2.type==='USER'||p2.taken==='USER')){t.taken='USER';put(t,'USER',true,'list');continue}
+   // 2. by X, door X.
+   if(/^(?:by|door)$/.test(cue)&&!(p2&&quantity.test(p2.w||''))){
+    if(known||what==='theme'||!IC.isWord(t.w)&&(ended||join.has(next)||/^(?:ge|ver|be|ont|aange|afge|uitge|opge|inge|over|door)\w+(?:[dt]|en)$/.test(next))){t.taken='USER';put(t,'USER',known||!IC.isWord(t.w)&&what!=='theme','by');continue}
+   }
+   // 3. signed in as X, inloggen als X.
+   if(/^(?:as|als)$/.test(cue)&&p2&&/^(?:in|on|aan|inloggen|aanmelden|ingelogd|aangemeld|login|logon|run|running|runs|gestart|draait|loopt|started|connected|verbonden|authenticated|known|bekend|geregistreerd|registered|systeem|system)$/.test(p2.w||'')){t.taken='USER';put(t,'USER',true,'as');continue}
+   // 4. X signed off, X tekende af: at the start of a clause.
+   const first=b<0||p1.sign||/^\d{1,2}[.:]\d\d$|^\d{4}-\d\d/.test(p1.v||'')||colon;
+   if(first&&acts.has(next)&&(i===0||list[i-1].sign||!list[i-1].type)){
+    const verb=next,then=n2&&!n2.sign?n2.w||(n2.type?'x':''):'';
+    // "704188 created, 12 failed" counts. With an object or a particle someone does it.
+    if(then&&!(passive.test(verb)&&join.has(then)&&!particle.has(then))&&!(what!=='num'&&!known&&IC.isWord(t.w)&&what!=='theme')){t.taken='USER';put(t,'USER',known||!IC.isWord(t.w),'subject');continue}
+   }
+   // 5. verified X against y, admit X -> y.
+   if(undergo.has(cue)&&!(what==='word'&&IC.isWord(t.w))&&(join.has(next)&&next!=='of'||n1?.sign&&/^(?:->|=>)$/.test(n1.v))){t.taken='USER';put(t,'USER',known&&(what!=='num'||labelled),'undergoes');continue}
+   // 6. cabine X werd, kiosk X with: the word in front says what carries the name.
+   if(spot.has(cue)&&what!=='num'&&what!=='person'&&!colon&&!(/^[A-Z]+$/.test(t.v)&&/^[A-Z]+$/.test(p1.v))&&!(what==='word'&&/s$/.test(t.w)&&IC.isWord(t.w.slice(0,-1)))){put(t,'HOST',what==='code'||what==='theme'||what==='pair','spot');continue}
+   // 7. on X for, via X, belde over X.
+   // 8. A long number that no word explains, in a line without an account.
+   if(what==='num'&&labelled&&!list.some(x=>x.type==='USER')&&!thing(cue)&&!quantity.test(p2?.w||'')&&(join.has(cue)||first)&&(ended||!numbered(next)||join.has(next))){put(t,'USER',false,'number');continue}
+   if(/^(?:on|at|op|via|from|vanaf|onto|over|bij|behind|achter)$/.test(cue)&&what!=='num'&&(ended||join.has(next)||/^(?:werd|is|was|has|heeft|staat|ging|by|handled)$/.test(next))&&!(p2&&/^(?:based|depends|gebaseerd|report|rapport)$/.test(p2.w||''))){put(t,what==='person'?'USER':'HOST',what==='code'&&!!Roles.madeUp(t.v)||what==='pair'&&t.v.split('-').some(w=>Roles.theme(w))||what==='theme','place');continue}
+  }
+ }
+ // A record: cells between separators, or words in a row without the small words of a sentence.
+ const id=set('HOST USER IP IPV6 MAC PERSON ORG EMAIL DOMAIN');
+ // Rows of one table look alike. What a column holds then follows from its other rows.
+ const shape=line=>{const sep=['|','\t',';','::','~','^',','].find(x=>line.split(x).length>2);return sep?sep+line.split(sep).length:''};
+ function record(text,line,list,put,row){
+  const types=new Set(list.filter(t=>id.has(t.type)).map(t=>t.type));if(!types.size)return;
+  if(/"\s*:|<\/?[A-Za-z]/.test(line)||(line.match(/[\w\]"]=[\w["']/g)||[]).length>1)return;
+  const seps=list.filter(t=>t.sign&&/^(?:[|;\t~^*]|::)$/.test(t.v)).length,slashes=(line.match(/ \/ /g)||[]).length,commas=(line.match(/,/g)||[]).length,tabs=(line.match(/\t| {2,}/g)||[]).length;
+  const cut=seps>1?/^(?:[|;~^*]|::)$/:slashes>1?/^\/$/:commas>2?/^,$/:null,small=list.filter(t=>t.w&&Lexicon.small(t.w)).length;
+  // Without separators every word is a cell, unless it is a sentence.
+  if(!cut&&!tabs&&(small>1||list.length<4))return;
+  const cells=[];let cell=[],from=0;
+  const flush=()=>{if(cell.length)cells.push(cell);cell=[]};
+  for(const t of list){
+   if(cut?t.sign&&cut.test(t.v):tabs>1&&!cut?cell.length&&/\t| {2,}/.test(text.slice(cell.at(-1).e,t.s)):true){flush();if(cut)continue}
+   if(t.sign&&/^["'()[\]<>]$/.test(t.v))continue;
+   cell.push(t);
+  }
+  flush();
+  const alone=cells.filter(c=>c.length===1&&!c[0].type&&!c[0].sign&&!c[0].glued).map(c=>c[0]),long=alone.filter(t=>kind(t.v)==='num');
+  const user=types.has('USER'),host=types.has('HOST'),table=!!cut||tabs>1;
+  for(const t of alone){
+   const what=kind(t.v);if(!what)continue;
+   if(what==='num'){if(table&&!row&&!user&&long.length===1)put(t,'USER',false,'cell-number');continue}
+   if((what==='code'||what==='person')&&(table||what==='person'||Roles.madeUp(t.v))){put(t,what==='person'||user===false&&host?'USER':'HOST',types.size>1&&(what==='person'||Roles.madeUp(t.v)),'cell-'+what);continue}
+   if(table&&(!user||!host))put(t,what==='pair'||what==='theme'||user?'HOST':'USER',false,'cell-'+what);
+  }
+ }
+ // A long number in running text that nothing explains. Used by the final judgement of a log.
+ function open(text){
+  const list=read(text,0,text.length,[],0);
+  return list.some((t,i)=>{
+   if(t.sign||t.glued||!number(t.v))return false;
+   const n1=list[i+1],next=n1&&!n1.sign?n1.w:'';if(unit.test(next)&&next!=='van'&&next!=='of'||n1?.sign&&/^[%/*]$/.test(n1.v))return false;
+   let b=i-1;while(b>=0&&(list[b].sign&&opens.test(list[b].v)||/^(?:nr|no|id|number|nummer|num)$/.test(list[b].w||'')))b--;
+   const cue=b>=0&&!list[b].sign?list[b].w||'':'';
+   if(cue&&/^(?:to|by|naar|met|with|from|van|at|op)$/.test(cue)&&quantity.test(list[b-1]?.w||''))return false;
+   return !thing(cue);
+  });
+ }
+ // "Reduced by 70418" counts.
+ const counting=before=>quantity.test((/([\p{L}]+)[ ](?:by|door|to|naar|met|with|from|van)[ ]?$/u.exec(before)||[])[1]?.toLowerCase()||'');
+ return {find,open,kind,counting};
+})();

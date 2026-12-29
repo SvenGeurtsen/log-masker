@@ -49,13 +49,15 @@ const Positions=(()=>{
   const groups=new Map(),busy=finder(spans),types=new Map(spans.map(s=>[s.start,s]));
   for(const row of text.matchAll(/[^\r\n\u2028]+/g)){
    const line=row[0];if(line.length>4000)continue;
-   const sep=['|','\t',';',','].find(x=>line.split(x).length>3);if(!sep||/^\s*[{[]/.test(line))continue;
+   let sep=['|','\t',';',','].find(x=>line.split(x).length>3);if(/^\s*[{[]/.test(line))continue;
+   // Words in a row without separators, unless they make a sentence.
+   if(!sep){const w=line.split(' ');if(w.length<4||w.length>24||w.filter(x=>Lexicon.small(x)).length>1)continue;sep=' '}
    const cells=line.split(sep),key=sep+cells.length;let at=row.index;
    const list=cells.map(c=>{const v=c.trim().replace(/^"|"$/g,''),x={v,start:at+c.indexOf(v)};at+=c.length+1;return x});
    (groups.get(key)||groups.set(key,[]).get(key)).push(list);
   }
-  for(const rows of groups.values()){
-   if(rows.length<2)continue;
+  for(const [key,rows] of groups){
+   if(rows.length<(key[0]===' '?3:2))continue;
    for(let k=0;k<rows[0].length;k++){
     const known={};let filled=0;
     for(const r of rows){const c=r[k],s=c.v&&types.get(c.start);if(c.v)filled++;if(s&&s.end===c.start+c.v.length)known[s.type]=(known[s.type]||0)+1}
@@ -66,7 +68,8 @@ const Positions=(()=>{
     rows.forEach((r,i)=>{const c=r[k];
      // The first row can hold the names of the columns.
      if(!i&&(Roles.field(c.v)||r.filter(x=>Roles.field(x.v)).length>1))return;
-     if(c.v&&/^[\p{L}][\p{L}\d_.$-]*$/u.test(c.v)&&fits(c.v)&&!busy(c.start,c.start+c.v.length))put(type,c.start,c.v)});
+     // Some employers number their accounts: a long number among names is one of them.
+     if(c.v&&(/^[\p{L}][\p{L}\d_.$-]*$/u.test(c.v)&&fits(c.v)||type==='USER'&&/^\d{4,9}$/.test(c.v)&&!Numbers.date(c.v))&&!busy(c.start,c.start+c.v.length))put(type,c.start,c.v)});
    }
   }
  }
@@ -96,7 +99,9 @@ const Positions=(()=>{
  }
  function learn(docs,all,policy){
   const wanted=t=>policy[t]!==false,{accounts,parts}=people(docs,all),added=docs.map(()=>[]);
-  const put=(i,type,start,v,field)=>{if(wanted(type)&&!policy.keep?.(v)&&!IdentityRules.genericUser(v))added[i].push({type,start,end:start+v.length,field})};
+  // The names of columns describe a table and are never a value.
+  const heads=docs.map(text=>finder(Fields.heads(text).map(([start,end])=>({start,end}))));
+  const put=(i,type,start,v,field)=>{if(!heads[i](start,start+v.length)&&wanted(type)&&!policy.keep?.(v)&&!IdentityRules.genericUser(v))added[i].push({type,start,end:start+v.length,field})};
   // 1. Accounts and names that follow from a person in the project.
   if(accounts.size)docs.forEach((text,i)=>{
    const busy=finder(all[i]);

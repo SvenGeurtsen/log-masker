@@ -13,17 +13,18 @@ const KnownSource=(()=>{
  const label=/\[(?:[A-Z0-9]+_(?:IP)?\d{3,}|REDACTED)\]/g;
  const literal=/^(?:|true|false|null|none|yes|no|ok|ja|nee|on|off|up|n\/a|-|unknown|onbekend)$/i;
  // Text that cannot be a name: every word belongs to the vocabulary of logs.
- const plain=v=>v.replace(label,' ').split(/[^\p{L}\d]+/u).every(w=>!w||/^\d/.test(w)||w.length<2||Lexicon.certain(w)||Products.certain(w));
+ const plain=v=>!Slots.open(v.replace(label,' _ '))&&v.replace(label,' ').split(/[^\p{L}\d]+/u).every(w=>!w||/^\d/.test(w)||w.length<2||Lexicon.certain(w)||Products.certain(w));
  // What may stand between the name of a field and its value.
  const joined=/^s?["'\s:=>[({<]*(?:(?:value|val|content)\s*=\s*["'])?$/i;
  // A label that holds only a part of a name: [HOST_001]-78, j[USER_002].
  const torn=/\[(?:HOST|FIREWALL|USER|PERSON|ORG|CLIENT|EMAIL|DOMAIN)_\d{3,}\][-_]?[\p{L}\d]|(?<!\\|[\p{L}\d])(?:[\p{L}\d]{2,}|(?!\\)[\p{L}\d])\[(?:HOST|FIREWALL|USER|PERSON|ORG|CLIENT|EMAIL|DOMAIN)_\d{3,}\]/u;
  function field(f){
   const v=f.value.replace(label,'').trim();
-  const role=Roles.about(f.key);
+  // A general name inside an object is judged by the name of the object.
+  const name=f.owner||f.key,role=Roles.about(name);
   // A number can stand for a person. It only explains itself in a field for facts, or when it
   // is too short, or a date.
-  if(/^\d{3,12}$/.test(v)&&!Numbers.date(v)){if(role?.type==='USER')return counted(f.key);if(!role&&v.length>4&&!Roles.measure(f.key))return false}
+  if(/^\d{3,12}$/.test(v)&&!Numbers.date(v)){if(role?.type==='USER')return counted(name);if(v.length>4&&(role?.type||!role&&!Roles.measure(name)))return false}
   if(!/\p{L}/u.test(v)||literal.test(v))return true;
   if(role&&!role.technical)return false;
   // A text with a field of its own, such as "host: port-3", is judged by that field.
@@ -61,7 +62,7 @@ const KnownSource=(()=>{
    while(k<done.length&&done[k][1]<=from)k++;
    for(let i=k;i<done.length&&done[i][0]<to;i++){if(done[i][0]>at)rest+=text.slice(at,done[i][0]);rest+=' ';at=Math.max(at,Math.min(to,done[i][1]))}
    rest=(rest+text.slice(at,to)).replace(label,' ').replace(time,' ').replace(/<\/?[A-Za-z][\w:.-]*(?:\s+(?:[Nn]ame|[Kk]ey|[Ff]ield|[Ii][Dd])(?=\s*=))?|\\[nrt"]/g,' ');
-   if(open.some(p=>p>=from&&p<to))return number;
+   if(open.some(p=>p>=from&&p<to)||Slots.open(rest))return number;
    if((rest.match(/[\p{L}][\p{L}\d_.-]*/gu)||[]).some(w=>w.length>1&&!literal.test(w))||torn.test(row[0]))return number;
   }
   return 0;

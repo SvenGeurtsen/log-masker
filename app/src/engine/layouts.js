@@ -149,7 +149,7 @@ const SourceLayouts=(()=>{
   // VORST\204817 and sip:4821@: numbers in the place of an account.
   for(const m of text.matchAll(/(?<![\w\\/:.%$-])([A-Z][A-Z\d-]{1,20})\\{1,2}(\d{4,9})(?![\w\\.-])/g)){value('DOMAIN',m.index,m[1],'Windows account');value('USER',at(m,2),m[2],'Windows account')}
   for(const m of text.matchAll(/\bsips?:([\w.+-]{2,64})(?=@)/gi))value('USER',at(m,1),m[1],'SIP address');
-  for(const m of text.matchAll(new RegExp('(?<![\\w-])(?:'+Roles.accountCue+'|'+Roles.actorCue+')[ ]?[:#]?[ ]?["\'`(<\\[]?(\\d{5,9})(?![\\w:%/-]|\\.\\d|[ ](?:ms|sec|bytes|items|times|keer|x)\\b)','g')))value('USER',at(m,1),m[1],'Account number');
+  for(const m of text.matchAll(new RegExp('(?<![\\w-])(?:'+Roles.accountCue+'|'+Roles.actorCue+')[ ]?[:#]?[ ]?["\'`(<\\[]?(\\d{5,9})(?![\\w:%/-]|\\.\\d|[ ](?:ms|sec|bytes|items|times|keer|x)\\b)','g')))if(!Slots.counting(text.slice(Math.max(0,at(m,1)-40),at(m,1))))value('USER',at(m,1),m[1],'Account number');
   // "Bos, Mila" and "Berg, Mila van den": a cell with the surname in front.
   {const part="\\p{Lu}[\\p{L}'\u2019-]{1,32}",mixed=s=>s.split(' ').every(w=>!/^\p{Lu}{3,}$|\p{Ll}\p{Lu}/u.test(w.replace(/^(?:Mc|Mac|De|Van|Le|La|Di)(?=\p{Lu})/u,''))),small="(?:van|de|der|den|het|'t|ter|ten|te|op|el|al|von|du|da|di|del|dos|la|le)";
    for(const m of text.matchAll(new RegExp('(?<=^|[;|~^*\\t"\'=>(\\[]|[>:|;] )((?:(?:'+part+'|'+small+')[ ]){0,3}'+part+'),[ ]('+part+'(?:[ ](?:'+part+'|\\p{Lu}\\.)){0,2})((?:[ ]'+small+'){0,3})(?=\\s*(?:[;|~^*\\t"\'<>)\\]\\\\\\r\\n\\u2028]|$))','gmu'))){

@@ -334,7 +334,7 @@ const LogFormats = (() => {
       copy(text.length);
       // JSON in a cell and a table in a JSON string have escapes that only make sense in
       // the decoded text, so nothing outside may decide about their parts.
-      if (kind===1&&/^\s*[{[]/.test(text)||kind===0&&text.length<4e6&&/[\r\n]|\\n/.test(text)&&text.includes('\\"')&&table(parts.slice(first).join(''))) own.push([from,to]);
+      if (kind===1&&/^\s*[{[]/.test(text)||kind===0&&text.length<4e6&&/[\r\n]|\\n/.test(text)&&table(parts.slice(first).join(''))) own.push([from,to]);
       // The line end between two pieces stands for the end of the piece.
       ends.push(k);at[k++]=to;parts.push('\n');
     }

@@ -18,7 +18,7 @@ const OutputCheck=(()=>{
   const placeIn=(list,a)=>place(list,a);
   const place=(list,a,b)=>{let l=0,h=list.length;while(l<h){const m=(l+h)>>1;if(list[m][1]<=a)l=m+1;else h=m}return l};
   const hits=(list,a,b)=>{const i=place(list,a,b);return i<list.length&&list[i][0]<b};
-  const chosen=visible.map(v=>[v.start,v.end]);
+  const chosen=visible.map(v=>[v.start,v.end]),heads=Fields.heads(folded);
   function flag(severity,type,start,end,scope=''){
    // Trim quotes and brackets first. A label with a trailing quote is still a label.
    while(start<end&&/["'(<{\s]/.test(text[start]))start++;
@@ -30,6 +30,8 @@ const OutputCheck=(()=>{
    if(raw.includes('[')&&!/[\p{L}\d]/u.test(raw.replace(/\[(?:[A-Z0-9]+_(?:IP)?\d{3,}|REDACTED)\]?|\b(?:Bearer|Basic)\b/gi,'')))return;
    if(/USER|PERSON|account|name/i.test(scope+type)&&IdentityRules.genericUser(raw))return;
    if(/^NT (?:AUTHORITY|SERVICE)\\/i.test(text.slice(start,start+13)))return;
+   // The name of a column is no value.
+   if(severity!=='critical'&&hits(heads,start,end))return;
    if(severity!=='critical'){
     if(hits(chosen,start,end)){severity='info';type='Left visible by reviewer'}
     else if(keep?.(raw)){severity='info';type='On the keep-visible list'}
