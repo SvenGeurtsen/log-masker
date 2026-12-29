@@ -15,7 +15,7 @@ const Language=(()=>{
   [/^(\d+) remaining warnings?\. /,'$1 resterende waarschuwing(en). '],[/^Scanning file (\d+) \/ (\d+)$/,'Bestand $1 / $2 scannen'],
   [/^Masking file (\d+) \/ (\d+)$/,'Bestand $1 / $2 maskeren'],[/^Verifying file (\d+) \/ (\d+)$/,'Bestand $1 / $2 controleren'],
   [/^(\d+) of (\d+) text patterns$/,'$1 van $2 tekstpatronen'],[/^(\d[\d.,]*) of (\d[\d.,]*) lines \((.+)%\)$/,'$1 van $2 regels ($3%)'],[/^(\d+) of (\d+) files approved$/,'$1 van $2 bestanden goedgekeurd'],[/^(\d+) warnings$/,'$1 waarschuwingen'],[/^(\d+) model hits$/,'$1 modeltreffers'],[/^Checking file (\d+) \/ (\d+)$/,'Bestand $1 / $2 controleren'],[/^Line (\d+)$/,'Regel $1'],[/^(\d+) occurrences?$/,'$1 keer'],[/^(\d+) aliases loaded\. Run Analyze to apply\.$/,'$1 aliassen geladen. Kies Analyseren om ze toe te passen.'],
-  [/^Masking would break the JSON on line (\d+)\. .*$/,'Maskeren zou de JSON op regel $1 breken. Controleer eigen termen die in de JSON-opmaak voorkomen.']
+  [/^(?:Document (\d+): )?Masking would break the (JSON|CSV|XML) on line (\d+)\. .*$/,(_,d,k,n)=>(d?'Document '+d+': ':'')+'Maskeren zou de '+k+' op regel '+n+' breken. Er is geen uitvoer gemaakt. Controleer eigen termen die in de '+k+'-opmaak voorkomen.']
  ];
  const skip='#source,#result,#maprows .maprow span,#maprows code,.chip span,#context mark,#context .raw,#privateText,textarea,script,style,#docs';
  const attributes=['aria-label','title','placeholder'];

@@ -59,10 +59,22 @@ export function* parts(file,size=partSize){
       let cut=rest.lastIndexOf('\n')+1
       const key=rest.lastIndexOf('-----BEGIN ',cut)
       if(key>=0&&/^-----BEGIN [A-Z0-9 ]*PRIVATE KEY/.test(rest.slice(key,key+80))&&!rest.slice(key,cut).includes('-----END ')&&rest.length<16*size)cut=rest.lastIndexOf('\n',key)+1
+      cut=wholeRow(rest,cut)
       if(cut){if(held!==null)yield held;held=rest.slice(0,cut);rest=rest.slice(cut)}
       else if(rest.length>64*1024*1024)throw RangeError('A single line is longer than 64 MiB.')
     }
   }finally{fs.closeSync(fd)}
+}
+// A quoted cell of a table can span lines. An odd number of quotes in front of a line break
+// means that the break is inside such a cell, so the part ends on an earlier line.
+function wholeRow(text,cut){
+  if(!cut||!/^[^\r\n{}=]*[,;\t|]/.test(text))return cut
+  let quotes=0;for(let i=text.indexOf('"');i>=0&&i<cut;i=text.indexOf('"',i+1))quotes++
+  for(let at=cut;quotes%2&&at>1&&cut-at<262144;){
+    const before=text.lastIndexOf('\n',at-2)+1;for(let i=text.indexOf('"',before);i>=0&&i<at;i=text.indexOf('"',i+1))quotes--
+    if(!before)break;at=before;if(quotes%2===0)return at
+  }
+  return cut
 }
 // Later parts of a table need the header rows to know the columns.
 function* tables(file,size){

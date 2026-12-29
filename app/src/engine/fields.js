@@ -3,18 +3,20 @@
 // notation has no closing mark. Offsets refer to the text as given.
 const Fields=(()=>{
  const generic=/^(?:name|naam|id|handle|value|waarde|label|alias|code|login|display_?name|short_?name|host_?name)$/i;
+ // The name of a list is the name of its members: users, policies.
+ const member=k=>k.replace(/(?<=[a-z]{3})ies$/,'y').replace(/(?<=[a-z]{3})(?<!s)s$/,'');
  function json(text,visit){
   for(const m of text.matchAll(/"([^"\\\r\n]{1,64})"\s*:\s*(?:"((?:[^"\\]|\\.)*)"|\[((?:\s*"(?:[^"\\]|\\.)*"\s*,?){1,200})\s*\])/g)){
    if(m[2]!==undefined){visit({key:m[1],value:m[2],start:m.index+m[0].length-1-m[2].length});continue}
    const base=m.index+m[0].lastIndexOf(m[3]);
-   for(const x of m[3].matchAll(/"((?:[^"\\]|\\.)*)"/g))visit({key:m[1].replace(/(?<=[a-z]{3})s$/,''),value:x[1],start:base+x.index+1});
+   for(const x of m[3].matchAll(/"((?:[^"\\]|\\.)*)"/g))visit({key:member(m[1]),value:x[1],start:base+x.index+1});
   }
   // A number without quotes. Only an account or a customer can be one.
   for(const m of text.matchAll(/"([^"\\\r\n]{2,64})"\s*:\s*(\d{4,18})(?=\s*[,}\]])/g))visit({key:m[1],value:m[2],start:m.index+m[0].length-m[2].length,number:true});
   // {"requestedBy":{"handle":"x"}}: the outer name tells whose handle it is.
   for(const m of text.matchAll(/"([^"\\\r\n]{2,48})"\s*:\s*\[?\s*\{(?=([^{}[\]]{1,2000}))/g))
    for(const x of m[2].matchAll(/"(\w{2,14})"\s*:\s*"((?:[^"\\]|\\.)*)"/g))
-    if(generic.test(x[1]))visit({key:m[1].replace(/(?<=[a-z]{3})s$/,''),inner:x[1],value:x[2],start:m.index+m[0].length+x.index+x[0].length-1-x[2].length});
+    if(generic.test(x[1]))visit({key:member(m[1]),inner:x[1],value:x[2],start:m.index+m[0].length+x.index+x[0].length-1-x[2].length});
  }
  function xml(text,visit){
   if(!/<\/?[A-Za-z]/.test(text))return;

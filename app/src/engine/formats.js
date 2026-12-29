@@ -58,32 +58,149 @@ const LogFormats = (() => {
     try { JSON.parse(text); return true; } catch { return false; }
   }
 
-  // JSON that a string of the source holds must stay readable as well, on every level.
-  function same(a, b) {
-    if (typeof a==='string') {
-      if (!/^\s*[{[]/.test(a)) return true;
-      let inner;try { inner=JSON.parse(a); } catch { return true; }
-      try { return same(inner,JSON.parse(b)); } catch { return false; }
-    }
-    if (!a||typeof a!=='object') return true;
-    if (!b||typeof b!=='object') return false;
-    const x=Object.values(a),y=Object.values(b);
-    return x.length===y.length&&x.every((v,i)=>same(v,y[i]));
-  }
+  // Does a string of this text open a JSON text?
   const holds=s=>/"\s*[{[]\s*(?:\\"|[{[])/.test(s);
-  const intact=(a,b)=>json(b)&&(!holds(a)||same(JSON.parse(a),JSON.parse(b)));
 
-  function validate(source, output) {
-    if (!/^\s*[{[]/m.test(source)) return;
-    if (json(source)) {
-      if (intact(source,output)) return;
-    } else {
-      const lines = output.split('\n');
-      const bad=source.split('\n').findIndex((s,i) => json(s) && !intact(s,lines[i] || ''));
-      if (bad<0) return;
-      throw RangeError('Masking would break the JSON on line '+(bad+1)+'. Check custom terms that match JSON syntax.');
+  // Reads a table the strict way (RFC 4180, with any of four separators): every row has the
+  // same number of cells, a quote only opens a cell at its start, and what follows a closing
+  // quote is a separator or the end of the row. visit(row, cell, start, end, quoted) gets
+  // the content without its quotes. Text that only resembles a table gives null: a table
+  // has a quoted cell or a first row that can only be a header.
+  function table(source, visit) {
+    const first=/^\uFEFF?[^\r\n]*/.exec(source)[0];
+    for (const sep of [',',';','\t','|']) {
+      if (!first.includes(sep)) continue;
+      const seen={rows:0,cells:0,quoted:false};
+      if (walk(source,sep,seen,null)&&seen.rows>1&&seen.cells>1&&(seen.quoted||heading(first,sep))) {
+        if (visit) walk(source,sep,{rows:0,cells:0,quoted:false},visit);
+        return {sep,rows:seen.rows,cells:seen.cells};
+      }
     }
-    throw RangeError('Masking would break the JSON syntax of this file. Check custom terms that match JSON syntax.');
+    return null;
+  }
+  const heading=(line,sep)=>{
+    const names=line.replace(/^\uFEFF/,'').split(sep).map(n=>n.trim().replace(/^"|"$/g,''));
+    return names.length>1&&new Set(names).size===names.length&&names.every(n=>/^[\p{L}_][\p{L}\d_ ./()#-]{0,47}$/u.test(n))&&(typeof Roles==='undefined'||names.filter(n=>Roles.field(n)).length>=names.length/2);
+  };
+  // seen.line is the line on which reading stopped.
+  function walk(source, sep, seen, visit) {
+    const cut=sep.charCodeAt(0),size=source.length;
+    let i=source.charCodeAt(0)===0xfeff?1:0;seen.line=1;
+    while (i<size) {
+      let n=0;
+      for (;;) {
+        const quoted=source.charCodeAt(i)===34;let a=quoted?i+1:i;
+        if (quoted) {
+          seen.quoted=true;
+          for (i++;;i++) {
+            i=source.indexOf('"',i);if (i<0) return false;
+            if (source.charCodeAt(i+1)!==34) break;
+            i++;
+          }
+        } else while (i<size) {
+          const c=source.charCodeAt(i);
+          if (c===cut||c===10||c===13) break;
+          if (c===34) return false;
+          i++;
+        }
+        if (visit) visit(seen.rows,n,a,i,quoted);
+        n++;if (quoted) i++;
+        if (source.charCodeAt(i)!==cut||i>=size) break;
+        i++;
+      }
+      const c=source.charCodeAt(i);
+      if (i<size&&c!==10&&c!==13) return false;
+      if (seen.cells&&n!==seen.cells) return false;
+      // One column is no table, and there is no need to read the rest.
+      if (n<2) return false;
+      seen.cells=n;seen.rows++;
+      if (c===13) i++;
+      if (source.charCodeAt(i)===10) i++;
+      // An empty line may only close the text.
+      if (/^[\r\n]*$/.test(source.slice(i,i+3))&&!source.slice(i).trim()) return true;
+    }
+    return true;
+  }
+  // The names of the elements and attributes of an XML text in their order, or null when
+  // it is not well formed.
+  function xml(source) {
+    if (!/^\uFEFF?\s*<[?!A-Za-z]/.test(source)||!/>\s*$/.test(source)) return null;
+    const open=[],names=[];let at=0,roots=0;
+    for (const m of source.matchAll(/<(?:\?[\s\S]*?\?>|!--[\s\S]*?-->|!\[CDATA\[[\s\S]*?\]\]>|!DOCTYPE[^<>]*>|(\/)?([A-Za-z_][\w:.-]*)((?:\s+[\w:.-]+\s*=\s*(?:"[^"<]*"|'[^'<]*'))*)\s*(\/)?>)/g)) {
+      const between=source.slice(at,m.index);at=m.index+m[0].length;
+      if (/[<]/.test(between)||!open.length&&between.replace(/^\uFEFF/,'').trim()) return null;
+      if (!m[2]) continue;
+      if (m[1]) { if (open.pop()!==m[2]) return null;continue; }
+      if (!open.length&&roots++) return null;
+      names.push(m[2],...[...(m[3]||'').matchAll(/([\w:.-]+)\s*=\s*(?:"[^"]*"|'[^']*')/g)].map(x=>x[1]));
+      if (!m[4]) open.push(m[2]);
+    }
+    return open.length||!roots||source.slice(at).trim()?null:names;
+  }
+
+  // Is every structure of a text still the same after masking? JSON, tables and XML, also
+  // when one is packed in a value of the other. Gives null when all is well, otherwise
+  // {kind, line}. The line counts from the start of the text.
+  function damage(a, b, depth=0) {
+    if (a===b||depth>8) return null;
+    const line=at=>{let n=1;for (let i=a.indexOf('\n');i>=0&&i<at;i=a.indexOf('\n',i+1)) n++;return n};
+    if (/^\s*[{[]/.test(a)) {
+      if (json(a)) return json(b)?inside(JSON.parse(a),JSON.parse(b),depth)&&{kind:'JSON',line:1}:{kind:'JSON',line:1};
+    }
+    if (depth?/[\r\n]/.test(a)&&/[,;\t|]/.test(a):/[,;\t|]/.test(a)) {
+      const cells=[];let packed=false;
+      const shape=table(a,(r,c,s,e,q)=>{cells.push(s,e);packed||=q});
+      if (shape) {
+        let k=0,bad=0;const text=(t,s,e)=>t.slice(s,e).replaceAll('""','"');
+        // The masked text is read with the same separator, whatever its first row says now.
+        const other={rows:0,cells:0,quoted:false},read=walk(b,shape.sep,other,(r,c,s,e)=>{
+          if (!bad&&k<cells.length&&packed&&e-s>8) { const x=text(a,cells[k],cells[k+1]);if (/^\s*[{[<]|[\r\n]/.test(x)&&damage(x,text(b,s,e),depth+1)) bad=k+1; }
+          k+=2;
+        });
+        if (!read||other.rows!==shape.rows||other.cells!==shape.cells) return {kind:'CSV',line:broken(a,b,cells,shape)};
+        return bad?{kind:'CSV',line:line(cells[bad-1])}:null;
+      }
+    }
+    if (/^\uFEFF?\s*</.test(a)) {
+      const names=xml(a);
+      if (names) { const now=xml(b);return now&&now.join('\n')===names.join('\n')?null:{kind:'XML',line:1}; }
+    }
+    if (depth) return null;
+    const x=a.split('\n'),y=b.split('\n'),i=x.findIndex((s,i)=>json(s)&&(!json(y[i]||'')||inside(JSON.parse(s),JSON.parse(y[i]),depth)));
+    return i<0?null:{kind:'JSON',line:i+1};
+  }
+  // Two JSON values: the same members, and texts in them that kept their structure.
+  function inside(a, b, depth) {
+    if (typeof a==='string') return a.length>4&&(/^\s*[{[<]/.test(a)||/[\r\n]/.test(a))&&(typeof b!=='string'||!!damage(a,b,depth+1));
+    if (!a||typeof a!=='object') return false;
+    if (!b||typeof b!=='object'||Array.isArray(a)!==Array.isArray(b)) return true;
+    const x=Object.keys(a),y=Object.keys(b);
+    return x.length!==y.length||x.some((k,i)=>inside(a[k],b[y[i]],depth));
+  }
+  // The first line of a table on which the finished text no longer reads as the same row.
+  function broken(a, b, cells, shape) {
+    const seen={rows:0,cells:0,quoted:false};walk(b,shape.sep,seen,null);
+    const at=cells[Math.min(seen.rows,shape.rows-1)*shape.cells*2]||0;
+    let n=1;for (let i=a.indexOf('\n');i>=0&&i<at;i=a.indexOf('\n',i+1)) n++;return n;
+  }
+
+  // Refuses an output that lost a structure of its source. Such a text is never shown,
+  // copied or saved. The message names the place, not what stands there.
+  function validate(source, output) {
+    const bad=damage(source,output);
+    if (!bad) return;
+    throw RangeError('Masking would break the '+bad.kind+' on line '+bad.line+'. Check custom terms that match '+bad.kind+' syntax.');
+  }
+
+  // The characters between the cells of a table: separators, line ends and the quotes around
+  // a cell. No mask may cover one. Outside a strict table only quoted cells count.
+  function walls(source) {
+    const list=[];
+    if (!/[,;\t|]/.test(source)) return list;
+    let end=0;
+    if (table(source,(r,c,a,b)=>{if (a>end) list.push([end,a]);end=b})) { if (end<source.length) list.push([end,source.length]);return list; }
+    if (source.includes('"')) for (const m of source.matchAll(/(?<=^|[,;\t|])"((?:[^"]|"")*)"(?=[,;\t|\r\n]|$)/gm)) list.push([m.index,m.index+1],[m.index+m[0].length-1,m.index+m[0].length]);
+    return list;
   }
 
   // Does this line hold JSON whose escapes are all valid? Text that only resembles JSON,
@@ -308,7 +425,7 @@ const LogFormats = (() => {
     }};
   }
 
-  return {csv,validate,escapes,flat,fold,unpack};
+  return {csv,table,walls,validate,escapes,flat,fold,unpack};
 })();
 if (typeof module !== 'undefined') module.exports = LogFormats;
 

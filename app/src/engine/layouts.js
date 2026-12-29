@@ -240,6 +240,15 @@ const SourceLayouts=(()=>{
   places('HOST',Roles.accessCue,v=>machine(v,'x')||/^[a-z]{4,}$/.test(v)&&!Lexicon.known(v),'Device in text',true);
   // "on maple-12", "vanaf maple-12": the form has to be that of a name.
   places('HOST','\\b(?:[Oo]n|[Oo]p|[Ff]rom|[Vv]anaf|[Tt]o|[Nn]aar|[Aa]an|[Aa]t|[Vv]an|[Oo]f)',v=>/[\d-]/.test(v)&&(/[a-z]{2}/i.test(v)||Roles.coded(v))&&Roles.nameLike(v)&&(!Roles.object(v)||Roles.coded(v)&&!Roles.fixed(v))&&!Roles.port(v)&&(/\d/.test(v)||!Roles.pieces(v).every(p=>Lexicon.known(p))),'Device in text',true);
+  // The form of a name, or a word that people like to give to machines, behind any word that
+  // points at a place or at someone: "toegang tot otter-31-wilg", "gestart door otter_31".
+  const pair=v=>/^[a-z]{3,}(?:-[a-z]{3,}){1,2}$/.test(v)&&Roles.foreign(v)&&v.split('-').some(w=>NameThemes.has(w))&&!v.split('-').some(w=>Roles.strong(w));
+  const themed=v=>/^[a-z]{4,}$|^[A-Z]{4,}$/.test(v)&&NameThemes.has(v.toLowerCase());
+  places('USER','\\b(?:[Bb]y|[Dd]oor|[Aa]ls?|[Aa]s|[Nn]amens)',v=>Roles.odd(v)&&!DeviceNames.kind(v)||themed(v)||Surnames.account(v),'Account in text',true);
+  places('HOST','\\b(?:[Oo]n|[Oo]p|[Ff]rom|[Vv]anaf|[Tt]o|[Nn]aar|[Vv]ia|[Oo]nto|[Uu]sing|[Uu]sed|[Tt]ot|[Aa]an|[Aa]t|[Vv]an|[Mm]et|[Ww]ith|[Ff]or|[Vv]oor|[Bb]ij|[Bb]ehind|[Aa]chter|[Rr]each(?:ed)?|[Bb]ereikt?)',v=>Roles.odd(v)&&!Roles.accountLike(v)||pair(v)||themed(v),'Device in text',true);
+  places('USER','\\b(?:[Ff]or|[Vv]oor|[Vv]an|[Ff]rom|[Tt]o|[Aa]an|[Nn]aar|[Mm]et|[Ww]ith|[Vv]ia|[Oo]f|[Oo]n|[Oo]p)',v=>Roles.odd(v)&&Roles.accountLike(v)||Surnames.account(v),'Account in text',true);
+  // The number of an employee behind such a word, unless something is counted.
+  for(const m of text.matchAll(/(?<![\w-])(?:door|als|as|namens|by)[ ](\d{5,8})(?=[ ](?:at|on|op|in|bij|from|als|as|via|to|aan|naar|is|was|for|voor|met|with|van|of)\b|[.,;)]?\s*(?:[\r\n\u2028]|$))/g))if(!Numbers.date(m[1])&&!/\b(?:\w*(?:creas|reduc|exceed|grew|grow|drop|fell|rose|divid|multipl)\w*|gestegen|gedaald|verhoogd|verlaagd|gedeeld|same|known|counted|zowel|meer|minder)[ ](?:by|door|as|als)[ ]$/.test(text.slice(Math.max(0,m.index-24),at(m,1))))value('USER',at(m,1),m[1],'Account number');
   for(const m of text.matchAll(new RegExp('(?<![\\w.@\\\\/$%&=:-])([A-Za-z][\\w-]*(?:\\.[\\w-]+)*)(?=[ ]'+Roles.state+'\\b)','g')))if(!isFact(m.index)&&!Roles.object(m[1])&&!Roles.port(m[1])&&(Roles.theme(m[1])||!Lexicon.known(m[1])&&Roles.nameLike(m[1])&&!/^\p{Lu}\p{Ll}+$/u.test(m[1])))value('HOST',m.index,m[1],'Device in text');
   // A copy or a connection between two machines.
   for(const m of text.matchAll(/(?<![\w.@\\/$%&=:-])([A-Za-z][\w-]*(?:\.[\w-]+)*)(\s*(?:-{1,2}>|=>|==>|<->|<-)\s*)([A-Za-z][\w-]*(?:\.[\w-]+)*)(?![\w\\(]|\s*=)/g)){

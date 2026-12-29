@@ -148,17 +148,21 @@ const LogMasker = (() => {
     }
     // Messages in another notation, read as the original text by the rules and the models.
     // Planning and processing both take this path, so both see the same pieces.
-    const inner=policy.depth>4?null:LogFormats.unpack(original),gaps=[],predicted=[];
+    const inner=policy.depth>4?null:LogFormats.unpack(original),gaps=[],predicted=[],walls=LogFormats.walls(original);
     if(inner){
-      const missed=[];
-      for(const s of scan(inner.text,[],{...policy,additional:null,coverage:null,templates:policy.templates||policy.coverage?.templates,gaps:missed,depth:(policy.depth||0)+1,reportML:null})){
+      const missed=[],deeper=[];
+      for(const s of scan(inner.text,[],{...policy,additional:null,coverage:null,templates:policy.templates||policy.coverage?.templates,gaps:missed,walls:deeper,depth:(policy.depth||0)+1,reportML:null})){
         const p=inner.place(s.start,s.end);if(!p)continue;
         // Predictions may not change the pieces that the outer text is divided into.
         if(s.detector==='ner')predicted.push({...s,start:p[0],end:p[1]});else record({...s,start:p[0],end:p[1]});
       }
       for(const [at,kind,state] of missed){const p=inner.place(at,at+1);if(p)gaps.push([p[0],kind,state])}
       gaps.sort((a,b)=>a[0]-b[0]);
+      // The quotes and separators of a table inside a message are walls out here as well.
+      for(const [a,b] of deeper){const p=inner.place(a,b);if(p)walls.push(p)}
+      if(deeper.length)walls.sort((a,b)=>a[0]-b[0]);
     }
+    if(policy.walls)for(const w of walls)policy.walls.push(w);
     // Keep existing secrets, IP addresses, aliases and parsed fields authoritative.
     const existing=matches.slice().sort((a,b)=>a.start-b.start);
     let ei=0;
@@ -404,12 +408,30 @@ const LogMasker = (() => {
       } else spans.push(match);
     }
     let end=0;
-    return spans.filter(s=>{
+    return apart(spans,walls,original).filter(s=>{
       if(source!==original){while(s.start<s.end&&/\s/.test(source[s.start]))s.start++;while(s.end>s.start&&/\s/.test(source[s.end-1]))s.end--}
       const ok=escapes.fit(s);s.start=Math.max(s.start,end);if(!ok||s.start>=s.end)return false;
       // What is left of a value may be nothing but quotes and brackets.
       if(s.type!=='SECRET'&&s.type!=='CUSTOM'&&!s.hex&&!/[\p{L}\d]/u.test(original.slice(s.start,s.end)))return false;
       end=s.end;return true});
+  }
+
+  // Cuts a value at the borders of the cells of a table. Each cell keeps its own part.
+  function apart(spans,walls,text) {
+    if(!walls.length)return spans;
+    const out=[];let w=0;
+    for(const s of spans){
+      while(w<walls.length&&walls[w][1]<=s.start)w++;
+      if(w>=walls.length||walls[w][0]>=s.end){out.push(s);continue}
+      let at=s.start;
+      const part=(a,b)=>{
+        while(a<b&&/\s/.test(text[a]))a++;while(b>a&&/\s/.test(text[b-1]))b--;
+        if(b>a){const p={...s,start:a,end:b};if(p.hex)delete p.hex;out.push(p)}
+      };
+      for(let k=w;k<walls.length&&walls[k][0]<s.end;k++){part(at,walls[k][0]);at=Math.max(at,walls[k][1])}
+      part(at,s.end);
+    }
+    return out;
   }
 
   // A cell that holds nothing but one name belongs to that name as a whole. Models and

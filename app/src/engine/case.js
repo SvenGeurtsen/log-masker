@@ -116,7 +116,9 @@ const CaseTools = (() => {
     const secrets=new Set(snapshot.secrets),dictionary=new Map(),off=type=>options[type]===false;
     const results=docs.map((text,i)=>{
       progress(60+Math.floor(10*i/docs.length),'Masking file '+(i+1)+' / '+docs.length);
-      return Review.render(text,snapshot.spans[i],skip[i]?.length?new Set(skip[i]):null);
+      // An output that lost its structure stops the whole project, so nothing of it can be used.
+      try{return Review.render(text,snapshot.spans[i],skip[i]?.length?new Set(skip[i]):null)}
+      catch(e){if(e instanceof RangeError&&docs.length>1)throw RangeError('Document '+(i+1)+': '+e.message);throw e}
     });
     results.forEach((r,i)=>{for(const s of r.reviewSpans)if(s.type!=='SECRET'&&!['IP','IPV6','DATE','MONEY','LICENSE','INCIDENT'].includes(s.type)){
       const v=docs[i].slice(s.start,s.end),k=v.toLowerCase();if(v.length>=4&&v.length<=80&&(!s.ml||!dictionary.has(k)))dictionary.set(k,{type:s.type,exact:s.ml?v:null});

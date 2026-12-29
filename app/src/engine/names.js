@@ -1,3 +1,93 @@
+// Words that people like to give to machines, accounts and rooms, as RFC 1178 describes:
+// animals, plants, stones, food, landscapes, weather, objects. English and Dutch. A log
+// hardly uses them for anything else. Words with a meaning in computing are left out.
+const NameThemes=(()=>{
+ const words=new Set(`aap aardappel aardbei aardvark abrikoos abyss acacia accordion acorn afterglow agate alabaster albatross alder alligator almond almonds alpaca amaranth amaryllis amethyst anaconda ananas anemone angelfish anise ansjovis
+  anteater antelope anvil appel apricot aquamarine archipelago armadillo armchair arroyo artichoke asparagus aspen aster asteroid atoll augurk avalanche avocado axe azalea azurite baai baars backpack badger badlands bagel
+  balloon bamboo banaan banana bandana banjo banshee banyan baobab barley barracuda basalt basil bassoon bathtub bayou beach beaver beer beetle begonia beret beryl beuk bever bezem birch biscuit bison blackbird blanket
+  blossom bluebell blueberry bluebird bluff boar bobcat boeg boei bog bonfire boomerang boomgaard boomklever  bosbes bosuil boterbloem boterham boulder boxwood braam bracelet bramble branding brandnetel breeze briar
+  brioche broccoli bromfiets bromvlieg brook broom brownie buckle buffalo bugle buizerd bulldog bumblebee burgundy burrito butte butter buttercup butterfly buzzard cabbage cabin cactus camel camellia canary candle canoe
+  canteen canyon capybara caracal caramel caravan cardamom caribou carnation carousel carriage carrot cashew castle catapult caterpillar catfish cathedral cauldron cauliflower cavern cedar celery cello centaur chalet
+  chalice chameleon chandelier chapel chariot cheddar cheese cheetah cherry chestnut chickadee chicken chili chimpanzee chinchilla chipmunk chisel chocolate chopstick chrysanthemum chutney cicada cider cinnamon citrine
+  citroen clam clarinet clematis cliff clove clover coast cobalt cobra cobweb cockatoo cocoa coconut comet condor conifer constellation coral coriander corkscrew cormorant cosmos cottage cougar cove coyote crab cradle
+  cranberry crater crayon creek crescent cricket crimson crocodile croissant crow crowbar crown crumble cuckoo cucumber cumin curlew currant cushion custard cutlass cyan cyclone cymbal cypress dadel daffodil dageraad
+  dagger dahlia daisy dale dandelion dauw daybreak deer desert dewdrop diamond dijk dinghy dingo distel dogwood dolfijn dolphin donkey doorbell dormouse dove dragon dragonfly drawbridge driehoek drizzle duck duif duin
+  dulcimer dumpling dune dusk eagle easel ebony echidna ecru eekhoorn eel eend egel eggplant egret eik eikel eiland ekster eland elderberry elephant elk elm emerald emmer emu equinox ermine erwt esdoorn espresso estuary
+  eucalyptus ezel fakkel falafel fazant feldspar fennel fern ferret ficus fiddle fiets finch firefly fireplace fjord flagship flamingo flint fluit flute footbridge foothill fountain fox foxglove framboos freesia frigate
+  frog frost fuchsia fudge furnace fuut galaxy galleon gallium gannet gans gardenia gargoyle garlic garnet gazebo gazelle gecko geit gember geranium gerbil geyser gibbon gieter ginger gingerbread ginkgo giraf giraffe
+  gitaar glacier glade gladiator glen gletsjer glove gnome goblin goldfinch gondola gong goose gopher gorge gorilla gorse goshawk goudsbloem goudvis gramophone granite grape grapefruit graphite grasshopper griffon grot
+  grotto grouse grove grutto guava guitar gulch gull gully guppy gypsum haai haan haas hagelslag hailstone halibut halo hamer hammer hammock hamster harbour hare harmonica harp harpoon harrier hatchet havik hawk hawthorn
+  haystack hazel hazelaar hazelnut headland heath heather hedgehog heide helmet hematite hemlock hermelijn heron herring hert heuvel hibiscus hickory hillside hilltop hippo hoefijzer holly hommel hond honeysuckle honing
+  horizon hornbeam hornet horse horseshoe hortensia hourglass huismus hulst hummingbird hummus hurricane hyacinth hydrangea hyena ibex ibis iceberg igloo iguana ijsbeer ijsvogel impala indigo indium inktvis inlet iridium
+  iris isle ivy jackal jackdaw jackrabbit jade jaguar jasmine jasper jay jelly jellyfish jeneverbes jester jigsaw jukebox juniper kaars kaas kale kameel kanarie kandelaar kaneel kangaroo karamel karper kastanje kasteel
+  kauw kayak kemphaan kerkuil kestrel ketchup ketel kettle keystone khaki kiekendief kieviet kievit kikker kingfisher kite kiwi klaproos klarinet klaver klif klimop klomp knapsack knoflook knoll koala koekje koekoek komeet
+  komkommer kompas konijn kookaburra koolmees korenbloem kornoelje kraai kraanvogel krab kraken kreeft kreek krekel krokus kruidnagel kruik kruiwagen kwal kwikstaart ladybug lagoon lantaarn lantern lapis larch larix lark
+  lasagna lasso latte laurel lavendel lavendelblauw lavender leek leeuw leeuwerik lelie lemming lemon lemur lentil leopard lepel leprechaun lettuce libel libelle lichen licorice lifeboat lighthouse lijster lijsterbes lilac
+  lily limestone limoen linde linden lion lizard llama lobster locket locust loon lotus luchtballon lupin lute lychee lynx macaroni macaw mackerel madelief madeliefje magenta magnesium magnolia magpie mahogany makreel
+  malachite mallard mallet manatee mandarijn mandarin mandolin mango mangrove maple marble margriet marigold marionette marlin marmot maroon marsh marten marter marzipan mauve meadow meerkat meerkoet meeuw meidoorn melon
+  merel meringue mermaid mesa meteor meteorite mica mier mimosa mistletoe mistral mitten moat mocha mockingbird moeras mole molen mongoose monk monkey monocle monsoon moonbeam moonlight moonrise moonstone moor moose
+  moraine mos mosaic mosquito moss mossel mosterd moth mountain mozaiek muesli muffin mug mulberry mule mushroom muskrat mustard myrtle naald nachtegaal narcis narcissus narwhal nebula necklace nectarine nettle neushoorn
+  newt nickel nightfall nightingale nijlpaard ninja noodle noorderlicht nootmuskaat nougat nuthatch nutmeg oak oase oasis oatmeal oboe obsidian oceaan ocean ocelot ochre octopus oever oleander olifant olijf olive omelet
+  onyx ooievaar opal opossum orangutan orchard orchid orchidee oregano oriole osmium osprey ostrich otter owl oyster paard paardenbloem paddle paintbrush palladium pancake panda pannenkoek pansy panther papaya papegaai
+  paprika parachute parakeet paraplu parasol parel parelhoen parrot parsley parsnip partridge pasta patrijs pauw peach peacock peanut pearl pebble pecan peer pelican pelikaan pendulum penguin peninsula peony pepernoot
+  pepper peridot perzik peterselie petunia pewter pheasant piano pickle pigeon pillow pimpelmees pindakaas pineapple pinguin pinguïn pinwheel pioen piranha pirate pistachio pizza  plateau platypus plough plum poema
+  poes poffertje polder polecat pomegranate pompoen popcorn poplar poppy populier porcupine porpoise porthole potato prairie praline prei pretzel primrose pruim pudding puffin pulley puma pumpkin pyramid pyrite quail
+  quarry quartz quasar quay quiche quill quilt quince quokka raaf rabarber rabbit raccoon racket radijs radish  rainbow raindrop rainforest raisin rapids raspberry raven ravine ravioli redwood reef regenboog reiger
+  reindeer rhino rhododendron rhubarb ridge rietgors rif ringslang ripple risotto river riverbank rivier robin rocket ronin roodborst roos rooster rosemary rosewood rots rowan rowboat rudder rups saddle saffraan saffron
+  sailboat salamander salami salmon samurai sandal sandbank sandbar sandpiper sandstone sapphire sardine savanna savanne saxophone scarecrow scarf scarlet schaap schelp schemering schildpad schol scholekster schommel
+  schooner schoorsteen schorpioen schuur scone scooter scorpion screwdriver seagull seahorse sepia sequoia sering serpentine sesame sextant shark sheep shoreline shovel shrew shrimp sienna sinaasappel skunk skylark slang
+  sled slee sleet sleigh slipper sloep sloth snail snake sneeuw sneeuwklokje sneeuwvlok snoek snorkel snowball snowdrop snowfall snowflake snowstorm solstice sorbet sorcerer soybean spade spar sparrow spartan spatula
+  specht speedboat speer spijker spinach spinazie  spreeuw sprinkhaan spruce spur squid squire squirrel starfish starlight starling steenbok steenuil stekelbaars steppe stier stingray stoel stork strait strand
+  strawberry stroopwafel struisvogel summit sunbeam sundial sunflare sunflower sunrise sunset sunstone supernova sushi swallow swamp swan swordfish sycamore syrup taco tadpole taiga tamarind tangerine tanzanite tapioca
+  tapir tapuit tarantula teacup teak teal teapot telescope termite tern terrier theepot thicket thimble thistle thrush thunder thunderbolt thyme tiger tijger tipi titanium toad toendra toffee tomaat tomato topaz torenvalk
+  tornado torpedo tortelduif tortoise toucan tourmaline tractor trampoline travertine tricycle troll trombone trommel trompet trout trowel truffle trumpet tuba  tulip tulp tuna tundra tungsten turkey turkoois turnip
+  turquoise turtle twilight typewriter typhoon uil ukulele ultramarine umber umbrella unicorn unicycle vaas valk vallei valley vanadium vanilla varen varken vase ven vennetje verbena vergeetmij vermilion viaduct vijg
+  viking vineyard vink violet violin viool viper vleermuis vlieger vlier vlinder vlot volcano vole vos vulkaan vulture vuurtoren wafel waffle wagon wallaby walnoot walnut walnuts walrus walvis warbler warthog wasabi wasp
+  waterfall waterhoen waterlelie watermelon weasel weegschaal weide wetland wezel whale wheelbarrow whirlwind whisk wielewaal wilderness wilg willow windmill windmolen wisteria witlof wizard woestijn wolf wolk wolverine
+  wombat woodland woodpecker wren wulp xylophone yacht yak yeti yew yoghurt yogurt yurt zaag zalm zebra zeearend zeehond zeemeeuw zeepaard zeester zeil zeilboot zephyr zeppelin zinc zinnia zircon zonnebloem zonsondergang
+  zonsopgang zucchini zuring zwaan zwaard zwaluw`.split(/\s+/));
+ return {has:w=>words.has(w)};
+})();
+
+// Common family names without spaces and diacritics. Accounts are made from them: an
+// initial in front, or one or two letters behind.
+const Surnames=(()=>{
+ const words=new Set(`aarts abbink abiodun adams adeyemi adriaanse ahmed akkerman alaoui alberts allen almeida alvarez amrani andersen anderson andersson arends arslan asante ashdown aslan aydin baars baker bakker banerjee barbieri bauer
+  becker beek beekman benali bennani bennett berg bergen berglund bergstrom bertrand bianchi blanc blokker blom boateng boer boerma boersma bonnet boonstra bosch boschma bose bosman bouzid boyer braun brennan broek broeke
+  brouwer brouwers brown bruggeman bruijn bruin bruno burke byrne campbell carter carvalho castellano castillo castro celik cetin chaudhry chen choi chowdhury christensen claassen clark clarke collins colombo conti cooper
+  cornelissen correia costa cruz dabrowski damen dang davies davis deboer debruijn degraaf dehaan dejong dekker dekkers deluca demir desai devries diallo diaz dijk dijkstra dlamini dogan doherty dominguez doyle driessen
+  drost dubois dupont durand dvorak edwards elamrani eriksen eriksson esposito evans evers faure fernandes fernandez ferrari ferreira fischer fletcher flores fontaine fournier gallagher gallo garcia garnier gerritsen
+  gijsbers gijsen giordano girard gomes gomez goncalves gonzalez goosen graaf gray greco green groen groot gruber guerin gupta gutierrez haan haas haddad hall hansen hanssen harris harrison hartman hartmann hassan
+  haverkamp haverkort heijden hendriks hendriksen hermans hermsen hernandez heuvel hill hoang hoek hoekman hoekstra hoffman hoffmann hofman hollander holm holmberg horvat huang huber hughes huisman hulst hussain huynh
+  ibrahim ionescu iqbal ivanov ivanova jackson jacobs jacobsen james jankowski jansen jansens janssen jimenez johansen johansson johnson johnston jones jong jonge jorgensen jovanovic jung kaminski kang kapoor kara karlsson
+  kavanagh kaya keijzer keizer keller kelly kempen kennedy khalil khan kilic king klaassen klaver kleijn klein knol kobayashi koch kolk koning konings kooij kooijman kooistra koopman koopmans korhonen korte koster kovac
+  kovacevic kovacs kowalczyk kowalska kowalski kozlowski kramer kroon krueger kruger kruse kuijper kuijpers kuiper kuipers kumar kurt kuznetsov lambert lammers lammertink lang lange langen larsen larsson laurent leeuw
+  leeuwarden leeuwen lefebvre lefevre lehmann leroy lewandowski lewis lindberg linden lindgren lindqvist lindstrom lombardi lopes lopez lund lundberg maarten maas macdonald mackenzie madsen maier makinen malik mancini
+  mansour marchetti marino markovic marques martens martin martinez martins mazur mbeki mccarthy mehta meier meijer meijers mensah mercier meyer michel miller mitchell mohamed molenaar molnar moore moreau moreira morel
+  moreno moretti morgan morris moser moyo mueller mulder muller munoz murphy murray nagy nakamura nandakumar navarro ndlovu nelson neumann nguyen nielsen nieminen nijhuis nikolic nilsen nilsson nkosi noordhoek noordkamer
+  novak novotny nowak nowakowski obrien oconnor okafor okonkwo oliveira olsen olsson ooms oosterhuis oosterling oostveen ortega ortiz osei osullivan otten overbeek owusu ozdemir ozturk park parker patel pedersen peeters
+  pereira perez persson peters petersen petrov petrova petrovic pham phan phillips pinto poel poort popescu popov popovic postma postuma prins quinn radu rahman ramirez ramos rasmussen reddy reid reinders ribeiro ricci
+  richter ridder rietveld rivera roberts robertson robinson rodrigues rodriguez roelofs rogers romano romero rooij roos ross rossi rousseau roux ruiter ruiz russo rutten ryan sahin sanchez sanders santos sasaki sato schaap
+  schafer scheffer schenk schipper schippers schmidt schmitz schneider schoenmaker scholten schoonhoven schouten schreuder schroder schroeder schulz schulze schwarz scott shah sharma siddiqui silva simons sinclair singh
+  sluis smeets smirnov smit smith smits snijder snijders sokolov sorensen sousa spijker spijkers stam steiner stewart strijker suzuki svoboda swart szabo szymanski takahashi tanaka taylor teixeira terpstra thomas thompson
+  timmer timmerman timmermans torres toth tran traore tromp tuin tuinstra turner vandam vandebroek vandenberg vandermeer vandervelde vandeven vandijk varga vazquez veen veenendaal veenstra velde velden veldhuis veldhuizen
+  veldman verbeek verbruggen verhoef verhoeven vermeer vermeulen verschuren vincent vink virtanen visser vliet vogel vogels volkov vonk vries vroom wagenaar wagner walker walsh walstra wang ward watanabe watson weber
+  werner wessels westra white whitfield wiersma wijk wijnen willems willemsen williams wilson winter wisniewski witte wojcik wolf wolff wolters wood wouters wozniak wright yamada yamamoto yang yildirim yildiz yilmaz yoon
+  yoshida young zhang zhao zhou zielinski zijlstra zimmermann zwart`.split(/\s+/));
+ const particle=/^(?:van|vande|vander|vanden|vd|de|der|den|ten|ter|te|el|al|von|di|mac|mc)(?=[a-z]{4})/;
+ const memory=new Map();
+ // jdevries, ovandalen, bakkerm, kowalskig, m.jansen without its separator.
+ function account(v){
+  let r=memory.get(v);if(r!==undefined)return r;
+  r=false;
+  if(/^[a-z]{5,16}$/.test(v)&&!Lexicon.known(v))for(const base of [v.slice(1),v.slice(2),v.slice(0,-1),v.slice(0,-2)])
+   if(words.has(base)&&base.length>3||words.has(base.replace(particle,''))&&particle.test(base))r=true;
+  if(!r&&/^[a-z](?:vande[rn]?|van|vd)[a-z]{4,}$/.test(v)&&!Lexicon.known(v))r=true;
+  if(memory.size<50000)memory.set(v,r);return r;
+ }
+ return {has:w=>words.has(w),account};
+})();
+
 
 // Recognizes names that organizations give to devices and accounts by their build-up:
 // a role or a number joined to letters that form no ordinary word.
