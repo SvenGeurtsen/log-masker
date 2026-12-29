@@ -250,6 +250,9 @@ const LogMasker = (() => {
           // A rule, job, release or interface keeps its name, whatever a model says.
           const one=/^[\w.-]+$/.test(v)&&/[\d_.-]/.test(v);
           if(Products.known(v)||one&&(Roles.port(v)||(placeOf(before)?Roles.fixed(v):Roles.object(v)||Roles.labelled(before,after))))return false;
+          // A compound with a word that only a log uses: DiskReadTotal, Afdruk-Profiel. And the
+          // groups that every Windows domain has.
+          if(['PERSON','ORG','LOCATION','IDENTIFIER'].includes(c.type)&&!placeOf(before)&&(/^[\p{L}-]+$/u.test(v)&&/\p{L}-\p{L}|\p{Ll}\p{Lu}|\p{Lu}{2}\p{Ll}/u.test(v)&&v.split(/-|(?<=\p{Ll})(?=\p{Lu})|(?<=\p{Lu})(?=\p{Lu}\p{Ll})/u).some(p=>Roles.technical(p.toLowerCase()))||/^(?:(?:Print|Backup|Account|Server) )?Operators$|^(?:Domain|Enterprise|Schema) Admins$|^Remote Desktop Users$/.test(v)))return false;
           // Capitals and field names in a log are words of the log.
           if(['PERSON','ORG','LOCATION'].includes(c.type)&&words.length===1&&(/^[A-Z]{4,}$/.test(v)&&(Lexicon.certain(v)||/VPN|SSL|LDAP|SAML|DHCP|HTTP/.test(v))||/^(?:CET|CEST|UTC|GMT|EST|PST|MET)$/.test(v)||Roles.field(v)&&!placeOf(before)))return false;
           if(words.every(w=>w.length===1||/^\d+$/.test(w)||Lexicon.strict(w))){
@@ -377,6 +380,7 @@ const LogMasker = (() => {
       matches.sort((a,b)=>a.start-b.start);
     }
     else if (policy.coverage) for (const row of source.matchAll(/[^\r\n]+/g)) if (row[0].trim()) policy.coverage.lines++;
+    if(policy.hybrid)complete(source,matches);
     const spans = [];
     const protectedFields = schema.protectedSpans.sort((a,b) => a.start-b.start);
     let at = 0;
@@ -404,6 +408,25 @@ const LogMasker = (() => {
       // What is left of a value may be nothing but quotes and brackets.
       if(s.type!=='SECRET'&&s.type!=='CUSTOM'&&!s.hex&&!/[\p{L}\d]/u.test(original.slice(s.start,s.end)))return false;
       end=s.end;return true});
+  }
+
+  // A cell that holds nothing but one name belongs to that name as a whole. Models and
+  // rules often find a part of it: "Vlier [ORG]", "[PERSON] ter Horst".
+  const cell=/^\p{Lu}[\p{L}'\u2019&.-]*(?:[ ](?:\p{Lu}[\p{L}'\u2019&.-]*|&|en|and|of|van|de|der|den|het|ter|ten|te|op|von|du|da|di|del|la|le|'t|'s)){1,5}$/u;
+  function complete(source,matches) {
+    const kinds=new Set(['PERSON','ORG','LOCATION']),order=matches.slice().sort((a,b)=>a.start-b.start);
+    for(const m of matches){
+      if(!kinds.has(m.type)||m.client)continue;
+      const left=source.slice(Math.max(0,m.start-48),m.start),right=source.slice(m.end,m.end+48);
+      const a=/(?:^|[;|\t\r\n\u2028"<>=]|[>:|] |\\")([^;|\t\r\n\u2028"<>=:]*)$/.exec(left),b=/^([^;|\t\r\n\u2028"<>=:(\\]*?)(?=\s*(?:[;|\t\r\n\u2028"<>\\]|\s\(|$))/.exec(right);
+      if(!a||!b||!a[1]&&!b[1]||left.length===48&&a.index===0)continue;
+      const pad=a[1].length-a[1].trimStart().length,start=m.start-a[1].length+pad,end=m.end+b[1].length,v=source.slice(start,end);
+      if(v.length>70||!cell.test(v)||v.split(' ').some(w=>Products.certain(w)||Roles.identity(w.toLowerCase())))continue;
+      // Another kind of value in the same cell stays what it is.
+      if(order.some(x=>x!==m&&x.start<end&&x.end>start&&!kinds.has(x.type)))continue;
+      m.start=start;m.end=end;
+    }
+    matches.sort((a,b)=>a.start-b.start||b.end-a.end);
   }
 
   // An unquoted scalar after a JSON key needs a label with quotes to stay valid. Inside a

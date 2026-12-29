@@ -39,6 +39,8 @@ const DeviceNames=(()=>{
   if(/^(?:[a-z]{0,10}(?:kamer|zaal|lokaal|balie|kantoor|ruimte)|kassa|loket|receptie|reception|magazijn|werkplaats|loods|expeditie|archief|kantine|keuken|lounge|lobby|apotheek|bibliotheek|warehouse|canteen|kitchen|library|pharmacy)(?:-?\d{1,3}|-(?:pc|laptop|tablet|scan|print|tv|kiosk|terminal)\d{0,3})$/.test(t))return 'host';
   if(/^(?:vdi|thin|wks|desk|lap)\d{3,5}$/i.test(t))return 'host';
   const first=/^([a-z]{4,})\d{1,4}$/.exec(t);if(first&&Lexicon.name(first[1])&&!Products.known(first[1]))return 'account';
+  // A program that signs in with an account of its own.
+  if(/^[a-z]{4,}(?:-[a-z]{3,})?-bot$/.test(t))return 'account';
   // A prefix for temporary, external or personal accounts in front of a name.
   const prefixed=/^(?:x|tmp|temp|ext|usr|beh|adm|svc|sa|a)[._-]([a-z]{4,})\d{0,3}$/.exec(t);if(prefixed&&!Lexicon.known(prefixed[1])&&!Products.known(prefixed[1])&&!Roles.thing(prefixed[1]))return 'account';
   const suffixed=/^([a-z]{3,})\d{0,3}[._-](?:admin|adm|ext|svc|priv|beheer|test|da|sa)$/.exec(t);if(suffixed&&(Lexicon.name(suffixed[1])||!Lexicon.known(suffixed[1])||/[._-](?:admin|adm|beheer)$/.test(t)&&!Lexicon.certain(suffixed[1]))&&!Products.known(suffixed[1])&&!Roles.thing(suffixed[1])&&!Roles.host(suffixed[1]))return 'account';
@@ -66,6 +68,8 @@ const DeviceNames=(()=>{
    return null;
   }
   if(/^[a-z]\d{5,8}$/i.test(t))return 'account';
+  // A site, a role and a number in one word: AMS2FS04.
+  if(/^[A-Z]{2,5}\d{0,2}(?:DC|FS|SQL|NAS|SAN|PBX|SRV|WEB|APP|DB|ESX|HV|TS|RDS|PRN|PRT|DNS|DHCP|VPN|FW|SW|RTR|AP|MX|EXCH|WSUS|SCCM|CTX|VDI|BKP|MON)\d{2,3}$/.test(t))return 'host';
   const m=/^([a-z]{3,})(\d{1,4})$/i.exec(t);
   if(!m||ordinary(m[1])||!/^[A-Z]+$|^[a-z]+$/.test(m[1]))return null;
   // hofdc04: a site code followed by a role.
@@ -77,7 +81,7 @@ const DeviceNames=(()=>{
  const room=/^(?:[a-z]*(?:ward|zaal|room|kamer|lokaal|hal|balie|kantoor|gebouw|ruimte|studio|office)|lok|gang|poort|etage|floor|desk|bay|dock|gate|lane|kassa|loket|receptie|reception|magazijn|werkplaats|loods|expeditie|archief|kantine|keuken|lounge|lobby|lab|labo|atelier|garage|kelder|zolder|vleugel|warehouse|store|shop|canteen|kitchen|archive|building|wing)-?[A-Z]?\d+(?:\.\d+)?-[A-Z]{2,}\d*$/i;
  const personal=/^(?:[A-Z]\p{L}+s?-(?:iPhone|iPad|MacBook|MBP|iMac|Laptop|PC)|(?:iPhone|iPad|MacBook|MBP|iMac|MAC|Laptop|LAPTOP|DESKTOP|PC)-(?:(?:van|of|von|de)-)?\p{Lu}\p{L}{2,})$/u;
  // Machines that a pool creates by itself: runner-4f1b0c. And NODE_FILE_09.
- const pooled=/^(?:runner|worker|pool|agent|edge|node|builder|vm|host|srv|instance|gke|aks|eks|vmss)-(?=[\da-f]*\d)[\da-f]{6,12}$/,coded=/^(?:NODE|VM|APPL|APP|SRV|SERVER|HOST|SITE|LOC)_(?:[A-Z]{2,3}|FILE|MAIL|PRINT|DATA|CORE|EDGE|PROXY|BACKUP|TERM|LDAP|DHCP)_\d{1,3}$/;
+ const pooled=/^(?:runner|worker|pool|agent|edge|node|builder|vm|host|srv|instance|gke|aks|eks|vmss)-(?=[\da-f-]*\d)(?:[\da-f]{6,12}|[\da-f]{4}-[\da-f]{4})$/,coded=/^(?:NODE|VM|APPL|APP|SRV|SERVER|HOST|SITE|LOC)_(?:[A-Z]{2,3}|FILE|MAIL|PRINT|DATA|CORE|EDGE|PROXY|BACKUP|TERM|LDAP|DHCP)_\d{1,3}$/;
  // PrintServerCentral: a machine word inside, a place or an order behind it.
  const joinedName=/^(?:[A-Z][a-z]{2,}){1,2}(?:Server|Host|Hub|Node|Box|Gate|Gateway|Store|Relay|Proxy|Router|Switch|Station|Terminal|Scanner|Printer|Machine|Desk|Core|Edge)(?:[A-Z][a-z]{2,}|\d{1,3})$/;
  // Phones with their hardware address and serial numbers of Apple, Lenovo and HP.

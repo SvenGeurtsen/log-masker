@@ -78,16 +78,20 @@ const SourceRules=(()=>{
   const at=(m,i)=>m.index+m[0].length-m[i].length;
   // A field whose name tells the role of its value, without being in the lists above.
   const open=/^(?:path|pad|url|uri|command|cmd|line|message|msg|melding|bericht|description|omschrijving|detail|details|text|tekst|query|note|comment|opmerking|title|titel|onderwerp|reason|reden|raw|body|content|data|arguments|args|statement|output|input|log|value|waarde|file|filename|bestand|document|folder|map|share|link|address|adres)$/;
-  function judge(key,start,raw,{loose=false,inner=''}={}){
+  function judge(key,start,raw,{loose=false,inner='',number=false}={}){
    const role=Roles.field(key);
    let v=raw.trim();start+=raw.indexOf(v);
-   if(!v||empty.test(v))return;
+   if(!v||empty.test(v)||number&&!role?.type)return;
    // An unknown field with a value that only fits a machine or an account.
    if(!role){const kind=!inner&&/^[\w$-]+$/.test(v)&&!Roles.object(v)&&!Roles.port(v)&&DeviceNames.kind(v);if(kind)value(kind==='host'?'HOST':'USER',start,v,key);return}
    // An account prefix says more than the name of the field.
    if(role.technical&&/^(?:svc|adm|sa)[_-][a-z][\w.-]+$/i.test(v)&&DeviceNames.kind(v)==='account')return value('USER',start,v,key);
    if(role.technical){if(!/\s/.test(v)&&!open.test(Roles.split(key).at(-1))&&!inner&&v.length<80)technical(start,start+v.length);return}
    const {type,strong}=role;
+   if(number&&type!=='USER'&&type!=='ORG')return;
+   // Accounts can be numbers. A short one needs a field that says it is an account.
+   if(type==='USER'&&/^\d{4,12}$/.test(v)){const w=Roles.split(key);if(!w.some(x=>/^(?:uid|gid|count|aantal|total)$/.test(x))&&(v.length>4||w.some(x=>/^(?:account|gebruiker|medewerker|employee|caller|beller|subscriber|abonnee|extension|toestelnummer)$/.test(x)))&&!/^(?:19|20)\d\d(?:[01]\d[0-3]\d)?$/.test(v))value('USER',start,v,key);return}
+   if(number)return;
    if(type==='USER'||type==='PERSON')return people(start,v,key,loose);
    if(type==='HOST'){
     const m=/^[^\s,;()[\]]+/.exec(v);if(!m||!loose&&m[0].length<v.length&&!/^\s*[(,;[]/.test(v.slice(m[0].length)))return;
@@ -160,7 +164,7 @@ const SourceRules=(()=>{
   tables(text,value,protect,judge,technical);
   Fields.each(text,f=>{
    const known=typeFor(f.key);
-   if(known){if(!f.loose||plausible(known,f.value)||/^s ?a ?m ?account|^user ?principal/i.test(f.key))value(known,f.start,f.loose&&known==='HOST'?/^\s*\S+/.exec(f.value)[0]:f.value,f.key);return}
+   if(known&&!f.number){if(!f.loose||plausible(known,f.value)||/^s ?a ?m ?account|^user ?principal/i.test(f.key))value(known,f.start,f.loose&&known==='HOST'?/^\s*\S+/.exec(f.value)[0]:f.value,f.key);return}
    judge(f.key,f.start,f.value,f);
   });
   // Directory names. The last DC part is usually a public suffix or "local".
@@ -204,6 +208,8 @@ const SourceRules=(()=>{
   // Hardware addresses without separators need a field or the Windows DHCP layout.
   for(const re of [/^\d{1,3},\d\d\/\d\d\/\d\d,[^\r\n\u2028]*?,([\dA-F]{12})(?=,)/gmi,/\b(?:\w*mac\w*|hwaddr|ether|bssid)["']?\s*[:=]\s*["']?([\da-f]{12})\b/gi])
    for(const m of text.matchAll(re))put('MAC',at(m,1),m.index+m[0].length,'Hardware address');
+  // Twelve hexadecimal capitals with letters and digits, of a single device: 3C5282A1B07F.
+  for(const m of text.matchAll(/(?<![\w.\/+-])(?=[\dA-F]*\d[\dA-F]*\d)(?=[\dA-F]*[A-F][\dA-F]*[A-F])[\dA-F][\dACE][\dA-F]{10}(?![\w\/+-]|\.\w)/g))if(/[02468ACE]/.test(m[0][1])&&!/(?:hash|sha\d*|md5|crc|digest|serial|sn|sum|print|version|build|token|trace|span|request|correlation|transaction|commit|session|ref|key|id)["']?\s*[:=#]?\s*["']?$/i.test(text.slice(Math.max(0,m.index-28),m.index)))put('MAC',m.index,m.index+12,'Hardware address');
   // Syslog sender: RFC 3164 with optional year, RFC 5424 and ISO timestamps.
   for(const m of text.matchAll(/^(?:<\d{1,3}>)?(?:1 )?(?:(?:Jan|Feb|Mar|Apr|May|Jun|Jul|Aug|Sep|Oct|Nov|Dec) {1,2}\d{1,2}(?: \d{4})? \d\d:\d\d:\d\d(?:\.\d+)?|\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d(?:\.\d+)?(?:Z|[+-]\d\d:?\d\d)) ([a-z0-9][\w.-]{0,252})(?= (?:: ?%|%[A-Z][A-Z\d_]*-\d-|[\w./()-]{1,48}(?:\[\d+\])?:|CEF:|LEEF:|(?<=^<\d{1,3}>1 \S+ \S+ )[\w./-]{1,48} (?:\d+|-) ))/gim))
    if(!/^(?:info|warn\w*|error|debug|trace|fatal|notice)$/i.test(m[1]))value('HOST',at(m,1),m[1],'Syslog sender');

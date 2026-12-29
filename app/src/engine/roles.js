@@ -127,12 +127,13 @@ const Roles=(()=>{
  // A role, an environment and a number make a machine: web-prd-71.
  const environment=/^(?:[a-z]{2,8}[-_])?(?:web|www|app|api|db|sql|mq|cache|proxy|mail|mx|smtp|ftp|file|fs|print|auth|sso|ldap|dc|dns|vpn|gw|fw|lb|git|ci|build|log|mon|monitor|search|es|kafka|redis|backup|bkp|storage|nas|front|frontend|back|backend|portal|shop|crm|erp|hr|bi|etl|job|batch|srv|server|vm|node|host|k8s|jump|bastion)[-_]?(?:prd|prod|acc|acpt|tst|test|dev|uat|stg|staging|ota|dr|lab|qa)[-_]?\d{1,3}[a-z]?$|^(?:dev|tst|test|acc|prd|prod|uat|stg|qa)(?:_[a-z]{2,5}_|\.[a-z]{2,8}\.|-(?:web|app|api|db|sql|mail|file|fs|dc|print|prn|proxy|vpn|gw|fw|sw|mon|bkp|srv|term|ts|rds|ldap|dns|ntp|log|build|ci|nas|cache|mq)-)\d{1,3}$/i;
  function judge(v){
+  if(/^(?:X|ED|CURVE)-?(?:25519|448)(?![a-z\d])/i.test(v))return 2;
   if(DeviceNames.strong(v)||DeviceNames.kind(v)==='account'||environment.test(v)||/^(?:plc|hmi|scada|bms|cam|rtu|prt|prn|srv|sw|fw|ap|dc|fs)_[a-z]+_?\d/i.test(v)||/^(?:svc|sa|adm|admin|srv|beh|ext|usr)[-_.][a-z]/i.test(v))return false;
   if(Products.known(v))return 2;
   // A release (app-7.2.4-beta), a year (budget-2026) or a week (billrun-kw11).
   if(/^[a-z][a-z-]*-v?\d+\.\d+/i.test(v)||/[-_.](?:beta|alpha|rc|snapshot|final|preview)[.\d]*$/i.test(v)||/[-_](?:19|20)\d\d$/.test(v)||/[-_](?:kw|wk|w|q|h)[-_]?\d{1,2}$/i.test(v))return 2;
   // A program that passes messages on: xml-bridge, dns-shim.
-  if(/[-_](?:bridge|proxy|shim|adapter|connector|engine|sidecar|broker|worker|daemon|service|exporter|operator|controller|webhook|pipeline|loader|watcher)$/i.test(v)&&!/\d$/.test(v))return 2;
+  if(/[-_](?:bridge|proxy|shim|adapter|connector|engine|sidecar|broker|worker|daemon|service|exporter|operator|controller|webhook|pipeline|loader|watcher)$/i.test(v)&&!/\d$/.test(v))return pieces(v).slice(0,-1).every(w=>w.length<5||fixedWord(w.toLowerCase()))?2:true;
   // Protocols and ciphers: NTLMv2, TLSv1.3, EAP-TTLS, X25519.
   if(/^(?:IKE|NTLM|TLS|DTLS|SSL|SMB|SNMP|LDAPS?|SAML|OAuth|OIDC|EAP|PEAP|HTTP|HTTPS|SSH|SFTP|FTP|RDP|NFS|DNS|DNSSEC|DKIM|SPF|DMARC|WPA|WEP|TKIP|CCMP|IPSEC|ESP|AH|GRE|BGP|OSPF|LACP|STP|QUIC|HMAC|CHACHA|POLY|CURVE|ED(?=25519|448)|X(?=25519|448|509))(?:v?[\d._]*|[-_].*)$/i.test(v)&&!/-\d*[a-z]{3,}\d{2,}$/.test(v))return 2;
   let words=pieces(v).filter(p=>/[a-z]{2}/i.test(p)).map(p=>p.toLowerCase());
@@ -168,7 +169,8 @@ const Roles=(()=>{
   font form frame front gate golf grade grain grant graph grid group guest hall hand harvest hat head hill hook hour house image iron island kernel key lamp land landing lane layer leaf ledger letter light line link load lock map march mark mask match medium meter milestone mine mirror mode month mount mouse nest net note orders outside pack pad page paper park part patch path peak pen
   pipe place plan plane plant plate point pool port post power press prints raw record region reader relay ribbon ring river road rock roll root rope round rounds route row sail sample sand scale scope screen script seal season sector seed shade shape share sheet shell shield shift ship shop shore side signal site sleep snap song spike split sport spring spray stage stand star steam stem step stock stone storm story stream street string style summer surface sweep swing table tail tape thread tide tier tile time timer
   top torch tower track trail train tree trigger trunk tunnel turn valley view wall watch watcher water wave way week weekend weight wheel wind window wing winter wire wood word work writer yard year zone dag nacht week maand jaar deur kaart lijn pad poort regio sleutel stroom veld venster zone`);
- const technicalWord=w=>!everyday.has(w)&&(thing.has(w)||acts.has(w)||label.has(w)||made.has(w))||made.has(w)&&!/^(?:channel|patch|group|script|mode|index|flag|table|trigger|kernel)$/.test(w);
+ const plural=f=>w=>f(w)||w.length>4&&w.endsWith('s')&&(f(w.slice(0,-1))||w.endsWith('ies')&&f(w.slice(0,-3)+'y'));
+ const technicalWord=plural(w=>!everyday.has(w)&&(thing.has(w)||acts.has(w)||label.has(w)||made.has(w))||made.has(w)&&!/^(?:channel|patch|group|script|mode|index|flag|table|trigger|kernel)$/.test(w));
  const fixedWord=w=>thing.has(w)||acts.has(w)||label.has(w)||made.has(w)||Lexicon.certain(w)||Products.certain(w)||/^(?:max|min|avg|num|http|https|tcp|udp|dns|cpu|gpu|ram|ssl|tls|api|url|uri|xml|json|csv|sql|vpn|ssh|ldap|smtp|imap|pop|ftp|nfs|smb|rpc|ntp|ups|usb|led|lcd|pdf|eof|fifo|auto|multi|pre|post|sub|non|anti|cross|inter)$/.test(w)||w.length>4&&w.endsWith('s')&&(thing.has(w.slice(0,-1))||acts.has(w.slice(0,-1))||Lexicon.certain(w.slice(0,-1)));
  // Is a compound a technical name for sure? Every word belongs to the vocabulary of logs,
  // or the compound says itself that it is a job, a rule or a state. Without that certainty
@@ -187,7 +189,10 @@ const Roles=(()=>{
   if(compound.get(v)===2||judge(v)===2)return true;
   const words=pieces(v).filter(p=>/[a-z]{2}/i.test(p)).map(p=>p.toLowerCase());
   // Letters and digits without a word: v2, h264, x509. Longer ones can be an asset code.
-  if(!words.length)return v.replace(/[^a-z\d]/gi,'').length<6||/^v?\d+(?:[.\-_]\d+)*[a-z]?$/i.test(v);
+  // r12u07 is a place in a rack.
+  if(!words.length)return v.replace(/[^a-z\d]/gi,'').length<6&&!/^[a-z]\d{1,2}[a-z]\d{2}$/i.test(v)||/^v?\d+(?:[.\-_]\d+)*[a-z]?$/i.test(v);
+  // print-station-23: the last word is a machine.
+  if(words.length>1&&/\d$/.test(v)&&/^(?:station|terminal|printer|scanner|server|client|router|switch|camera|sensor|kiosk|laptop|desktop|workstation|host|node|room|desk)$/.test(words.at(-1)))return false;
   if(words.every(fixedWord))return words.some(technicalWord);
   if(words.length>2&&words.filter(technicalWord).length>1)return true;
   return made.has(words[0])||made.has(words.at(-1))||lead.test(words[0])||/^[a-z][a-z-]*-v?\d+\.\d+/i.test(v);
@@ -245,5 +250,5 @@ const Roles=(()=>{
   const a=/^['"\u2019\u201d)]?[ -]([\p{L}]+)/u.exec(after);
   return !!a&&heads.has(a[1].toLowerCase());
  }
- return {environment:v=>environment.test(v),kindOfThing:key=>{const w=split(key).filter(x=>!shape.has(x)&&!number.has(x));return w.length>0&&label.has(w.at(-1))},labelled,machineCue,accountCue,actorCue,accessCue,state,port:v=>port.test(v)||/^(?:[shv]d|xvd)[a-z]\d{0,2}$/.test(v),field,object,fixed,settled,coded:v=>/^[a-z]{1,3}[\da-f]{4,8}-\d{1,3}$/i.test(v),accountLike,doubtful,nameLike,theme:v=>theme.has(v.toLowerCase()),split,user:w=>user.has(w),host:w=>host.has(w),identity:w=>user.has(w)?'USER':host.has(w)?'HOST':null,thing:w=>thing.has(w)||acts.has(w),pieces,word,certain};
+ return {environment:v=>environment.test(v),kindOfThing:key=>{const w=split(key).filter(x=>!shape.has(x)&&!number.has(x));return w.length>0&&label.has(w.at(-1))},labelled,machineCue,accountCue,actorCue,accessCue,state,port:v=>port.test(v)||/^(?:[shv]d|xvd)[a-z]\d{0,2}$/.test(v),field,object,fixed,settled,technical:technicalWord,everyday:w=>everyday.has(w),coded:v=>/^[a-z]{1,3}[\da-f]{4,8}-\d{1,3}$/i.test(v),accountLike,doubtful,nameLike,theme:v=>theme.has(v.toLowerCase()),split,user:w=>user.has(w),host:w=>host.has(w),identity:w=>user.has(w)?'USER':host.has(w)?'HOST':null,thing:w=>thing.has(w)||acts.has(w),pieces,word,certain};
 })();

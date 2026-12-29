@@ -9,6 +9,8 @@ const Fields=(()=>{
    const base=m.index+m[0].lastIndexOf(m[3]);
    for(const x of m[3].matchAll(/"((?:[^"\\]|\\.)*)"/g))visit({key:m[1].replace(/(?<=[a-z]{3})s$/,''),value:x[1],start:base+x.index+1});
   }
+  // A number without quotes. Only an account or a customer can be one.
+  for(const m of text.matchAll(/"([^"\\\r\n]{2,64})"\s*:\s*(\d{4,18})(?=\s*[,}\]])/g))visit({key:m[1],value:m[2],start:m.index+m[0].length-m[2].length,number:true});
   // {"requestedBy":{"handle":"x"}}: the outer name tells whose handle it is.
   for(const m of text.matchAll(/"([^"\\\r\n]{2,48})"\s*:\s*\[?\s*\{(?=([^{}[\]]{1,2000}))/g))
    for(const x of m[2].matchAll(/"(\w{2,14})"\s*:\s*"((?:[^"\\]|\\.)*)"/g))

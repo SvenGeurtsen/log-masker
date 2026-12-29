@@ -14,8 +14,8 @@ const KnownSource=(()=>{
  const torn=/\[(?:HOST|FIREWALL|USER|PERSON|ORG|CLIENT|EMAIL|DOMAIN)_\d{3,}\][-_]?[\p{L}\d]|(?<!\\|[\p{L}\d])(?:[\p{L}\d]{2,}|(?!\\)[\p{L}\d])\[(?:HOST|FIREWALL|USER|PERSON|ORG|CLIENT|EMAIL|DOMAIN)_\d{3,}\]/u;
  function field(f){
   const v=f.value.replace(label,'').trim();
-  if(!/\p{L}/u.test(v)||literal.test(v))return true;
   const role=Roles.field(f.key);
+  if(!/\p{L}/u.test(v)||literal.test(v))return !(role?.type==='USER'&&/^\d{5,}$/.test(v));
   if(role&&!role.technical)return false;
   // A text with a field of its own, such as "host: port-3", is judged by that field.
   if(/[\p{L}_]["']?\s*[:=]\s*\S/u.test(v)&&!/^\w+:\/\//.test(v))return false;

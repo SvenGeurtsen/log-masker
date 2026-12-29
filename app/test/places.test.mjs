@@ -102,6 +102,17 @@ test('the name of an organization is masked as a whole',()=>{
   for(const text of ['Windows Print Services started','Remote Desktop Services on port 3389','Overzicht voor Resource Group is klaar'])check(text,[],[text.match(/(?:\p{Lu}\p{L}+ )+(?:Services|Group)/u)[0]])
   check('Technicus Quirine Vermond meldt een storing',['Quirine','Vermond'],['Technicus'])
 })
+test('surname first, whole cells and numbers of accounts',()=>{
+  for(const text of ['"Vermond, Quirine","open"','naam;status\nVermond, Quirine van den;actief','deur 4 >> Vermond, Quirine >> ok','<td>Vermond, Quirine</td>'])check(text,['Vermond','Quirine'])
+  for(const text of ['Warning, Critical','status;note\nBackup, Restore;ok','Windows, Office'])check(text,[],[text.match(/\p{Lu}\p{L}+, \p{Lu}\p{L}+/u)[0]])
+  for(const [text,...hidden] of [['hal noord | pas ok | Quirine Vermond | open','Quirine','Vermond'],['{"account_id":2048176,"count":2048177}','2048176'],['VELVETAD\\204817 aangemeld','VELVETAD','204817'],
+    ['account 204817 locked','204817'],['call from sip:4821@192.0.2.7 failed','4821'],['User [qvermond] from 192.0.2.7','qvermond'],['owner changed from quirine.vermond to velvetrelay-bot','quirine.vermond','velvetrelay-bot'],['afgedrukt door q_vermond','q_vermond']])check(text,hidden)
+  for(const [text,v] of [['{"count":2048177,"size_bytes":4096000}','2048177'],['uid=100234 gid=100','100234'],['retry 204817 ms after request','204817'],['user limit 50000 reached','50000']])check(text,[],[v])
+})
+test('a hardware address without separators, and codes that only look like one',()=>{
+  check('STA 3C5282A1B07F joined; {"hw":"3C5282A1B07E"}',['3C5282A1B07F','3C5282A1B07E'])
+  for(const text of ['commit=3C5282A1B07F','sha256: 3C5282A1B07F','version 4C5282A1B07F','id=3C5282A1B07F','3c5282a1b07f'])check(text,[],[text.match(/[\da-fA-F]{12}/)[0]])
+})
 test('the engine holds no value of the test samples',()=>{
   const dir=new URL('../src/engine/',import.meta.url),skip=/^(?:weights|cnn|field-catalog|lexicon)\.js$/
   const words=new Set(fs.readdirSync(dir).filter(f=>f.endsWith('.js')&&!skip.test(f)).flatMap(f=>fs.readFileSync(new URL(f,dir),'utf8').match(/[\p{L}\d][\p{L}\d_.@-]*[\p{L}\d]/gu)))

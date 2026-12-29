@@ -32,6 +32,24 @@ const OutputVerifier=(()=>{
  }
  // Two letters that start no Dutch or English word, and the ones that do.
  const initial=/^(?:[bcdfghjklmnpqrstvwxz]{2}|[aeiou]{2})/,begin=/^(?:b[lr]|c[hlr]|d[rw]|f[lr]|g[hlnr]|k[hlnr]|p[flhrs]|qu|r[h]|s[chjklmnpqtw]|t[hrsw]|v[lr]|w[hr]|zw|a[aeiu]|e[aeiu]|i[eo]|o[aeiou]|u[i])/;
+ // Is this built from everyday words, without one that a log or a program would use?
+ const loose=/^(?:well|read|write|follow|sign|built|third|end|non|pre|post|self|full|half|high|low|long|short|real|run|multi|single|cross|semi|anti|auto|back|front|left|right|top|bottom|hard|soft|cold|hot|warm|stand|check|time|party|only|wide|side|based|free|less|like|proof|friendly|known|aware|safe|new|old|big|small|one|two|three|first|second|last|next|near|far|deep|fast|slow|early|late|same|day|night|work|home|life|way|man|out|off|over|under|down|through|away|hand|eye|face|head|foot|step|line|point|part|round|robin|fair|least|most|best|other|every|some|any|where|when|ever|more|with|without|how|not|and|the|for|per|all|good|bad|hide|show|hold|keep|make|take|give|call|come|goes|break|out|in|up|on|to|van|het|een|der|den|dag|jaar|uur)$/;
+ const usual=w=>Lexicon.certain(w)&&!Roles.everyday(w)||Roles.technical(w)||loose.test(w)||Products.known(w)||/(?:ed|ing|(?:al|e|i|t|ed|us|ar|nt)ly|tion|ment|ness|able|ible|ful|less|ity|ous|ive|ize|ise)$/.test(w);
+ const word=w=>w.length>2&&IC.isWord(w)&&!usual(w)&&!Lexicon.certain(w)&&!Roles.thing(w);
+ // Ordinary English words that happen to hold two others.
+ const compounds=/^(?:workspaces?|clipboards?|deadlocks?|keyboards?|notebooks?|whiteboards?|dashboards?|namespaces?|handshakes?|watchdogs?|benchmarks?|footprints?|fingerprints?|heartbeats?|bandwidth|breakdown|countdown|slowdown|lockdown|framework|warehouses?|household|midnight|afternoon|yesterday|tomorrow|birthday|smartphones?|headphones?|microphones?|loudspeakers?|newsletters?|spreadsheets?|screenshots?|thumbnails?|bookmarks?|blocklist|allowlist|checklists?|playlists?|backlog|roadmap|landmark|guidelines?|deadlines?|timelines?|pipelines?|baselines?|headlines?|airlines?|hotline|breakpoints?|checkpoints?|endpoints?|viewpoint|standpoint|stockroom|classroom|bathroom|bedroom|mushroom|overflow|underflow|overwrites?|password|passport|payload|download|upload|workload|overload|stakeholders?|shareholders?|placeholder|background|foreground|playground|underground|railroad|railway|highway|gateway|doorway|driveway|runway|subway|pathway|firewall|sandbox|mailbox|toolbox|inbox|checkbox|lightbox|jukebox|weekend|weekday|holiday|sunday|monday|lifetime|runtime|uptime|downtime|overtime|sometime|sometimes|everything|something|anything|nothing|everybody|somebody|anybody|nobody|themselves|yourself|himself|herself|itself|another|however|therefore|otherwise|likewise|meanwhile|nowadays|furthermore|nevertheless|throughout|without|within|worldwide|nationwide)$/;
+ const memory=new Map();
+ function joined(v){
+  let r=memory.get(v);if(r!==undefined)return r;
+  const parts=v.split(/[-_]|(?<=[a-z])(?=[A-Z])/).map(p=>p.toLowerCase());
+  if(parts.length>1)r=parts.filter(usual).length<=(parts.length>2?1:0)&&!parts.some(p=>Roles.technical(p))&&parts.some(word)&&!Roles.fixed(v)&&!Products.known(v);
+  else{
+   const w=parts[0];r=false;
+   if(!Lexicon.known(w)&&!compounds.test(w)&&!Products.known(w)&&!Roles.thing(w)&&!Roles.field(w)&&!/(?:ed|ing|ly|tion|ment|ness|able|ible|ful|less|ity|ous|ive|ize|ise|heid|baar|lijk)s?$/.test(w))
+    for(let i=4;i<=w.length-4&&!r;i++){const a=w.slice(0,i),b=w.slice(i);r=word(a)&&(word(b)||Roles.everyday(b)&&!usual(b))||Roles.everyday(a)&&!usual(a)&&word(b)}
+  }
+  if(memory.size<50000)memory.set(v,r);return r;
+ }
  function scan(text){
   const out=[],named=[],facts=[];
   Fields.each(text,f=>{named.push(f);if(Roles.field(f.key)?.technical&&!/\s/.test(f.value.trim()))facts.push([f.start,f.start+f.value.length])});
@@ -103,12 +121,20 @@ const OutputVerifier=(()=>{
    const v=m[1];
    if(!Lexicon.certain(v)&&!Roles.thing(v)&&!Roles.field(v)&&!Products.known(v)&&!Roles.port(v)&&!/(?:ed|ing|ly|able|ible|ful|less|ion|tie|heid|ment|ity|ous|ive|al|elijk|baar|type|vlak|adres|code|versie|naam|nummer|lijst|vorm)$|^(?:ge|ver|be|ont|her|uit|aan|af|op|in)\w+(?:[dt]|en)$/.test(v)&&!fact(m.index+m[0].length-v.length))add('medium','Possible device name',m.index+m[0].length-v.length,m.index+m[0].length);
   }
+  // Everyday words that no log uses, joined into one name: heronmill would be one, and so
+  // would RustyMill and mossy-pond-pier.
+  for(const m of text.matchAll(/(?<![\w.@\\/$%&=?-])(?:[A-Z][a-z]{2,}(?:[A-Z][a-z]{2,}){1,2}|[a-z]{8,20}|[a-z]{3,}(?:[-_][a-z]{3,}){1,3})\d{0,3}(?![\w@\\(-]|\.\w|\s?=(?!=)|["']?\s*:\s*["'[{\d])/g))
+   if(!fact(m.index)&&joined(m[0].replace(/\d+$/,''))&&!Roles.labelled(text.slice(Math.max(0,m.index-48),m.index),text.slice(m.index+m[0].length,m.index+m[0].length+24)))add('medium','Possible device name',m.index,m.index+m[0].length);
+  // A machine name in a field about something else.
+  for(const m of text.matchAll(/(?<=[=:"'\s|;[/\\])[A-Za-z][A-Za-z\d-]{4,30}(?=["'\s|;,\]/\\)]|$)/gm))if(/\d/.test(m[0])&&DeviceNames.kind(m[0])==='host'&&!Roles.object(m[0])&&!/^(?:us|eu|ap|sa|ca|me|af|il)-[a-z]+-\d$/.test(m[0])&&!Products.known(m[0])&&!Roles.port(m[0]))add('medium','Possible device name',m.index,m.index+m[0].length);
+  // "rietgors: load 81 percent": what a line is about.
+  for(const m of text.matchAll(/^(?:\[[\d:]{4,8}\] )?([a-z]{4,15})(?=: [a-z]|: \[)/gm)){const v=m[1];if(!Lexicon.certain(v)&&!Roles.thing(v)&&!Roles.field(v)&&!Products.known(v)&&!Roles.port(v)&&!Lexicon.small(v)&&!/(?:ed|ing|ly|en|t)$/.test(v))add('medium','Possible device name',m.index+m[0].length-v.length,m.index+m[0].length)}
   // Two capitalised words with a number, such as CopperDesk7, and a role with a number.
   for(const m of text.matchAll(/(?<![\w.@\\/$%&=:#-])(?:(?:[A-Z][a-z]{2,}){2,3}\d{1,3}|(?:bkp|backup|mail|web|db|app|term|vpn|srv|file|print|prn|rds|sql|mon|ldap|cache|proxy|kiosk|kassa|balie|cam|nas|host|server)-?\d{1,3})(?![\w@\\-]|\.\w)/g))if(!fact(m.index)&&!Products.known(m[0])&&(!Roles.object(m[0])||/\d\d$/.test(m[0]))&&!Roles.labelled(text.slice(Math.max(0,m.index-48),m.index),text.slice(m.index+m[0].length,m.index+m[0].length+24)))add('medium','Possible device name',m.index,m.index+m[0].length);
   // "* mbos: account re-enabled": who or what a line of a list is about.
   for(const m of text.matchAll(/^[ \t]*(?:[-*\u2022][ ]+)?([A-Za-z][\w.-]{2,40})(?=: [^\s\d[])/gm)){const v=m[1];if(!Lexicon.certain(v)&&!Roles.field(v)&&!Roles.object(v)&&!Products.known(v)&&!Roles.port(v)&&(Lexicon.name(v)&&/^[a-z]/.test(v)||/\d/.test(v)&&/[a-z]{2}/i.test(v)||/^[a-z]{5,}$/.test(v)&&!Lexicon.known(v)))add('medium',/\d/.test(v)?'Possible device name':'Possible account name',m.index+m[0].length-v.length,m.index+m[0].length)}
   // An ordinary word right after "op" or "on" with nothing behind it: "staat klaar op juniper."
-  for(const m of text.matchAll(/(?<![\w-])(?:op|vanaf|on|from|onto) ([a-z]{4,20})(?=[.,;:)]|\s*[\r\n\u2028]|\s*$| \()/g)){const v=m[1];if(!Lexicon.certain(v)&&!Roles.thing(v)&&!Roles.field(v)&&!Products.known(v)&&!/^(?:hold|demand|purpose|behalf|track|board|duty|premise|premises|vacation|leave|sight|schedule|average|paper|afstand|locatie|slot|zijn|haar|deze|mijn|onze|afroep|aanvraag|scratch|home|abroad|above|below|there|here|where|afwijkingen|orde|kantoor|vakantie|verzoek)$|(?:ing|day|dag|heid|ning|tie|ment)$/.test(v))add('medium','Possible device name',m.index+m[0].length-v.length,m.index+m[0].length)}
+  for(const m of text.matchAll(/(?<![\w-])(?:op|vanaf|on|from|onto|via|reach|bereikt?) ([a-z]{4,20})(?=[.,;:)]|\s*[\r\n\u2028]|\s*$| \()/g)){const v=m[1];if((!Lexicon.certain(v)&&!Roles.thing(v)&&!Roles.field(v)&&!Products.known(v)||Roles.theme(v))&&!/^(?:hold|demand|purpose|behalf|track|board|duty|premise|premises|vacation|leave|sight|schedule|average|paper|afstand|locatie|slot|zijn|haar|deze|mijn|onze|afroep|aanvraag|scratch|home|abroad|above|below|there|here|where|afwijkingen|orde|kantoor|vakantie|verzoek)$|(?:ing|day|dag|heid|ning|tie|ment)$/.test(v))add('medium','Possible device name',m.index+m[0].length-v.length,m.index+m[0].length)}
   // "saffron heeft nog een vraag": someone who does something at the start of a sentence.
   for(const m of text.matchAll(/(?<=^|[.!?:] |, |\n)([a-z][a-z.\d_-]{3,30})(?= (?:heeft|belde|belt|meldt|meldde|vraagt|vroeg|wil|zegt|zei|called|says|said|asked|reported|reports|wants|has not|hasn't|executes)\b)/g)){const v=m[1];if(!Lexicon.certain(v)&&!Roles.thing(v)&&!Roles.object(v)&&!Products.known(v))add('medium','Possible account name',m.index,m.index+v.length)}
   // The same behind a word for an account, also when the name is a word of the log itself:
@@ -142,6 +168,7 @@ const OutputVerifier=(()=>{
    if(!first||v[0]==='['||/[\\/=<>{}]/.test(first)||/^[\da-f-]{24,}$/i.test(first)||f.loose&&first.length<v.length&&!/[\d-]/.test(first))continue;
    if(role?.type&&['USER','HOST'].includes(role.type)){if(readable(first)&&(role.strong||Roles.nameLike(first)))add('high','Readable identity field',start,start+first.length)}
    // An unknown field with one value that has the form of a name.
+   else if(!role&&/^\p{Lu}\p{Ll}{2,}$/u.test(v)&&Lexicon.name(v))add('medium','Possible name in an unknown field',start,start+v.length);
    else if(!role&&!f.inner&&first===v&&!Roles.settled(v)&&f.key.length>1&&v.length<40&&/^[A-Za-z]/.test(v)&&!/[:]|\..*\./.test(v)&&!/^(?:sha\d*|md5|fingerprint|hash|hmac|serial|sn|version|v|ver)$/i.test(f.key)&&readable(v)&&Roles.nameLike(v)&&(/[A-Za-z]{2}.*\d/.test(v)||/^[a-z]{4,}$|^[A-Z]{5,}$/.test(v)&&!Lexicon.known(v)||/[a-z][._-][a-z]/.test(v)&&!Roles.pieces(v).every(p=>Lexicon.known(p)))&&!Roles.labelled('',text.slice(start+v.length,start+v.length+24)))add('medium','Possible name in an unknown field',start,start+v.length);
   }
   // A project, namespace or tenant often carries the name of a customer.
