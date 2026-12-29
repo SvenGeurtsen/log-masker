@@ -29,6 +29,8 @@ test('an explained value explains nothing around it',()=>{
     'user zoldertrap status=ok'
   ])assert.equal(KnownSource.firstUnknown(text),/\n/.test(text)?2:1,text)
   for(const text of ['host,user\n[HOST_001],[USER_001]','{"user":{"id":7,"name":"[USER_001]"}}','{"users":["[USER_001]","[USER_002]"]}','<Data Name="TargetUserName">[USER_001]</Data>','status=ok src=[IP_001]'])assert.equal(KnownSource.firstUnknown(text),0,text)
+  // A message in a cell that starts on the line of another cell.
+  assert.equal(KnownSource.firstUnknown('sequence,message\n442,"agent.name: port-614\nuser.name: [USER_001]"'),2)
   // The header of a table is judged itself.
   assert.equal(KnownSource.firstUnknown('host,zoldertrap,count\n[HOST_001],12,3'),1)
 })

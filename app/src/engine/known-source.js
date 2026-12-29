@@ -17,6 +17,8 @@ const KnownSource=(()=>{
   if(!/\p{L}/u.test(v)||literal.test(v))return true;
   const role=Roles.field(f.key);
   if(role&&!role.technical)return false;
+  // A text with a field of its own, such as "host: port-3", is judged by that field.
+  if(/[\p{L}_]["']?\s*[:=]\s*\S/u.test(v)&&!/^\w+:\/\//.test(v))return false;
   if(plain(v))return !!role;
   // The name of a rule or a job is only explained in a field for rules and jobs.
   return !!role&&/^[\w.:+-]+$/.test(v)&&(Roles.port(v)||Products.known(v)||Roles.fixed(v)&&Roles.kindOfThing(f.key));

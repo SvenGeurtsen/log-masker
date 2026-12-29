@@ -82,6 +82,26 @@ test('ordinary words in front of a name stay outside the label',()=>{
   assert.match(CaseTools.process([call],[],{hybrid:true,answers:CaseTools.answered(q,q.map(x=>{const a=x.line.indexOf('Terug');return a<0?[]:[{type:'PERSON',engine:'GLiNER',score:.9,detector:'ner',start:a,end:x.line.indexOf('. Status')}]}))}).results[0].text,/^Terugbelverzoek van \[[A-Z]+_001\]\. Status: open\.$/)
   check('Aanvrager: Sem van de Graaf',['Sem','van de Graaf'])
 })
+test('a name made of log words is still a name where the text asks for one',()=>{
+  // Each of these holds a word such as map, line or key, which also names things in a log.
+  for(const v of ['velvet-map-61','map-velvet61','quilt-lane-west-14','srv614line','k3f91a2-71','k61820-71'])for(const text of [
+    'SystemName;ResponsibleUser\n'+v+';qvermond','{"clientName":"'+v+'","ok":true}','client host '+v+', result ok','Aangemeld op computer '+v+'.','2026-03-16 07:25:10 '+v+' printd[215]: ready','DHCP lease 192.0.2.9 to 02:4d:c1:69:2e:26 ('+v+')'
+  ])check(text,[v])
+  for(const text of ['session for velvet61_map ended','account <velvet61_map> selected','{"event":{"kind":"x","user":{"id":"velvet61_map"}}}','sign-in name = "velvet61_map"','kassier velvet61_map'])check(text,['velvet61_map'])
+  // The same places with a technical name.
+  for(const v of ['cache-size-61','http_status_61','retry-count-3','signal_level_20','TLSv1.3','billrun-kw11'])for(const text of ['host='+'velvet-harp-61'+' code='+v,'gestart door '+v+' om 10:15','session for '+v+' ended','2026-03-16 07:25:10 '+v+' printd[215]: ready'])check(text,[],[v])
+})
+test('the final check points at a form that may be a name, and not at log terms',()=>{
+  for(const [text,v] of [['trace of lane-614 is ready','lane-614'],['HMI[velvet9053] ack','velvet9053'],['batch 7 | quilted-map-61 | ok','quilted-map-61'],['WK vermond_q: camera uit','vermond_q'],['Overdracht: wachtwoord van rooster gereset','rooster'],
+    ['Bericht van tvermond over de planning van morgen','tvermond'],['step -> zeester :: forced','zeester'],['Melding voor [ORG_001] Quilted Lane over de storing','Quilted Lane']]){
+    const r=mask(text);assert.ok(!r.text.includes(v)||warned(r,v),v+' has no warning in '+r.text)}
+  for(const text of ['step cache-size-61 took 4 ms on worker 3','upgrade to vpn-split-v4 done','TLSv1.3 and IKEv2 with AES-256-GCM','retry-count-3 | http_status_61 | delay','eu-west-1 is ready','E1353 AH01630 returned','the rights of the account are correct'])assert.deepEqual(mask(text).findings.filter(f=>f.severity!=='info').map(f=>f.type),[],text)
+})
+test('the name of an organization is masked as a whole',()=>{
+  for(const [text,name] of [['Ticket voor Quilted Lane Consulting. Status open.','Quilted Lane Consulting'],['At Velvet Harp Partners the line is down','Velvet Harp Partners'],['Backup for Velvet Port School District failed','Velvet Port School District']])check(text,name.split(' '))
+  for(const text of ['Windows Print Services started','Remote Desktop Services on port 3389','Overzicht voor Resource Group is klaar'])check(text,[],[text.match(/(?:\p{Lu}\p{L}+ )+(?:Services|Group)/u)[0]])
+  check('Technicus Quirine Vermond meldt een storing',['Quirine','Vermond'],['Technicus'])
+})
 test('the engine holds no value of the test samples',()=>{
   const dir=new URL('../src/engine/',import.meta.url),skip=/^(?:weights|cnn|field-catalog|lexicon)\.js$/
   const words=new Set(fs.readdirSync(dir).filter(f=>f.endsWith('.js')&&!skip.test(f)).flatMap(f=>fs.readFileSync(new URL(f,dir),'utf8').match(/[\p{L}\d][\p{L}\d_.@-]*[\p{L}\d]/gu)))

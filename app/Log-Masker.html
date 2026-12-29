@@ -3,7 +3,7 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-IFZoYO0ktSZI7h3VnLqUkPTU6epn10QcgVpF35kSf6M=' 'sha256-1s0hefoRdSg+TjMafre8KZ5i3iROIk91nVWPH864VW8=' 'sha256-+OuV2n60hk2Nk79U7LcJ2f1gmIgHvLfi6hr6qs0hCIs=' 'sha256-4TCooB2ChVfmbINbNhd5ku3F0hgDR5LbJEsrNDTO0bU=' 'sha256-yRpxrovcikfPYuX8tmsqYwiKn3U/8WH2JDk9Lcc8wsI=' 'sha256-HvGin83AjotSeWsV+2dNKpX+jF+LzMh4dhsYkqjn/hQ=' 'sha256-NeibtXFyzjUi7PWQ4ApIX+FDjNnwpNyEil1dI5gQIYw=' 'sha256-YMwby+4+ra72hNv4f1AaxLgpAFacJVJcFaOJD02raYo=' 'sha256-lQM2C2zIK0rfQlTkiUy+GrTNK3f/SNQ2LPHirnydkPE=' 'sha256-HHhSo4w+IYK5RaGuGHkjVptlXM/iw3gwYHO+v3TO8+E='; style-src 'sha256-Y+gmjO2QBJa27zQ+sp1okNmhDZHKWytd40dYIa6NEBw='; connect-src 'self'; worker-src blob:; form-action 'none'; base-uri 'none'; object-src 'none'">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-IFZoYO0ktSZI7h3VnLqUkPTU6epn10QcgVpF35kSf6M=' 'sha256-1s0hefoRdSg+TjMafre8KZ5i3iROIk91nVWPH864VW8=' 'sha256-6qcxsojce0kZywFQD2lKDVK3ryTjePaNmEdxfrRmFww=' 'sha256-4TCooB2ChVfmbINbNhd5ku3F0hgDR5LbJEsrNDTO0bU=' 'sha256-yRpxrovcikfPYuX8tmsqYwiKn3U/8WH2JDk9Lcc8wsI=' 'sha256-HvGin83AjotSeWsV+2dNKpX+jF+LzMh4dhsYkqjn/hQ=' 'sha256-NeibtXFyzjUi7PWQ4ApIX+FDjNnwpNyEil1dI5gQIYw=' 'sha256-dfbV+g+sw855PQ5+ApvvLhxEt4cCuolEPrWfKCv8x4U=' 'sha256-wnFNetQ+vvLAFH/47efJ5oUjAbmnEADspWo7JQErw5o=' 'sha256-HHhSo4w+IYK5RaGuGHkjVptlXM/iw3gwYHO+v3TO8+E='; style-src 'sha256-Y+gmjO2QBJa27zQ+sp1okNmhDZHKWytd40dYIa6NEBw='; connect-src 'self'; worker-src blob:; form-action 'none'; base-uri 'none'; object-src 'none'">
   <title>Log Masker · v14.2.0</title>
   <style>
 * { box-sizing: border-box }
@@ -752,13 +752,28 @@ const LogFormats = (() => {
     try { JSON.parse(text); return true; } catch { return false; }
   }
 
+  // JSON that a string of the source holds must stay readable as well, on every level.
+  function same(a, b) {
+    if (typeof a==='string') {
+      if (!/^\s*[{[]/.test(a)) return true;
+      let inner;try { inner=JSON.parse(a); } catch { return true; }
+      try { return same(inner,JSON.parse(b)); } catch { return false; }
+    }
+    if (!a||typeof a!=='object') return true;
+    if (!b||typeof b!=='object') return false;
+    const x=Object.values(a),y=Object.values(b);
+    return x.length===y.length&&x.every((v,i)=>same(v,y[i]));
+  }
+  const holds=s=>/"\s*[{[]\s*(?:\\"|[{[])/.test(s);
+  const intact=(a,b)=>json(b)&&(!holds(a)||same(JSON.parse(a),JSON.parse(b)));
+
   function validate(source, output) {
     if (!/^\s*[{[]/m.test(source)) return;
     if (json(source)) {
-      if (json(output)) return;
+      if (intact(source,output)) return;
     } else {
       const lines = output.split('\n');
-      const bad=source.split('\n').findIndex((s,i) => json(s) && !json(lines[i] || ''));
+      const bad=source.split('\n').findIndex((s,i) => json(s) && !intact(s,lines[i] || ''));
       if (bad<0) return;
       throw RangeError('Masking would break the JSON on line '+(bad+1)+'. Check custom terms that match JSON syntax.');
     }
@@ -893,30 +908,86 @@ const LogFormats = (() => {
     }};
   }
 
+  // A letter with a diacritic counts as a letter in the rules, so tom\u00e1s reads as one word.
+  // Every character keeps its place. The models read the text as it is.
+  const accents=/[\u00c0-\u024f\u1e00-\u1eff]/g,special={'\u00f8':'o','\u00d8':'O','\u0142':'l','\u0141':'L','\u0111':'d','\u0110':'D','\u00f0':'d','\u00d0':'D','\u00df':'s','\u00e6':'a','\u00c6':'A','\u0153':'o','\u0152':'O','\u00fe':'t','\u00de':'T','\u0131':'i','\u00d7':'\u00d7','\u00f7':'\u00f7'};
+  const fold=s=>s.replace(accents,c=>{const d=special[c]||c.normalize('NFD')[0];return d.length===1?d:c});
+
+  // The escapes of JSON texts inside JSON strings, as ranges of the source per level. On
+  // the second level \\\" is one quote, and a mask that cuts it breaks the inner text.
+  function nested(source, from, to) {
+    const levels=[],areas=[],marks=[];
+    const walk=(text,first,last,depth)=>{
+      let start=-1;
+      for (let i=0;i<text.length;i++) {
+        const c=text.charCodeAt(i);
+        if (c===92&&start>=0) { i++;continue; }
+        if (c!==34) continue;
+        if (start<0) { start=i+1;continue; }
+        const a=start,b=i;start=-1;
+        if (depth>8||b-a<4||!/^\s*[{[]/.test(text.slice(a,a+40))||text.indexOf('\\"',a)<0&&text.indexOf('\\',a)<0) continue;
+        const out=[],s=[],e=[],units=[];
+        for (let k=a;k<b;k++) {
+          if (text[k]!=='\\') { out.push(text[k]);s.push(first(k));e.push(last(k));continue; }
+          const n=text[k+1]==='u'?6:2;
+          out.push(n===6?String.fromCharCode(parseInt(text.slice(k+2,k+6),16)):plain[text[k+1]]||text[k+1]);
+          s.push(first(k));e.push(last(k+n-1));k+=n-1;
+        }
+        const inner=out.join('');
+        if (!json(inner)) continue;
+        areas.push([first(a),last(b-1),depth]);
+        for (const m of inner.matchAll(/\\(?:u[\da-f]{4}|[^u])|"/gi)) if (m[0]==='"') marks.push(s[m.index]);else units.push({start:s[m.index],end:e[m.index+m[0].length-1],letter:m[0].length===6});
+        if (units.length) (levels[depth]||(levels[depth]=[])).push(...units);
+        walk(inner,k=>s[k],k=>e[k],depth+1);
+      }
+    };
+    const text=source.slice(from,to);
+    if (holds(text)) walk(text,k=>from+k,k=>from+k+1,1);
+    marks.sort((a,b)=>a-b);
+    // mark: the first quote of an inner text from a place on. find: the escape around a place.
+    return {areas,mark(at) {
+      let l=0,h=marks.length;while (l<h) { const m=(l+h)>>1;if (marks[m]<at) l=m+1;else h=m; }
+      return marks[l]??Infinity;
+    },find(at) {
+      for (let d=levels.length-1;d>0;d--) {
+        const list=levels[d]||[];let l=0,h=list.length;
+        while (l<h) { const m=(l+h)>>1;if (list[m].end<=at) l=m+1;else h=m; }
+        if (l<list.length&&list[l].start<at) return list[l];
+      }
+      return null;
+    }};
+  }
+
   // Escapes in JSON strings, such as \" and \u00e9. A mask may not start or end inside one.
   function escapes(source) {
-    let whole=null,from=0,to=-1,strict=false;
+    let whole=null,from=0,to=-1,strict=false,deeper=null;
     const inside=at=>{
-      if (whole??=json(source)) return true;
+      if (whole??=json(source)) { if (to<0) { to=source.length;deeper=null; }return true; }
       if (at<from||at>=to) {
         from=source.lastIndexOf('\n',at-1)+1;to=source.indexOf('\n',at);if (to<0) to=source.length;
-        strict=jsonLine(source.slice(from,to));
+        strict=jsonLine(source.slice(from,to));deeper=null;
       }
       return strict;
     };
+    const inner=at=>{ if (!inside(Math.max(0,at-1))) return null;return deeper??=nested(source,from,to); };
+    // How many JSON strings with JSON surround this place?
+    const depth=at=>{ const n=inner(at);return n?n.areas.reduce((d,[a,b,k])=>a<=at&&at<=b?Math.max(d,k):d,0):0; };
     const odd=at=>{let n=0;while(source[at-n]==='\\')n++;return n%2===1};
     // The escape around a position, or null when the position is a normal border.
     const around=at=>{
+      const near=source.slice(Math.max(0,at-40),at+1).includes('\\\\')&&inner(at)?.find(at);
+      if (near) return near;
       if (source[at-1]==='\\'&&odd(at-1)&&inside(at-1)) return {start:at-1,end:at+(source[at]==='u'?5:1),letter:source[at]==='u'};
       for (let k=2;k<=5;k++) if (source[at-k+1]==='u'&&source[at-k]==='\\') return odd(at-k)&&inside(at-k)?{start:at-k,end:at-k+6,letter:true}:null;
       return null;
     };
     // The closing quote of the string around a value, or -1.
     const quote=(from,to)=>{
+      if (source.slice(from,to).includes('\\"')&&inner(from)) { const q=deeper.mark(from);if (q<to) return q; }
       for (let q=from;q<to;q++) if (source.charCodeAt(q)===34&&!odd(q-1)) return inside(q)?q:-1;
       return -1;
     };
-    return {around,quote,fit(span){
+    return {around,quote,depth,fit(span){
       const a=around(span.start),b=around(span.end);
       if (a) span.start=a.letter?a.start:a.end;
       if (b) span.end=b.letter?b.end:b.start;
@@ -924,7 +995,7 @@ const LogFormats = (() => {
     }};
   }
 
-  return {csv,validate,escapes,flat,unpack};
+  return {csv,validate,escapes,flat,fold,unpack};
 })();
 if (typeof module !== 'undefined') module.exports = LogFormats;
 
@@ -5977,7 +6048,7 @@ return {inspect,combine,isWord:w=>WORD_VOCAB.has(w)};
 // Ordinary words for the output check. The English list of the detector contains many
 // first names, so names that double as words are listed here as well.
 const Lexicon=(()=>{
- const dutch=new Set(`aan aandacht aangemeld aangemaakt aangepast aangetroffen aanmelden aanmelding aanmeldingen aanpassen aanpassing aantal aanval aanvaller aanvraag aanvrager account accounts achter actie acties activiteit administratie adres afdeling afgelopen afgerond afgesloten afhandeling afspraak afzender al alarm alle alleen allemaal alles als altijd analyse analist ander andere anders antwoord apparaat april augustus avond back-up balie bedankt bedrijf been begin beheer beheerder beheerders bekeken bekend bel belangrijk bellen belt ben beoordeling bericht berichten beschikbaar beste bestand bestanden bestaat betreft betrokken beveiliging bevestigd bevestiging bezig bij bijlage bijna binnen blijft blokkade blokkeren boven brief bron buiten computer configuratie contact contactpersoon contract controle controleer controleren daar daarna daarom dag dagelijks dagelijkse dan dank dankjewel dat de december deel deze derde dezelfde dienst dienstoverdracht dit doen doet donderdag door doorgegeven doorgestuurd download drie dringend dus een eerder eerst eerste eigen einde elke en endpoint er ergens ernstig even externe extra factuur februari fout foutmelding foutmeldingen fouten functie gaat gaan gaf gebeld gebeurt gebeurtenis gebruik gebruiken gebruiker gebruikers gebruikt geblokkeerd geeft geen gegevens gekoppeld gekregen geldig geleden gelukt gemaakt gemeld geopend gereset geslaagd gesloten gesproken gestart gesteld gestopt gestuurd getest gevonden geweest geweigerd gewijzigd geïsoleerd geïnstalleerd goed goede graag groep groet groeten haar had handeling hebben heeft heer helemaal help helpdesk herhaald herkent herstart herstel hersteld hier hij hoe hoi hoort hun iemand iets ik in incident incidenten informatie ingelogd ingesteld inhoud inloggen inlogpoging inlogpogingen installatie intern interne internet is ja januari je juist juli juni kan kantoor kennis klacht klant klanten klopt koppeling kort korte kost krijgen krijgt kun kunnen kunt laatste laat langer laptop laterale leverancier levert licht lijkt lijst locatie log loopt maandag maar maart mag mail mailbox maken malware map maximaal medewerker medewerkers meer meerdere mei meld melder melding meldingen meldt mensen met middag mijn minuten mislukt mislukte misschien moest moet moeten mogelijk mogelijke morgen na naam naar nacht namens neem nemen netwerk nieuw nieuwe niet niets nodig nog nood notitie november nu nummer of ochtend oktober om omdat omgeving omschrijving onbekend onbekende onder onderdeel onderwerp onderzoek onderzocht ongebruikelijke ons ontbreekt ontvangen ontvanger ook op open openen openstaande opgelost opgeslagen opgevolgd oplossing opnieuw organisatie oud oude over overdracht overleg pagina partij per persoon plaats poging pogingen poort printer probleem problemen proces procedure programma rapport reactie rechten regel regels rekening richting reset route samen scan scherm schijf september server servers sessie sinds situatie sleutel snel software staan staat stap start status stel sterk steeds storing straat stuur sturen systeem systemen te team telefoon tegen terug terugbellen test ticket tijd tijdelijk tijdelijke tijdens tijdstip toe toegang toegevoegd toegewezen toen tot totaal tussen twee tweede uit uitgeschakeld uitgevoerd uitleg uitvoer update urgent uur uw vaak van vanaf vandaag vanmiddag vanochtend vanuit vast veel veld verbinding verbroken verder verdacht verdachte vergeten vergrendeld verkeer verkeerd verklaring verlopen verplaatst verslag versie verstuurd vervangen verwerkt verwijderd verzocht verzoek via vier virus vloer volgende voor voorbeeld vraag vragen vrijdag vriendelijke waar waarom waarschijnlijk waarschuwing waarschuwingen wachtrij wachtwoord wachtwoorden was wat we week weer weet wel welke werd werk werken werkplek werkstation werkt werkzaam weten wij wijzigen wijziging wil wilde wilt wordt woensdag worden zag zal zaterdag ze zegt zelf zich zie zien zij zijn zit zoals zodat zondag zonder zou aandachtspunt aangevraagd accu actief actiepunt afdruk afgehandeld afgekeurd afgeleverd akkoord avonddienst batterij besteld bewoner bezoeker blijkt chauffeur collega collegas crasht dagdienst defect deur directie docent doorgezet draait duurt geannuleerd gebeurd gebouw geleverd gelooft gemiddeld geprobeerd gestolen gevolg gewist goedgekeurd golven hangt hoog inactief ingang ingediend ingepland ingetrokken inmiddels jaarlijks kabel kamer kapot kast kent klaar klas kopie kwijt laag lade lader lamp langzaam leeg leerling leiding les los lukt maandelijks maatregel mens middagdienst migratie mist mogelijkheid monteur muis nachtdienst ondanks ongeveer oorzaak opgepakt overgezet papier patient ploeg prioriteit raam reageert receptie risico ruimte stekker stoel stopt stuk tafel teruggebeld teruggedraaid teruggezet terugval toegelaten toegestaan toetsenbord toner traag tussentijds uiterlijk uitgang uitgerold uitgesteld uitrol verdieping verhoogd verlaagd verlengd vermoedelijk vernieuwd vervolgstap vestiging vol voorlopig vraagt wacht wachten wachtend weekend weg wekelijks zodra zojuist zorg`.split(/\s+/));
+ const dutch=new Set(`aan aandacht aangemeld aangemaakt aangepast aangetroffen aanmelden aanmelding aanmeldingen aanpassen aanpassing aantal aanval aanvaller aanvraag aanvrager account accounts achter actie acties activiteit administratie adres afdeling afgelopen afgerond afgesloten afhandeling afspraak afzender al alarm alle alleen allemaal alles als altijd analyse analist ander andere anders antwoord apparaat april augustus avond back-up balie bedankt bedrijf been begin beheer beheerder beheerders bekeken bekend bel belangrijk bellen belt ben beoordeling bericht berichten beschikbaar beste bestand bestanden bestaat betreft betrokken beveiliging bevestigd bevestiging bezig bij bijlage bijna binnen blijft blokkade blokkeren boven brief bron buiten computer configuratie contact contactpersoon contract controle controleer controleren daar daarna daarom dag dagelijks dagelijkse dan dank dankjewel dat de december deel deze derde dezelfde dienst dienstoverdracht dit doen doet donderdag door doorgegeven doorgestuurd download drie dringend dus een eerder eerst eerste eigen einde elke en endpoint er ergens ernstig even externe extra factuur februari fout foutmelding foutmeldingen fouten functie gaat gaan gaf gebeld gebeurt gebeurtenis gebruik gebruiken gebruiker gebruikers gebruikt geblokkeerd geeft geen gegevens gekoppeld gekregen geldig geleden gelukt gemaakt gemeld geopend gereset geslaagd gesloten gesproken gestart gesteld gestopt gestuurd getest gevonden geweest geweigerd gewijzigd geïsoleerd geisoleerd geïnstalleerd geinstalleerd goed goede graag groep groet groeten haar had handeling hebben heeft heer helemaal help helpdesk herhaald herkent herstart herstel hersteld hier hij hoe hoi hoort hun iemand iets ik in incident incidenten informatie ingelogd ingesteld inhoud inloggen inlogpoging inlogpogingen installatie intern interne internet is ja januari je juist juli juni kan kantoor kennis klacht klant klanten klopt koppeling kort korte kost krijgen krijgt kun kunnen kunt laatste laat langer laptop laterale leverancier levert licht lijkt lijst locatie log loopt maandag maar maart mag mail mailbox maken malware map maximaal medewerker medewerkers meer meerdere mei meld melder melding meldingen meldt mensen met middag mijn minuten mislukt mislukte misschien moest moet moeten mogelijk mogelijke morgen na naam naar nacht namens neem nemen netwerk nieuw nieuwe niet niets nodig nog nood notitie november nu nummer of ochtend oktober om omdat omgeving omschrijving onbekend onbekende onder onderdeel onderwerp onderzoek onderzocht ongebruikelijke ons ontbreekt ontvangen ontvanger ook op open openen openstaande opgelost opgeslagen opgevolgd oplossing opnieuw organisatie oud oude over overdracht overleg pagina partij per persoon plaats poging pogingen poort printer probleem problemen proces procedure programma rapport reactie rechten regel regels rekening richting reset route samen scan scherm schijf september server servers sessie sinds situatie sleutel snel software staan staat stap start status stel sterk steeds storing straat stuur sturen systeem systemen te team telefoon tegen terug terugbellen test ticket tijd tijdelijk tijdelijke tijdens tijdstip toe toegang toegevoegd toegewezen toen tot totaal tussen twee tweede uit uitgeschakeld uitgevoerd uitleg uitvoer update urgent uur uw vaak van vanaf vandaag vanmiddag vanochtend vanuit vast veel veld verbinding verbroken verder verdacht verdachte vergeten vergrendeld verkeer verkeerd verklaring verlopen verplaatst verslag versie verstuurd vervangen verwerkt verwijderd verzocht verzoek via vier virus vloer volgende voor voorbeeld vraag vragen vrijdag vriendelijke waar waarom waarschijnlijk waarschuwing waarschuwingen wachtrij wachtwoord wachtwoorden was wat we week weer weet wel welke werd werk werken werkplek werkstation werkt werkzaam weten wij wijzigen wijziging wil wilde wilt wordt woensdag worden zag zal zaterdag ze zegt zelf zich zie zien zij zijn zit zoals zodat zondag zonder zou aandachtspunt aangevraagd accu actief actiepunt afdruk afgehandeld afgekeurd afgeleverd akkoord avonddienst batterij besteld bewoner bezoeker blijkt chauffeur collega collegas crasht dagdienst defect deur directie docent doorgezet draait duurt geannuleerd gebeurd gebouw geleverd gelooft gemiddeld geprobeerd gestolen gevolg gewist goedgekeurd golven hangt hoog inactief ingang ingediend ingepland ingetrokken inmiddels jaarlijks kabel kamer kapot kast kent klaar klas kopie kwijt laag lade lader lamp langzaam leeg leerling leiding les los lukt maandelijks maatregel mens middagdienst migratie mist mogelijkheid monteur muis nachtdienst ondanks ongeveer oorzaak opgepakt overgezet papier patient ploeg prioriteit raam reageert receptie risico ruimte stekker stoel stopt stuk tafel teruggebeld teruggedraaid teruggezet terugval toegelaten toegestaan toetsenbord toner traag tussentijds uiterlijk uitgang uitgerold uitgesteld uitrol verdieping verhoogd verlaagd verlengd vermoedelijk vernieuwd vervolgstap vestiging vol voorlopig vraagt wacht wachten wachtend weekend weg wekelijks zodra zojuist zorg`.split(/\s+/));
  const technical=new Set(`accept accepted access action active activity added os oss admin admins administrator agent alert alerts allow allowed api app application apps appliance archive arn artifact asset assumed audit auditd auth authentication authorization auto autodiscover backup backups banner base bash bearer beacon binary bios blocked bot bridge browser bucket buffer build byte bytes cache caller chrome cisco cleanup client clients cloud cluster cmd code column command commit compliance compute config configuration connect connected connection connections console container content cookie copilot cortex cpu create created credential credentials critical cron curl daemon data database datastore debug decoy default defender delete deleted denied deny desktop destination detected detection device devices dhcp digest direct directory disabled disconnect disk dkim dmarc dns docker document documents domain domains down downloads driver drop dropped dst dump edge edr egress email enabled encoded encryption endpoint endpoints engine enterprise entity entra error errors esx esxi eth ethernet event events exchange exec execute explorer export extension external facility fail failed failure fatal feature fetch field file files filter filtering finance firefox firewall flag folder format fortigate forward forwarded fqdn gateway get git github global globalprotect google graph group groups guest guid handler hash header headers helpdesk helo high host hosts hostd hosted html http https hunting hybrid iam identity image impersonation imap import inbound index info init input inside install installed instance integrity interactive interface internal internet intranet invalid invoke ioc java javascript job json kerberos kernel key keys kube kubernetes label laptop launcher layer ldap level library license linux listener loader local localhost locale lockout log logged login logins logoff logon logout logs low mac machine macos mail mailbox malware management manager mandatory mapping medium memory message messages metadata mfa microsoft minute mode model module monitor mount mozilla mssql mysql name namespace native net netbios netlogon netscreen network new nginx node none noreply notice ntlm null oauth object office offline okta onedrive online open opened openssh operation operator oracle origin outbound outlook output outside owner package packet page panorama parent parser partial password passwords path payload pending permission permissions permit permitted phishing php ping pipeline plugin policy pool port portal post postfix postgres powershell pre prevent prevented primary print printer private privilege process processes processing prod production profile project prompt protocol provider proxy public publish push put pwsh python quarantine quarantined query queue ransomware rdp read reboot recipient record records redirect refresh region register registry reject rejected relay remote removed replication reply report request requested reset resolve resource resources response restart restore result retry risk role roles root route router rule rules run running runtime safari sales sample saml sandbox scan scanner schedule scheduled schema script scripts search secret section secure security sender sensor sentinel server servers service services session sessions setting settings setup severity sha share shared sharepoint shell signature sip site size smb smtp snapshot snmp soc socket software source spam spf splunk spool sql squid src ssh ssl sso staging standard start started state statement status stderr stdout stop stopped storage stream string subject subnet success succeeded successful sudo support suricata suspicious switch sync syslog sysmon system systemd table tag target task tcp team teams technique telnet temp temporary tenant test testing threat thread ticket time timeout tls tmp token tool tools traffic transaction transfer trigger triggered trust trusted tunnel type ubuntu udp unauthorized undefined unknown unlock untrust update updated updater updates upgrade upload uploaded uri url usb user username users valid validation value vault veeam vendor verified version veth viewer violation virtual vlan vmware volume vpn vpnd vpxd vsys vulnerability warning web webapp webhook webmail webserver website wildfire win windows wireless wmi workflow workgroup worker workload workstation workstations write www xdr xml yara zeek zip zone zscaler
  monday tuesday wednesday thursday friday saturday sunday january february march april may june july august september october november december jan feb mar apr jun jul aug sep sept oct nov dec mon tue wed thu fri sat sun`.split(/\s+/));
  const small=new Set(`a an and are as at be by can for from has he her his if in into is it its my no not of off on or our out she so than that the their them then there these they this those to too up us was we were what when which who will with you your all any been but did do does done had have here how just may more most much must now old only other over own same should some such through under very well where while whom why would yes cannot plain secure per plus onto upon about after before between during against without within`.split(/\s+/));
@@ -6174,7 +6245,7 @@ const Roles=(()=>{
  // Machines that carry a name of their own.
  const host=set(`host hostname computer computername machine machinename workstation werkstation workplace werkplek node nodename server servername endpoint device devicename
   toestel apparaat asset pc laptop desktop router switch firewall printer copier hypervisor vm vmname appliance sensor collector scanner terminal kiosk nas controller
-  ci box rig fqdn standby broker hypervisorhost netbios machineid hostid deviceid nodeid gateway accesspoint camera bastion jumphost mainframe afdrukserver printserver ap toegangspunt concentrator deurcontroller ups replica primaire kassa till zuil lezer paslezer regelaar kar cart boordunit beamer handset runner gw agentnode`);
+  ci box rig fqdn vhost virtualhost standby broker hypervisorhost netbios machineid hostid deviceid nodeid gateway accesspoint camera bastion jumphost mainframe afdrukserver printserver ap toegangspunt concentrator deurcontroller ups replica primaire kassa till zuil lezer paslezer regelaar kar cart boordunit beamer handset runner gw agentnode`);
  // One side of a connection or a copy. Often a machine, but also a program or a table.
  const side=set(`client source src destination dest dst target origin peer remote upstream downstream backend frontend station system systeem instance bron doel herkomst bestemming from to on
   sender receiver relay proxy guest cn unit emitter agent agents agenthost responder requesthost paal centrale via hop primary secondary primair secundair master slave leader follower`);
@@ -6230,7 +6301,7 @@ const Roles=(()=>{
  }
  const technical={technical:true},is=(type,strong=true)=>({type,strong});
  function decide(key){
-  let w=split(key),numbered=false;
+  let w=split(key),numbered=false;const named=/^(?:name|naam)$/.test(w.at(-1)||'');
   if(!w.length||w.length>7)return null;
   if(w.length>1&&/^(?:type|soort|model|kind|aantal|number|count|num|max|min)$/.test(w[0]))return technical;
   // Keep the last word that says what the value is.
@@ -6241,7 +6312,7 @@ const Roles=(()=>{
   if(/^(?:on|op)$/.test(head)&&/^(?:installed|run|running|deployed|hosted|executed|ran|mounted|seen|geinstalleerd|uitgevoerd|gezien)$/.test(before))return is('HOST');
   // "changed-on" holds a time or a machine. The value decides.
   if(/^(?:on|op)$/.test(head)&&done.test(before))return is('HOST',false);
-  if(/^(?:aangemeld|ingelogd)$/.test(head)||head==='in'&&/^(?:logged|signed)$/.test(before))return is('USER');
+  if(/^(?:aangemeld|ingelogd)$/.test(head)||head==='in'&&(/^(?:logged|signed)$/.test(before)||/^(?:sign|log)$/.test(before)&&named))return is('USER');
   if(/^(?:as|als)$/.test(head)&&before)return is('USER');
   if(head==='agent'&&before==='user'||/^(?:operating|file|besturings|ticket|payment)$/.test(before)&&/^(?:system|systeem)$/.test(head))return technical;
   // "Number: INC0012345" is the number of a ticket.
@@ -6314,6 +6385,48 @@ const Roles=(()=>{
   if(words.length>1&&words.every(w=>Lexicon.known(w))&&words.some(one)&&!host.has(words.at(-1))&&!machine.test(words.at(-1))&&!machine.test(words[0]))return true;
   return words.length>1||/\d/.test(v)?one(words.at(-1))&&!machine.test(words.at(-1)):thing.has(words[0]);
  }
+ // Words for things that only exist in a log or a program. At the end of a compound, or in
+ // front of it, they say what it is. Words such as map, line, key, day and gate also name
+ // places and things outside a computer, so on their own they prove nothing.
+ const made=set(`job jobs task tasks taak taken rule rules regel regels policy policies beleid profile profiles profiel process processes proces service services dienst queue queues wachtrij template templates sjabloon
+  package packages pakket pakketten patch patches release releases version versie build builds pipeline workflow channel topic module modules plugin script scripts signature driver library kernel protocol firmware hotfix
+  config configuration setting settings option parameter group groep role rol report rapport backup restore alert alerts alarm check scan schedule scheduler update upgrade error errors fout warning exception code codes status level niveau
+  count counter size mode type class category categorie reason reden state limit rate ratio timeout threshold interval latency elapsed retry attempt priority severity score window offset version sync job import export audit cleanup rollout migration deploy deployment
+  test request response token session cache buffer index table schema dataset database metric query trigger playbook baseline campaign connector container component certificate event events flag filter ruleset`);
+ // Words of the log vocabulary that are at least as common outside a computer. Many of them
+ // turn up in names for machines, places and accounts.
+ const everyday=set(`area bank base block body branch bridge button camera card case cell chain channel chapter chart child clock close column cookie copy cover crawl crown curve day deck desk dim direction door drill drive echo edge element estate face farm feather feed fence field flag flash flood flow fold folder
+  font form frame front gate golf grade grain grant graph grid group guest hall hand harvest hat head hill hook hour house image iron island kernel key lamp land landing lane layer leaf ledger letter light line link load lock map march mark mask match medium meter milestone mine mirror mode month mount mouse nest net note orders outside pack pad page paper park part patch path peak pen
+  pipe place plan plane plant plate point pool port post power press prints raw record region reader relay ribbon ring river road rock roll root rope round rounds route row sail sample sand scale scope screen script seal season sector seed shade shape share sheet shell shield shift ship shop shore side signal site sleep snap song spike split sport spring spray stage stand star steam stem step stock stone storm story stream street string style summer surface sweep swing table tail tape thread tide tier tile time timer
+  top torch tower track trail train tree trigger trunk tunnel turn valley view wall watch watcher water wave way week weekend weight wheel wind window wing winter wire wood word work writer yard year zone dag nacht week maand jaar deur kaart lijn pad poort regio sleutel stroom veld venster zone`);
+ const technicalWord=w=>!everyday.has(w)&&(thing.has(w)||acts.has(w)||label.has(w)||made.has(w))||made.has(w)&&!/^(?:channel|patch|group|script|mode|index|flag|table|trigger|kernel)$/.test(w);
+ const fixedWord=w=>thing.has(w)||acts.has(w)||label.has(w)||made.has(w)||Lexicon.certain(w)||Products.certain(w)||/^(?:max|min|avg|num|http|https|tcp|udp|dns|cpu|gpu|ram|ssl|tls|api|url|uri|xml|json|csv|sql|vpn|ssh|ldap|smtp|imap|pop|ftp|nfs|smb|rpc|ntp|ups|usb|led|lcd|pdf|eof|fifo|auto|multi|pre|post|sub|non|anti|cross|inter)$/.test(w)||w.length>4&&w.endsWith('s')&&(thing.has(w.slice(0,-1))||acts.has(w.slice(0,-1))||Lexicon.certain(w.slice(0,-1)));
+ // Is a compound a technical name for sure? Every word belongs to the vocabulary of logs,
+ // or the compound says itself that it is a job, a rule or a state. Without that certainty
+ // the place decides, and in a place that says nothing the reviewer does.
+ const certainty=new Map();
+ function fixed(v){
+  let r=certainty.get(v);
+  if(r===undefined){r=sure(v);if(certainty.size<50000)certainty.set(v,r)}
+  return r;
+ }
+ function sure(v){
+  if(Products.known(v))return true;
+  const made1=/^([a-z]{4,})[-_]?\d+$/i.exec(v);if(made1&&made.has(made1[1].toLowerCase())&&!everyday.has(made1[1].toLowerCase()))return true;
+  if(!object(v))return false;
+  const words=pieces(v).filter(p=>/[a-z]{2}/i.test(p)).map(p=>p.toLowerCase());
+  // Letters and digits without a word: v2, h264, x509. Longer ones can be an asset code.
+  if(!words.length)return v.replace(/[^a-z\d]/gi,'').length<6||/^v?\d+(?:[.\-_]\d+)*[a-z]?$/i.test(v);
+  if(words.every(fixedWord))return words.some(technicalWord);
+  return made.has(words[0])||made.has(words.at(-1))||lead.test(words[0])||/^[a-z][a-z-]*-v?\d+\.\d+/i.test(v);
+ }
+ // The form of an account: two parts with an underscore and a number, or a letter in front
+ // of a word with a number: vos12_mira, m-vos12. A machine name holds no underscore.
+ const accountLike=v=>(/^[a-z]+\d*_[a-z]+\d*$/.test(v)&&/\d/.test(v)||/^[a-z]-[a-z]{3,}\d{1,4}$/.test(v))&&v.length>5&&!fixed(v)&&!Products.known(v);
+ // Could this text be a name, going by its form alone? Words with a number, a short code
+ // with hexadecimal digits, or an account. Not when its words say what it is.
+ const code=/^(?=[a-z\d]*\d[a-z\d]*)[a-z]{1,3}[\da-f]{4,8}(?:-\d{1,3})?$/i,worded=/^[a-z]+(?:[-_][a-z]+){0,3}[-_]?\d{1,6}$|^[a-z]{3,}\d{1,6}[-_][a-z]{2,}$/i;
+ const doubtful=v=>v.length>4&&v.length<41&&(accountLike(v)||worded.test(v)||code.test(v)&&/[a-z]/i.test(v))&&!/^[A-Z]+(?:_[A-Z\d]+)+$/.test(v)&&!/^[\da-f]+$/i.test(v)&&!fixed(v)&&!Products.known(v)&&!port.test(v);
  const machine=/^(?:db|database|web|mail|app|api|proxy|print|printer|file|backup|monitor|storage|log|cache|build|test|dev|prod|office|pos|lab|cam|key|gate|door|box|core|edge|dist|access|sales|finance|hr)$/;
 
  // Names that organizations like to give to machines and that are no everyday word in a log:
@@ -6338,12 +6451,12 @@ const Roles=(()=>{
  }
  // Words directly in front of a value in running text.
  const machineCue='(?:[Hh]ost(?:name)?|[a-z]*(?:server|regelaar|apparaat|toestel|computer|controller|terminal|station|unit|printer|scanner|lezer|camera)|AP|[Ss]erver|[Nn]ode|[Mm]achine|[Ww]orkstation|[Ww]erkstation|[Ww]erkplek|[Ll]aptop|[Cc]omputer|[Tt]oestel|[Aa]pparaat|[Dd]evice|[Ee]ndpoint|PC|pc|VM|vm|[Pp]rinter|[Ss]witch|[Rr]outer|[Ff]irewall|[Gg]ateway|[Tt]erminal|[Hh]ypervisor|[Dd]omain controller|[Dd]omeincontroller|[Ss]ysteem|[Ss]tandby|[Rr]eplica|[Bb]roker|[Rr]egelaar|[Cc]ontroller|[Ss]ensor)';
- const accountCue='(?:[Aa]ccount|[Gg]ebruiker(?:saccount|snaam)?|[Uu]ser(?: ?[Nn]ame)?|[Ll]ogin|[Aa]cct|[Oo]perator|[Oo]wner|[Ee]igenaar|[Aa]dmin(?:istrator)?|[Bb]eheerder|[Aa]anmeldnaam|[Ii]nlognaam|[Uu]sername|[Cc]reds?|[Cc]redentials(?: (?:for|of|van|voor))?|[Tt]echnician|[Mm]onteur|[Kk]assier|[Cc]ashier|[Cc]hauffeur|[Aa]potheker|[Vv]erpleegkundige|[Dd]ocent|[Bb]ehandelaar|[Uu]nlock|[Dd]eblokkeer|[Oo]ntgrendel|(?:Get|Set|Remove|New)-ADUser|(?:Unlock|Enable|Disable)-ADAccount|(?:[Ww]achtwoord|[Pp]assword|[Mm]ailbox|[Pp]ostvak) (?:van|of|for|voor)|[Aa]nalist|[Aa]nalyst)';
+ const accountCue='(?:[Aa]ccount|[Gg]ebruiker(?:saccount|snaam)?|[Uu]ser(?: ?[Nn]ame)?|[Ll]ogin|[Aa]cct|[Oo]perator|[Oo]wner|[Ee]igenaar|[Aa]dmin(?:istrator)?|[Bb]eheerder|[Aa]anmeldnaam|[Ii]nlognaam|[Uu]sername|[Cc]reds?|[Cc]redentials(?: (?:for|of|van|voor))?|[Tt]echnician|[Mm]onteur|[Kk]assier|[Cc]ashier|[Cc]hauffeur|[Aa]potheker|[Vv]erpleegkundige|[Dd]ocent|[Bb]ehandelaar|[Uu]nlock|[Dd]eblokkeer|[Oo]ntgrendel|(?:Get|Set|Remove|New)-ADUser|(?:Unlock|Enable|Disable)-ADAccount|(?:[Ww]achtwoord|[Pp]assword|[Mm]ailbox|[Pp]ostvak|[Ll]og[io]n|[Ss]ign-?in|[Ss]ession|[Ss]essie|[Aa]anmelding) (?:van|of|for|voor)|[Aa]nalist|[Aa]nalyst)';
  // "beheerd door", "started by", "signed in as".
  const actorCue='(?:(?:[a-z]{3,}(?:ed|wn|en)|run|made|sent|set|built|opened|beheerd|ge\\w{3,}|(?:in|uit|aan|af|op|toe|over|door|weer)ge\\w{2,}|(?:ver|be|ont|her)\\w{3,}(?:d|t|en))[ ](?:by|door)|(?:logged|signed)(?:[ -](?:in|on))? as|(?:logt|log|inloggen|aanmelden|meldt|sign) (?:je )?(?:in |aan )?(?:met|with)|connected as|(?:ingelogd|aangemeld|gestart|draait|uitgevoerd|verbonden|loopt) als|(?:authenticated|running|run|runs|started|executed) as|(?:[Uu]itvoering|[Ww]ijziging|[Aa]anvraag|[Aa]kkoord|[Gg]oedkeuring|[Mm]elding|[Vv]erzoek|[Aa]ctie|[Cc]hange|[Aa]pproval|[Rr]equest) (?:door|by)|(?:logged|signed)[- ]on|(?:sudo|su) (?:to|as|by)|on behalf of|(?:from|van) (?:the )?console by|for (?:invalid )?user|namens gebruiker)';
  // A sign-in or a state only fits a machine.
  const accessCue='(?:(?:[Ii]nlog\\w*|[Aa]anmeld\\w*|[Ii]ngelogd|[Aa]angemeld|[Vv]erbonden|[Vv]erbinding(?: gemaakt)?|(?:log|sign|logg|sign)(?:ed|ing)?[ -]?(?:in|on)|logged in|logon|login|[Cc]onnect(?:ed|ing|ion)?|reboot(?:ed)?|restart(?:ed)?|ssh|rdp|telnet|ping)[ ](?:on[ ]to|onto|into|to|on|op|met|with|naar|via|van|of)|(?:reach|bereiken|bereikt|gekoppeld aan|koppelen aan|connected to|deployed to|pushed to|failover to|Test-NetConnection|Test-Connection|Enter-PSSession|[Cc]heck|[Uu]pgrade|[Cc]ontroleer|netwerkkaart van|box called|machine called)|\\b(?:ssh|ping|telnet|traceroute|nslookup|rdp))';
- const state='(?:(?:is|was|staat|blijft|gaat|went|came|raakt|raakte|werd|wordt)(?: (?:weer|nu|now|again|back|still|nog|even))?[ ](?:offline|online|down|up|unreachable|reachable|onbereikbaar|bereikbaar|rebooted|restarted|rebooting|herstart|opnieuw gestart|uitgeschakeld|isolated|ge\u00efsoleerd|quarantined|unresponsive|patched|reimaged|gewist|besmet|infected|compromised|gecompromitteerd|encrypted|versleuteld|gestolen|stolen)|(?:reboots|rebooted|restarts|restarted|herstart|crashte|crashed|reageert|antwoordt|answers|responds|did not (?:answer|respond)|does not (?:answer|respond)))';
+ const state='(?:(?:is|was|staat|blijft|gaat|went|came|raakt|raakte|werd|wordt)(?: (?:weer|nu|now|again|back|still|nog|even))?[ ](?:offline|online|down|up|unreachable|reachable|onbereikbaar|bereikbaar|rebooted|restarted|rebooting|herstart|opnieuw gestart|uitgeschakeld|isolated|ge[\u00efi]soleerd|quarantined|unresponsive|patched|reimaged|gewist|besmet|infected|compromised|gecompromitteerd|encrypted|versleuteld|gestolen|stolen)|(?:reboots|rebooted|restarts|restarted|herstart|crashte|crashed|reageert|antwoordt|answers|responds|did not (?:answer|respond)|does not (?:answer|respond)))';
  // A word next to a name that says what it is: "policy video-qos-93", "nightly-sync-73 job".
  const label=set(`job jobs task tasks taak taken rule rules regel regels firewallregel firewallrule policy policies beleid profile profiles profiel profielen process processes proces processen service services dienst diensten daemon queue queues wachtrij wachtrijen
   template templates sjabloon package packages pakket pakketten release releases versie version versions build builds pipeline workflow channel kanaal topic module modules plugin script scripts signature group groups groep groepen role rol image driver library
@@ -6358,7 +6471,7 @@ const Roles=(()=>{
   const a=/^['"\u2019\u201d)]?[ -]([\p{L}]+)/u.exec(after);
   return !!a&&heads.has(a[1].toLowerCase());
  }
- return {environment:v=>environment.test(v),kindOfThing:key=>{const w=split(key).filter(x=>!shape.has(x)&&!number.has(x));return w.length>0&&label.has(w.at(-1))},labelled,machineCue,accountCue,actorCue,accessCue,state,port:v=>port.test(v)||/^(?:[shv]d|xvd)[a-z]\d{0,2}$/.test(v),field,object,nameLike,theme:v=>theme.has(v.toLowerCase()),split,user:w=>user.has(w),host:w=>host.has(w),thing:w=>thing.has(w)||acts.has(w),pieces,word,certain};
+ return {environment:v=>environment.test(v),kindOfThing:key=>{const w=split(key).filter(x=>!shape.has(x)&&!number.has(x));return w.length>0&&label.has(w.at(-1))},labelled,machineCue,accountCue,actorCue,accessCue,state,port:v=>port.test(v)||/^(?:[shv]d|xvd)[a-z]\d{0,2}$/.test(v),field,object,fixed,accountLike,doubtful,nameLike,theme:v=>theme.has(v.toLowerCase()),split,user:w=>user.has(w),host:w=>host.has(w),identity:w=>user.has(w)?'USER':host.has(w)?'HOST':null,thing:w=>thing.has(w)||acts.has(w),pieces,word,certain};
 })();
 // Reads named values in the notations that logs use, without judging them. Each visit
 // gets {key, value, start, loose}. loose: the end of the value is a guess, because the
@@ -6372,9 +6485,9 @@ const Fields=(()=>{
    for(const x of m[3].matchAll(/"((?:[^"\\]|\\.)*)"/g))visit({key:m[1].replace(/(?<=[a-z]{3})s$/,''),value:x[1],start:base+x.index+1});
   }
   // {"requestedBy":{"handle":"x"}}: the outer name tells whose handle it is.
-  for(const m of text.matchAll(/"([^"\\\r\n]{2,48})"\s*:\s*\[?\s*\{([^{}[\]]{1,2000})/g))
+  for(const m of text.matchAll(/"([^"\\\r\n]{2,48})"\s*:\s*\[?\s*\{(?=([^{}[\]]{1,2000}))/g))
    for(const x of m[2].matchAll(/"(\w{2,14})"\s*:\s*"((?:[^"\\]|\\.)*)"/g))
-    if(generic.test(x[1]))visit({key:m[1].replace(/(?<=[a-z]{3})s$/,''),inner:x[1],value:x[2],start:m.index+m[0].length-m[2].length+x.index+x[0].length-1-x[2].length});
+    if(generic.test(x[1]))visit({key:m[1].replace(/(?<=[a-z]{3})s$/,''),inner:x[1],value:x[2],start:m.index+m[0].length+x.index+x[0].length-1-x[2].length});
  }
  function xml(text,visit){
   if(!/<\/?[A-Za-z]/.test(text))return;
@@ -6435,8 +6548,8 @@ const Fields=(()=>{
  }
  function each(text,visit){json(text,visit);xml(text,visit);pairs(text,visit);labelled(text,visit)}
  // Cells below a header, for the final check. The header has at least one column whose
- // name is known, and the next row has as many cells.
- function table(text,visit){
+ // name is known, and the next row has as many cells. named gets the columns of a header.
+ function table(text,visit,named){
   let header=null;
   const cut=(line,sep)=>{
    if(sep==='  ')return [...line.matchAll(/\S+(?: \S+)*/g)].map(x=>[x.index,x[0]]);
@@ -6455,9 +6568,9 @@ const Fields=(()=>{
    }
    for(const sep of ['\t','|',';',',','  ']){
     if(!line.includes(sep))continue;
-    const names=cut(line,sep).map(c=>c[1].trim());
+    const cells=cut(line,sep),names=cells.map(c=>c[1].trim());
     if(names.length<2||names.length<3&&!names.every(n=>Roles.field(n))||!names.every(n=>/^[\p{L}_][\p{L}\d_ ./()#-]{0,47}$/u.test(n))||new Set(names).size!==names.length||names.filter(n=>Roles.field(n)).length<Math.min(2,names.length/2))continue;
-    header={sep,names};break;
+    header={sep,names};if(named)cells.forEach(([i,v],k)=>named({key:names[k],start:m.index+i+v.indexOf(names[k])}));break;
    }
   }
  }
@@ -6958,7 +7071,7 @@ const SourceLayouts=(()=>{
    if((m[2]!==last||!Lexicon.known(last))&&!Products.known(last)&&!isFact(m.index))value('PERSON',m.index,m[0],'Known first name');
   }
   // Forms of organizations that are always followed by their own name.
-  run('ORG',new RegExp("\\b((?:Gemeente|Provincie|Stichting|Vereniging|Waterschap|Ministerie van|Universiteit|Hogeschool|Ziekenhuis|Coöperatie|\\p{Lu}\\p{Ll}+(?:bedrijf|kantoor|handel|centrum|stichting|school|kwekerij|makelaardij|transport|advies|techniek|bouw))[ ]"+name.replace('){1,3}','){0,3}')+')','gu'),'Organization form');
+  run('ORG',new RegExp("\\b((?:Gemeente|Provincie|Stichting|Vereniging|Waterschap|Ministerie van|Universiteit|Hogeschool|Ziekenhuis|Co[öo]peratie|\\p{Lu}\\p{Ll}+(?:bedrijf|kantoor|handel|centrum|stichting|school|kwekerij|makelaardij|transport|advies|techniek|bouw))[ ]"+name.replace('){1,3}','){0,3}')+')','gu'),'Organization form');
   // Personal documents carry the name of their subject.
   run('PERSON',new RegExp('\\b(?:Contract|CV|Curriculum|Resume|Salarisstrook|Loonstrook|Payslip|Dossier|Personeelsdossier|Paspoort|Passport|Beoordeling|Sollicitatie)[ _-]+('+name+')(?=[ _-]|\\.\\w{2,5}\\b)','gu'),'Personal document');
 
@@ -6968,54 +7081,61 @@ const SourceLayouts=(()=>{
   run('PERSON',/(?:groet(?:en|jes)?|regards|gegroet|sincerely|wishes|dank),?[ \t]*\r?\n+[ \t]*((?:\p{Lu}\.[ ]?){1,3}(?:(?:van|de|der|den|het|'t|ter|ten|el|al)[ ]){0,3}\p{Lu}[\p{L}'’-]+|\p{Lu}[\p{L}'’-]+(?:[ ](?:(?:van|de|der|den|ter|ten|el|al)[ ]){0,2}\p{Lu}[\p{L}'’-]+){0,2})[ \t]*(?=\r?\n|$)/giu,'Signature',v=>/^\p{Lu}/u.test(v));
 
   // Accounts and devices named in a sentence.
-  run('USER',/\b(?:[Aa]ccount|[Gg]ebruiker(?:saccount)?|[Uu]ser(?: ?[Nn]ame)?|[Ll]ogin|[Cc]reds?|[Oo]wner)[ \t]*:?[ \t]+['"]?([A-Za-z][\w.-]*[\w$])(?![\w\\=]|\s*[=(]|:\S)/g,'Account in text',v=>unusual(v)&&!/^[A-Z]\p{Ll}+$|^(?:OK|FAILED|FAIL|ERROR|SUCCESS|DENIED)$/u.test(v)&&!Roles.object(v)&&!Products.known(v));
+  run('USER',/\b(?:[Aa]ccount|[Gg]ebruiker(?:saccount)?|[Uu]ser(?: ?[Nn]ame)?|[Ll]ogin|[Cc]reds?|[Oo]wner)[ \t]*:?[ \t]+['"]?([A-Za-z][\w.-]*[\w$])(?![\w\\=]|\s*[=(]|:\S)/g,'Account in text',v=>unusual(v)&&!/^[A-Z]\p{Ll}+$|^(?:OK|FAILED|FAIL|ERROR|SUCCESS|DENIED)$/u.test(v)&&!Roles.fixed(v)&&!Products.known(v));
   run('USER',/\b(?:login|inlog\w*|credentials?|toegang\w*|access|account|portal|beheer\w*|ssh|rdp|vpn)\b[^\r\n\u2028:]{0,40}:[ \t]*([A-Za-z][^\s/|]{1,63})(?=[ \t]+[/|][ \t]+\S{6,})/gi,'Login pair');
-  run('HOST',/\b(?:[Hh]ost|[Ss]erver|[Ll]aptop|[Ww]erkstation|[Ww]orkstation|[Cc]omputer|[Mm]achine|[Tt]oestel|[Pp][Cc]|VM|richting|towards|[Ii]solated|[Gg]eïsoleerd)(?:[ \t]*[:(][ \t]*|[ \t]+)['"]?([A-Za-z][\w-]*[\w])(?![\w\\=.]|\s*=)/g,'Device in text',v=>unusual(v)&&(/[\d-]/.test(v)||/[A-Z]{2}/.test(v)));
+  run('HOST',/\b(?:[Hh]ost|[Ss]erver|[Ll]aptop|[Ww]erkstation|[Ww]orkstation|[Cc]omputer|[Mm]achine|[Tt]oestel|[Pp][Cc]|VM|richting|towards|[Ii]solated|[Gg]e[ïi]soleerd)(?:[ \t]*[:(][ \t]*|[ \t]+)['"]?([A-Za-z][\w-]*[\w])(?![\w\\=-]|\.\w|\s*=)/g,'Device in text',v=>unusual(v)&&(/[\d-]/.test(v)||/[A-Z]{2}/.test(v)));
   // The same places for names that are ordinary words, such as "server maple-12". A rule,
   // a job or a release has a last word that says so.
-  const token='["\'`(\u2018\u201c]?([A-Za-z][\\w-]*(?:\\.[\\w-]+)*[\\w$])(?![\\w\\\\]|\\.\\w|\\s*=)',follows=/^["'`)\u2019\u201d]?(?:\s*(?:[.,;:!?)\]|\r\n\u2028]|$)|\s+(?:is|was|has|had|does|did|can|cannot|could|will|would|from|logged|failed|went|got|keeps?|heeft|had|kan|kon|werd|wordt|gaat|blijft|geeft|vanaf|sinds|staat|draait|meldt|reageert|using|tried|tries|opened|changed|reports?|stopped|started|disconnected|connected|rejected|denied|expired|expires|verloopt|geweigerd|geblokkeerd)\b)/;
+  const token='["\'`(<\u2018\u201c]?([A-Za-z][\\w-]*(?:\\.[\\w-]+)*[\\w$])(?![\\w\\\\]|\\.\\w|\\s*=)',follows=/^["'`)\u2019\u201d]?(?:\s*(?:[.,;:!?)\]|\r\n\u2028]|$)|\s+(?:is|was|has|had|does|did|can|cannot|could|will|would|from|logged|failed|went|got|keeps?|heeft|had|kan|kon|werd|wordt|gaat|blijft|geeft|vanaf|sinds|staat|draait|meldt|reageert|using|tried|tries|opened|changed|reports?|stopped|started|disconnected|connected|rejected|denied|expired|expires|verloopt|geweigerd|geblokkeerd)\b)/;
   const places=(type,cue,test,field,weak)=>{for(const m of text.matchAll(new RegExp('(?<![\\w-])'+cue+'(?:[ ]?[:(][ ]*|[ ](?:(?:named|called|genaamd|met naam|the|de|het)[ ])?)'+token,'g'))){
    const start=at(m,1),v=m[1];if(!label(v)&&!isFact(start)&&!(weak&&!DeviceNames.strong(v)&&Roles.labelled(text.slice(Math.max(0,start-48),start),text.slice(start+v.length,start+v.length+24)))&&(/\d/.test(v)||!Roles.field(v))&&test(v,text.slice(start+v.length,start+v.length+16)))value(type,start,v,field);
   }};
-  const machine=(v,after)=>Roles.theme(v)||Roles.nameLike(v)&&(/[\d-]/.test(v)||/^[A-Z]{4,}$/.test(v)&&!Lexicon.known(v)&&!/VPN|SSL|TLS|LDAP|SAML|RDP|SSH|API|DNS|DHCP|HTTP|SQL|MFA|SSO/.test(v))&&!Roles.object(v)&&!Roles.port(v)||/^[a-z]+$/.test(v)&&!Lexicon.certain(v)&&(!Lexicon.known(v)||!Roles.thing(v))&&follows.test(after);
-  const account=(v,after)=>Lexicon.name(v)&&/^[a-z]/.test(v)||!Lexicon.certain(v)&&(!Roles.object(v)||/^[a-z]+_[a-z]+$/.test(v))&&!/^(?:ok|okay|incorrect|due|too|yet|via|same|both|via)$/i.test(v)&&(/[\d._-]/.test(v)||!Lexicon.known(v)&&(/^[a-z]/.test(v)||/^[A-Z]{5,8}$/.test(v))||/^[a-z]/.test(v)&&!/(?:ed|ing|ly|ect|ive|able|ful|less|ion|ment|ity|en)$/.test(v)&&follows.test(after));
+  const machine=(v,after)=>Roles.theme(v)||Roles.nameLike(v)&&(/[\d-]/.test(v)||/^[A-Z]{4,}$/.test(v)&&!Lexicon.known(v)&&!/VPN|SSL|TLS|LDAP|SAML|RDP|SSH|API|DNS|DHCP|HTTP|SQL|MFA|SSO/.test(v))&&!Roles.fixed(v)&&!Roles.port(v)||/^[a-z]+$/.test(v)&&!Lexicon.certain(v)&&(!Lexicon.known(v)||!Roles.thing(v))&&follows.test(after);
+  const account=(v,after)=>Lexicon.name(v)&&/^[a-z]/.test(v)||!Lexicon.certain(v)&&(!Roles.fixed(v)||/^[a-z]+_[a-z]+$/.test(v))&&!/^(?:ok|okay|incorrect|due|too|yet|via|same|both|via)$/i.test(v)&&(/[\d._-]/.test(v)||!Lexicon.known(v)&&(/^[a-z]/.test(v)||/^[A-Z]{5,8}$/.test(v))||/^[a-z]/.test(v)&&!/(?:ed|ing|ly|ect|ive|able|ful|less|ion|ment|ity|en)$/.test(v)&&follows.test(after));
   places('HOST',Roles.machineCue,machine,'Device in text');
   places('USER',Roles.accountCue,account,'Account in text');
   places('USER',Roles.actorCue,v=>account(v,'x')&&(/[\d._-]/.test(v)||!Lexicon.known(v)&&!/(?:ing|ed)$/i.test(v)),'Account in text');
+  // Any other word for a person or a machine in front of a name: "kassier vos12".
+  for(const m of text.matchAll(/(?<![\w-])([A-Za-z]{3,})[ ](?=["'`(<]?([A-Za-z][\w-]*(?:\.[\w-]+)*[\w$])(?![\w\\]|\.\w|\s*=))/g)){
+   const type=Roles.identity(m[1].toLowerCase()),v=m[2],start=text.indexOf(v,m.index+m[0].length);
+   if(type&&/\d/.test(v)&&!isFact(start)&&!label(v)&&(type==='USER'?account(v,''):machine(v,'')))value(type,start,v,type==='USER'?'Account in text':'Device in text');
+  }
+  // "session for vos12_mira", "sessie m-vos12": the form fits an account only.
+  for(const m of text.matchAll(/(?<![\w-])(?:[Bb]y|[Dd]oor|[Ff]or|[Vv]oor|[Vv]an|[Ff]rom|[Aa]s|[Aa]ls|[Ww]ith|[Mm]et|[Tt]o|[Aa]an|[Ss]ession|[Ss]essie|[Oo]f)[ ]["'`(<]?([a-z][a-z\d]*[-_][a-z\d]+)(?![\w\\@-]|\.\w|\s*=)/g))if(Roles.accountLike(m[1])&&!isFact(at(m,1)))value('USER',at(m,1),m[1],'Account in text');
   places('HOST',Roles.accessCue,v=>machine(v,'x')||/^[a-z]{4,}$/.test(v)&&!Lexicon.known(v),'Device in text',true);
   // "on maple-12", "vanaf maple-12": the form has to be that of a name.
   places('HOST','\\b(?:[Oo]n|[Oo]p|[Ff]rom|[Vv]anaf|[Tt]o|[Nn]aar|[Aa]an|[Aa]t|[Vv]an|[Oo]f)',v=>/[\d-]/.test(v)&&/[a-z]{2}/i.test(v)&&Roles.nameLike(v)&&!Roles.object(v)&&!Roles.port(v)&&(/\d/.test(v)||!Roles.pieces(v).every(p=>Lexicon.known(p))),'Device in text',true);
   for(const m of text.matchAll(new RegExp('(?<![\\w.@\\\\/$%&=:-])([A-Za-z][\\w-]*(?:\\.[\\w-]+)*)(?=[ ]'+Roles.state+'\\b)','g')))if(!isFact(m.index)&&!Roles.object(m[1])&&!Roles.port(m[1])&&(Roles.theme(m[1])||!Lexicon.known(m[1])&&Roles.nameLike(m[1])&&!/^\p{Lu}\p{Ll}+$/u.test(m[1])))value('HOST',m.index,m[1],'Device in text');
   // A copy or a connection between two machines.
   for(const m of text.matchAll(/(?<![\w.@\\/$%&=:-])([A-Za-z][\w-]*(?:\.[\w-]+)*)(\s*(?:-{1,2}>|=>|==>|<->|<-)\s*)([A-Za-z][\w-]*(?:\.[\w-]+)*)(?![\w\\(]|\s*=)/g)){
-   const fits=v=>(Roles.theme(v)||Roles.nameLike(v)&&!Lexicon.known(v))&&!Roles.object(v)&&!Roles.port(v),a=m[1],b=m[3];
+   const fits=v=>(Roles.theme(v)||Roles.nameLike(v)&&!Lexicon.known(v))&&!Roles.fixed(v)&&!Roles.port(v),a=m[1],b=m[3];
    if(!isFact(m.index)&&[a,b].every(v=>fits(v)&&(/[\d._-]/.test(v)||Roles.theme(v)||/^[A-Z]{4,}$/.test(v)))){value('HOST',m.index,a,'Device in text');value('HOST',m.index+a.length+m[2].length,b,'Device in text')}
   }
   // "uitgevoerd door mbos op maple": after an account comes the machine.
-  for(const m of text.matchAll(new RegExp('(?<![\\w-])'+Roles.actorCue+'[ ][\\w.$\\\\-]{2,64}[ ](?:op|on|at|from|vanaf|via)[ ]([A-Za-z][\\w-]*(?:\\.[\\w-]+)*)(?![\\w\\\\]|\\s*=\\S)','g')))if(!Lexicon.certain(m[1])&&!Roles.object(m[1])&&!Roles.port(m[1])&&!isFact(at(m,1)))value('HOST',at(m,1),m[1],'Device in text');
+  for(const m of text.matchAll(new RegExp('(?<![\\w-])'+Roles.actorCue+'[ ][\\w.$\\\\-]{2,64}[ ](?:op|on|at|from|vanaf|via)[ ]([A-Za-z][\\w-]*(?:\\.[\\w-]+)*)(?![\\w\\\\]|\\s*=\\S)','g')))if(!Lexicon.certain(m[1])&&!Roles.fixed(m[1])&&!Roles.port(m[1])&&!isFact(at(m,1)))value('HOST',at(m,1),m[1],'Device in text');
   // vCenter: "maple on host oak in cluster x". ONTAP: "[maple: mgwd: event.name:notice]".
   for(const m of text.matchAll(/(?<![\w.-])([A-Za-z][\w.-]*)( on host )([A-Za-z][\w.-]*)(?= in cluster\b| in [Dd]atacenter\b)/g)){value('HOST',m.index,m[1],'Virtual machine');value('HOST',m.index+m[1].length+m[2].length,m[3],'Virtual machine')}
   for(const m of text.matchAll(/\[([A-Za-z][\w.-]*)(?=: [\w.-]+: )/g))if(!Lexicon.certain(m[1])&&!Products.known(m[1])&&!Roles.object(m[1]))value('HOST',at(m,1),m[1],'Storage node');
   // CUPS page_log: printer, account, job, date, page, copies, billing, machine, document.
   for(const m of text.matchAll(/^\S+ ([A-Za-z][\w.-]{1,62}) \d+ \[[^\]\r\n]{10,40}\](?: (?:total )?\d+(?: \d+)?(?: \S+)? ([A-Za-z][\w.-]{1,62})(?= \S))?/gm)){value('USER',m.index+m[0].indexOf(' ')+1,m[1],'Print log');if(m[2]&&!Roles.object(m[2]))value('HOST',m.index+m[0].length-m[2].length,m[2],'Print log')}
   // "on host maple", "op werkstation maple": nothing else fits here, so any word is a name.
-  for(const m of text.matchAll(/\b(?:on|from|to|at|op|van|vanaf|naar|via) (?:the |de |het )?(?:host|server|node|machine|workstation|laptop|werkstation|werkplek|computer|toestel) ([A-Za-z][\w-]*(?:\.[\w-]+)*)(?![\w=])/g)){const v=m[1];if(!Lexicon.certain(v)&&!Roles.thing(v)&&!Roles.field(v)&&!Roles.object(v)&&!Products.known(v)&&!Roles.port(v)&&!/(?:ed|ing|ly)$/.test(v))value('HOST',at(m,1),v,'Device in text')}
+  for(const m of text.matchAll(/\b(?:on|from|to|at|op|van|vanaf|naar|via) (?:the |de |het )?(?:host|server|node|machine|workstation|laptop|werkstation|werkplek|computer|toestel) ([A-Za-z][\w-]*(?:\.[\w-]+)*)(?![\w=])/g)){const v=m[1];if(!Lexicon.certain(v)&&!Roles.thing(v)&&!Roles.field(v)&&!Roles.fixed(v)&&!Products.known(v)&&!Roles.port(v)&&!/(?:ed|ing|ly)$/.test(v))value('HOST',at(m,1),v,'Device in text')}
   // PostgreSQL: "(role mbos, client 192.0.2.4". And "add mbos to the group".
   for(const m of text.matchAll(/\brole ([A-Za-z_][\w.-]{1,62})(?=, client | does not exist)/g))value('USER',at(m,1),m[1],'Database role');
-  for(const m of text.matchAll(/\b(?:[Aa]dd|[Rr]emove|[Vv]oeg|[Vv]erwijder) ([A-Za-z][\w.-]{1,62})(?= (?:to|from|toe aan|aan|uit) (?:the |de |het )?(?:[\w-]+ )?(?:group|groep|team|list|lijst|distribution))/g))if(!Lexicon.certain(m[1])&&!Roles.object(m[1]))value(/^\p{Lu}\p{Ll}/u.test(m[1])?'PERSON':'USER',at(m,1),m[1],'Account in text');
+  for(const m of text.matchAll(/\b(?:[Aa]dd|[Rr]emove|[Vv]oeg|[Vv]erwijder) ([A-Za-z][\w.-]{1,62})(?= (?:to|from|toe aan|aan|uit) (?:the |de |het )?(?:[\w-]+ )?(?:group|groep|team|list|lijst|distribution))/g))if(!Lexicon.certain(m[1])&&!Roles.fixed(m[1]))value(/^\p{Lu}\p{Ll}/u.test(m[1])?'PERSON':'USER',at(m,1),m[1],'Account in text');
   // An account with the address it came from.
-  for(const m of text.matchAll(/\b(?:by|door) ([A-Za-z][\w.$-]{1,62})(?=,? (?:from|vanaf|via|at) (?:\[?IP|\d{1,3}\.\d))/g))if(!Lexicon.certain(m[1])&&!Roles.object(m[1]))value('USER',at(m,1),m[1],'Account in text');
+  for(const m of text.matchAll(/\b(?:by|door) ([A-Za-z][\w.$-]{1,62})(?=,? (?:from|vanaf|via|at) (?:\[?IP|\d{1,3}\.\d))/g))if(!Lexicon.certain(m[1])&&!Roles.fixed(m[1]))value('USER',at(m,1),m[1],'Account in text');
   // "by mbos12", "door p.visser": the form has to be that of an account.
-  places('USER','\\b(?:[Bb]y|[Dd]oor)',v=>/[\d._-]/.test(v)&&!Roles.object(v)&&!Products.known(v)&&(DeviceNames.kind(v)==='account'||/^[a-z]+[._][a-z]+$/.test(v)&&!Roles.pieces(v).every(p=>Lexicon.known(p))||/^[a-z]{1,3}\d{3,6}$/i.test(v)),'Account in text',true);
-  places('USER',Roles.accountCue+'[ ](?:is|was|stays|remains|blijft|wordt|heet|werd)',v=>/^[a-z]/.test(v)&&!Lexicon.certain(v)&&!Roles.object(v)&&(/[\d._-]/.test(v)||!Lexicon.known(v)||Lexicon.name(v)),'Account in text');
+  places('USER','\\b(?:[Bb]y|[Dd]oor)',v=>/[\d._-]/.test(v)&&!Roles.fixed(v)&&!Products.known(v)&&(DeviceNames.kind(v)==='account'||/^[a-z]+[._][a-z]+$/.test(v)&&!Roles.pieces(v).every(p=>Lexicon.known(p))||/^[a-z]{1,3}\d{3,6}$/i.test(v)),'Account in text',true);
+  places('USER',Roles.accountCue+'[ ](?:is|was|stays|remains|blijft|wordt|heet|werd)',v=>/^[a-z]/.test(v)&&!Lexicon.certain(v)&&!Roles.fixed(v)&&(/[\d._-]/.test(v)||!Lexicon.known(v)||Lexicon.name(v)),'Account in text');
   // "bind to 192.0.2.4 as mbos failed", and "door anna |": a first name or an unknown word
   // between "by" and the end of the part.
   for(const m of text.matchAll(/\bas ([A-Za-z][\w.-]{2,40})(?= (?:failed|succeeded|rejected|denied|ok|from|via|mislukt|geslaagd)\b)/g))if(account(m[1],' from'))value('USER',at(m,1),m[1],'Account in text');
-  for(const m of text.matchAll(/\b(?:by|door) ([A-Za-z][\w.-]{2,40})(?=\s*(?:[|;)\]]|[\r\n\u2028]|$))/g)){const v=m[1];if(!Lexicon.certain(v)&&!Roles.object(v)&&!Products.known(v)&&!Roles.port(v)&&(Lexicon.name(v)||/^[a-z]+$|^[A-Z]{5,}$/.test(v)&&!Lexicon.known(v)&&!/(?:ing|tie|heid|ment|aar|eur)$/i.test(v)))value(/^\p{Lu}\p{Ll}/u.test(v)?'PERSON':'USER',at(m,1),v,'Account in text')}
+  for(const m of text.matchAll(/\b(?:by|door) ([A-Za-z][\w.-]{2,40})(?=\s*(?:[|;)\]]|[\r\n\u2028]|$))/g)){const v=m[1];if(!Lexicon.certain(v)&&!Roles.fixed(v)&&!Products.known(v)&&!Roles.port(v)&&(Lexicon.name(v)||/^[a-z]+$|^[A-Z]{5,}$/.test(v)&&!Lexicon.known(v)&&!/(?:ing|tie|heid|ment|aar|eur)$/i.test(v)))value(/^\p{Lu}\p{Ll}/u.test(v)?'PERSON':'USER',at(m,1),v,'Account in text')}
   // A machine with its port: maple-12:8443.
-  for(const m of text.matchAll(/(?<![\w.\/@\\:-])([A-Za-z][\w-]*):\d{2,5}(?![\d:.])/g))if(!isFact(m.index)&&Roles.nameLike(m[1])&&/[\d-]/.test(m[1])&&!Roles.object(m[1])&&!Roles.port(m[1]))value('HOST',m.index,m[1],'Name with a port');
+  for(const m of text.matchAll(/(?<![\w.\/@\\:-])([A-Za-z][\w-]*):\d{2,5}(?![\d:.])/g))if(!isFact(m.index)&&Roles.nameLike(m[1])&&/[\d-]/.test(m[1])&&!Roles.fixed(m[1])&&!Roles.port(m[1]))value('HOST',m.index,m[1],'Name with a port');
   // Actions on a machine: "please do not reboot maple25".
-  places('HOST','\\b(?:[Rr]eboot|[Bb]ounce|[Ii]solate|[Ii]soleer|[Rr]eimage|[Ww]ipe|[Hh]erinstalleer)',v=>/[\d-]/.test(v)&&Roles.nameLike(v)&&!Roles.object(v)&&!Roles.port(v),'Device in text');
+  places('HOST','\\b(?:[Rr]eboot|[Bb]ounce|[Ii]solate|[Ii]soleer|[Rr]eimage|[Ww]ipe|[Hh]erinstalleer)',v=>/[\d-]/.test(v)&&Roles.nameLike(v)&&!Roles.fixed(v)&&!Roles.port(v),'Device in text');
   // System crontab: five time fields, the account, the command. The output of who.
   for(const m of text.matchAll(/^(?:[\d*\/,-]+[ \t]+){5}([a-z_][\w.-]{1,31})(?=[ \t]+(?:\/|test |\[|cd |sh |bash |python|php|node ))/gm))value('USER',at(m,1),m[1],'Crontab');
   for(const m of text.matchAll(/^([A-Za-z_][\w.-]{0,31})(?=[ \t]+(?:pts\/\d+|tty\d+|console|:\d+)[ \t]+(?:\d{4}-\d\d|\w{3} ))/gm))value('USER',m.index,m[1],'Session list');
@@ -7032,23 +7152,23 @@ const SourceLayouts=(()=>{
   for(const m of text.matchAll(/\(from client ([A-Za-z][\w.-]*)(?= port )/g))value('HOST',at(m,1),m[1],'RADIUS client');
   for(const m of text.matchAll(/\bkubelet, ([A-Za-z][\w.-]*)/g))value('HOST',at(m,1),m[1],'Kubernetes node');
   // The prompt of a shell, a switch or a storage system.
-  for(const m of text.matchAll(/^([A-Za-z][\w.-]{1,62})(?=(?:\([\w-]+\))?(?:::\*?>|#|>) ?(?:show|event|conf|configure|enable|exit|ping|display|get|set|system|volume|network|storage|cluster|terminal|sh|write|copy|no|interface|debug|undebug|clear|reload|traceroute|ssh|request|run|edit|commit|diagnose|execute)\b)/gm))if(!Lexicon.certain(m[1])&&!Roles.object(m[1]))value('HOST',m.index,m[1],'Prompt');
+  for(const m of text.matchAll(/^([A-Za-z][\w.-]{1,62})(?=(?:\([\w-]+\))?(?:::\*?>|#|>) ?(?:show|event|conf|configure|enable|exit|ping|display|get|set|system|volume|network|storage|cluster|terminal|sh|write|copy|no|interface|debug|undebug|clear|reload|traceroute|ssh|request|run|edit|commit|diagnose|execute)\b)/gm))if(!Lexicon.certain(m[1])&&!Roles.fixed(m[1]))value('HOST',m.index,m[1],'Prompt');
   for(const m of text.matchAll(/(?<=^\[?)([a-z_][\w.-]{0,31})@([A-Za-z][\w-]{1,62})(?=(?:[: ][~/][^\s$#]*)?\]?[$#] )/gm)){value('USER',m.index,m[1],'Prompt');value('HOST',m.index+m[1].length+1,m[2],'Prompt')}
   // A machine without a domain in an address: https://maple:8443, ssh://mbos@maple/srv.
-  for(const m of text.matchAll(/\b[a-z][a-z\d+.-]{1,14}:\/\/(?:[^\s/@"'<>]{1,64}@)?([A-Za-z][\w-]{1,62})(?=[:/"'\s<>)\]]|$)/g))if(!Lexicon.certain(m[1])&&!Roles.object(m[1])&&(Roles.nameLike(m[1])||!Roles.thing(m[1])))value('HOST',at(m,1),m[1],'Address');
+  for(const m of text.matchAll(/\b[a-z][a-z\d+.-]{1,14}:\/\/(?:[^\s/@"'<>]{1,64}@)?([A-Za-z][\w-]{1,62})(?=[:/"'\s<>)\]]|$)/g))if(!Lexicon.certain(m[1])&&!Roles.fixed(m[1])&&(Roles.nameLike(m[1])||!Roles.thing(m[1])))value('HOST',at(m,1),m[1],'Address');
   // "maple-12: gereed" at the start of a line or a list item.
   for(const m of text.matchAll(/^[ \t]*(?:[-*\u2022][ ]+)?([A-Za-z][\w-]{2,40})(?=: \S)/gm))if(shape(m[1])==='host'&&!Roles.field(m[1]))value('HOST',at(m,1),m[1],'Device name');
   // //maple/share, and the account in front of a machine or a database: mbos@maple.
   for(const m of text.matchAll(/(?<=^|[\s"'(])\/\/([A-Za-z][\w-]*(?:\.[\w-]+)*)(?=\/[\w$])/gm))if(!Lexicon.certain(m[1]))value('HOST',at(m,1),m[1],'Share');
   for(const m of text.matchAll(/(?<![\w.%+@\/-])([A-Za-z][\w.-]{1,62})@([A-Za-z][\w-]{1,62})(?![\w-]|\.\w|@)/g)){
    if(isFact(m.index))continue;
-   if(!Lexicon.certain(m[1])&&!Roles.thing(m[1])&&!Products.known(m[1]))value('USER',m.index,m[1],'Session');if(Roles.nameLike(m[2])&&/[\d-]/.test(m[2])&&!Roles.object(m[2]))value('HOST',at(m,2),m[2],'Session');
+   if(!Lexicon.certain(m[1])&&!Roles.thing(m[1])&&!Products.known(m[1]))value('USER',m.index,m[1],'Session');if(Roles.nameLike(m[2])&&/[\d-]/.test(m[2])&&!Roles.fixed(m[2]))value('HOST',at(m,2),m[2],'Session');
   }
   // A name next to its address: "maple-12 (192.0.2.4)", "192.0.2.4 (maple-12)", "a -> b".
   const ip='(?:\\d{1,3}\\.){3}\\d{1,3}(?::\\d{1,5})?(?![\\w.]*\\d)',mac='(?:[\\da-fA-F]{2}[:-]){5}[\\da-fA-F]{2}',own='([A-Za-z][\\w-]*(?:\\.[\\w-]+)*)';
   for(const m of text.matchAll(new RegExp('\\bDHCP(?:ACK|REQUEST|OFFER|DISCOVER|INFORM|RELEASE|NAK)\\b[^\\r\\n(]{0,90}\\('+own+'(?=\\))','g')))value('HOST',at(m,1),m[1],'DHCP client');
   for(const re of ['(?<![\\w.@\\\\/$%=:-])'+own+'(?=\\s*(?:\\(|\\[|->|=>|==>|<-|/)\\s*'+ip+')','(?:'+ip+'|'+mac+')\\s*(?:\\(|\\[|->|=>|==>|<-)\\s*'+own+'(?![\\w.\\\\]*[\\w(])'])
-   for(const m of text.matchAll(new RegExp(re,'g'))){const start=at(m,1),v=m[1];if(isFact(start)||Roles.object(v)||Roles.port(v)||!(Roles.theme(v)||Roles.nameLike(v)&&(/[\d-]/.test(v)||!Lexicon.known(v))||/^[a-z]{4,}$/.test(v)&&!Lexicon.certain(v)&&!Roles.thing(v)&&!Roles.field(v)&&!Products.known(v)&&!/(?:ed|ing|ly|able|al|ive|en|er|or)$/.test(v)))continue;
+   for(const m of text.matchAll(new RegExp(re,'g'))){const start=at(m,1),v=m[1];if(isFact(start)||Roles.fixed(v)||Roles.port(v)||!(Roles.theme(v)||Roles.nameLike(v)&&(/[\d-]/.test(v)||!Lexicon.known(v))||/^[a-z]{4,}$/.test(v)&&!Lexicon.certain(v)&&!Roles.thing(v)&&!Roles.field(v)&&!Products.known(v)&&!/(?:ed|ing|ly|able|al|ive|en|er|or)$/.test(v)))continue;
     // OpenVPN writes "account/address:port", other programs write "machine/address".
     value(text[start+v.length]==='/'&&/^\/[\d.]+:\d+ /.test(text.slice(start+v.length,start+v.length+24))&&shape(v)!=='host'?'USER':'HOST',start,v,'Name next to an address')}
   // An environment, a role and a number: prd.fs.61.
@@ -7056,7 +7176,7 @@ const SourceLayouts=(()=>{
   // Serial numbers of HP that start with a digit.
   for(const m of text.matchAll(/(?<![\w.@\\/$%&-])5C[DG][A-Z\d]{6,8}(?![\w-]|\.\w)/g))if(!isFact(m.index))value('HOST',m.index,m[0],'Device name');
   // "job @ maple" and "VM maple on oak".
-  for(const m of text.matchAll(/(?<=[\w)\]] @ )([A-Za-z][\w-]*(?:\.[\w-]+)*)(?![\w=])/g))if(Roles.nameLike(m[1])&&!Roles.object(m[1])&&!Roles.port(m[1])&&!Lexicon.certain(m[1]))value('HOST',m.index,m[1],'Device in text');
+  for(const m of text.matchAll(/(?<=[\w)\]] @ )([A-Za-z][\w-]*(?:\.[\w-]+)*)(?![\w=])/g))if(Roles.nameLike(m[1])&&!Roles.fixed(m[1])&&!Roles.port(m[1])&&!Lexicon.certain(m[1]))value('HOST',m.index,m[1],'Device in text');
   for(const m of text.matchAll(/\b(?:VM|vm|guest) ([A-Za-z][\w-]*) on (?:host )?([A-Za-z][\w-]*)(?![\w=])/g))if(!Lexicon.certain(m[1])&&!Lexicon.certain(m[2])&&!Roles.thing(m[2])){value('HOST',m.index+m[0].indexOf(m[1],2),m[1],'Virtual machine');value('HOST',at(m,2),m[2],'Virtual machine')}
   // A machine with its site behind a dot: gw8.del.
   for(const m of text.matchAll(/(?<![\w.@\\/$%&=-])((?:gw|sw|fw|ap|dc|fs|db|app|web|mail|mx|dns|ns|ntp|vpn|proxy|lb|stor|nas|esx|hv|kube|node|edge|core|print|prt|srv|ci|build|log|mon|relay|bastion|jump)\d{1,3}\.[a-z]{2,4}\d?)(?=[\s)\]"',;:!?|]|\.(?:\s|$)|$)/g))if(!isFact(m.index)&&!/\.(?:exe|dll|log|txt|xml|json|csv|conf|cfg|sh|py|js|zip|gz|img|iso|vmdk|vhdx?|yml|tmp|bak|dat|service|pid)$/.test(m[1]))value('HOST',m.index,m[1],'Device name');
@@ -7175,7 +7295,7 @@ const SourceRules=(()=>{
   function machine(v,strong){
    if(v.length<2||/^[\d.,:%+-]+$/.test(v)||/[\/\\=<>{}"]/.test(v)||/^[\da-f-]{24,}$/i.test(v)||Lexicon.certain(v)||/^(?:localhost|any|all|self|other|yes|no|mobile|tablet|phone|browser|unmanaged|managed|multiple|various)$/i.test(v))return false;
    if(Roles.port(v)||Products.certain(v)||strong&&Products.known(v)&&/^[A-Z]+-?\d+$/.test(v)&&/^(?:ORA|MSB|NU|AADSTS|ERR|KB|CVE|CRC)/.test(v))return false;
-   return strong?!/^\d+$/.test(v):Roles.nameLike(v)&&!Roles.object(v);
+   return strong?!/^\d+$/.test(v):Roles.nameLike(v)&&!Roles.fixed(v);
   }
   // A field for a person holds an account, a full name, or both: "Mila Bos (mbos)".
   function people(start,v,key,loose){
@@ -7184,7 +7304,7 @@ const SourceRules=(()=>{
    if(/^\p{Lu}[\p{L}'’.-]*(?: (?:(?:van|de|der|den|het|ter|ten|te|el|al|von|la|le|di|da) ){0,3}\p{Lu}[\p{L}'’.-]*){1,3}$/u.test(v)){if(!v.split(' ').some(w=>/^(?:team|afdeling|department|group|groep|desk|support|helpdesk|servicedesk|service|system|systeem)$/i.test(w)))value('PERSON',start,v,key);return}
    let name=v;if(/\s/.test(v)){if(!loose)return;name=/^\S+/.exec(v)[0].replace(/[,.:]$/,'');if(!Roles.nameLike(name)||/^\p{Lu}\p{Ll}+$/u.test(name))return}
    // A job or a rule can start something too: triggered_by=nightly-sync.
-   if(Roles.object(name)&&/[-_.]/.test(name))return;
+   if(Roles.fixed(name)&&/[-_.]/.test(name))return;
    if(name.length<2||/^[\d.,:%+-]+$/.test(name)||/[\/=<>{}"]/.test(name)||Lexicon.certain(name)&&!Lexicon.name(name)||/^[\da-f-]{24,}$/i.test(name)||/^(?:cron|scheduler|automatic|automatisch|manual|handmatig|auto|self|any|all|yes|no|ja|nee)$/i.test(name))return;
    value('USER',start,name,key);
   }
@@ -7208,11 +7328,11 @@ const SourceRules=(()=>{
   // JSON strings, also when the document is escaped inside another string.
   for(const re of [/"([\w.@ -]{2,80})"\s*:\s*"((?:[^"\\]|\\.)*)(?=")/g,/\\"([\w.@ -]{2,80})\\"\s*:\s*\\"([^"]*?)(?=\\")/g])
    for(const m of text.matchAll(re)){const t=typeFor(m[1]);if(t)value(t,at(m,2),m[2],m[1])}
-  for(const m of text.matchAll(/"(deviceDetail|host|user|agent|observer|device|workstation|endpoint)"\s*:\s*\{([^{}]*)/gi)){
+  for(const m of text.matchAll(/"(deviceDetail|host|user|agent|observer|device|workstation|endpoint)"\s*:\s*\{(?=([^{}]*))/gi)){
    const kind=/^user$/i.test(m[1])?'USER':'HOST';
    for(const f of m[2].matchAll(/"(name|displayName|hostname|domain|full_name)"\s*:\s*"((?:[^"\\]|\\.)*)(?=")/g)){
     const t=f[1]==='domain'?'DOMAIN':f[1]==='full_name'||(kind==='USER'&&f[1]==='displayName')?'PERSON':kind;
-    value(t,at(m,2)+f.index+f[0].length-f[2].length,f[2],m[1]+'.'+f[1]);
+    value(t,m.index+m[0].length+f.index+f[0].length-f[2].length,f[2],m[1]+'.'+f[1]);
    }
   }
   // key=value lines. CEF and LEEF values may contain spaces.
@@ -7278,16 +7398,19 @@ const SourceRules=(()=>{
   // Syslog sender: RFC 3164 with optional year, RFC 5424 and ISO timestamps.
   for(const m of text.matchAll(/^(?:<\d{1,3}>)?(?:1 )?(?:(?:Jan|Feb|Mar|Apr|May|Jun|Jul|Aug|Sep|Oct|Nov|Dec) {1,2}\d{1,2}(?: \d{4})? \d\d:\d\d:\d\d(?:\.\d+)?|\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d(?:\.\d+)?(?:Z|[+-]\d\d:?\d\d)) ([a-z0-9][\w.-]{0,252})(?= (?:: ?%|%[A-Z][A-Z\d_]*-\d-|[\w./()-]{1,48}(?:\[\d+\])?:|CEF:|LEEF:|(?<=^<\d{1,3}>1 \S+ \S+ )[\w./-]{1,48} (?:\d+|-) ))/gim))
    if(!/^(?:info|warn\w*|error|debug|trace|fatal|notice)$/i.test(m[1]))value('HOST',at(m,1),m[1],'Syslog sender');
+  // The same with a date, a space and a time. A program with its process number behind the
+  // name tells it apart from "2026-03-01 10:00:00 worker started".
+  for(const m of text.matchAll(/^\d{4}-\d\d-\d\d[ T]\d\d:\d\d:\d\d(?:[.,]\d+)?(?: ?(?:Z|[+-]\d\d:?\d\d))? ([A-Za-z][\w.-]{1,62})(?= [A-Za-z][\w./-]{0,47}\[\d+\]:)/gm))if(!Lexicon.certain(m[1])&&!Roles.fixed(m[1]))value('HOST',at(m,1),m[1],'Syslog sender');
   rewritten(text,known,put);
   // The word after a classic syslog time is the sender, whatever program follows.
-  for(const m of text.matchAll(/^(?:<\d{1,3}>)?(?:Jan|Feb|Mar|Apr|May|Jun|Jul|Aug|Sep|Oct|Nov|Dec) {1,2}\d{1,2} \d\d:\d\d:\d\d ([A-Za-z][\w.-]{1,62})(?= [\w%<[])/gm))if(!Lexicon.certain(m[1])&&!Products.known(m[1])&&!Roles.object(m[1])&&!Roles.thing(m[1]))value('HOST',at(m,1),m[1],'Syslog sender');
+  for(const m of text.matchAll(/^(?:<\d{1,3}>)?(?:Jan|Feb|Mar|Apr|May|Jun|Jul|Aug|Sep|Oct|Nov|Dec) {1,2}\d{1,2} \d\d:\d\d:\d\d ([A-Za-z][\w.-]{1,62})(?= [\w%<[])/gm))if(!Lexicon.certain(m[1])&&!Products.known(m[1])&&!Roles.fixed(m[1])&&!Roles.thing(m[1]))value('HOST',at(m,1),m[1],'Syslog sender');
   // Cisco devices: optional sequence number, name, time, then %FACILITY-SEVERITY-CODE.
   for(const m of text.matchAll(/^(?:<\d{1,3}>)?(?:\d+: )?([A-Za-z][\w.-]{1,62})(?=: [*.]?(?:\w{3} {1,2}\d{1,2}|\d{4}-)[^%\r\n]{0,40}%[A-Z][A-Z\d_]*-\d-)/gm))value('HOST',at(m,1),m[1],'Syslog sender');
   // NetScaler: date, zone, name, packet engine. SonicWall: id=name sn=serial.
   for(const re of [/ \d\d:\d\d:\d\d GMT ([A-Za-z][\w.-]{1,62})(?= \d+-PPE-\d)|:\d\d:\d\d:\d\d GMT ([A-Za-z][\w.-]{1,62})(?= \d+-PPE-\d)/g,/(?<![\w.-])id=([A-Za-z][\w.-]{1,62})(?= sn=[\dA-F]{8,})/g])
    for(const m of text.matchAll(re)){const v=m[1]||m[2];value('HOST',m.index+m[0].length-v.length,v,'Appliance name')}
   // IIS and similar: date, time, name, address.
-  for(const m of text.matchAll(/^\d{4}-\d\d-\d\d[ T]\d\d:\d\d:\d\d(?:[.,]\d+)?Z? ([A-Za-z][\w.-]{1,62})(?= (?:\d{1,3}\.){3}\d{1,3}\b)/gm))if(Roles.nameLike(m[1])&&!Roles.object(m[1])&&!Roles.port(m[1]))value('HOST',at(m,1),m[1],'Name next to an address');
+  for(const m of text.matchAll(/^\d{4}-\d\d-\d\d[ T]\d\d:\d\d:\d\d(?:[.,]\d+)?Z? ([A-Za-z][\w.-]{1,62})(?= (?:\d{1,3}\.){3}\d{1,3}\b)/gm))if(Roles.nameLike(m[1])&&!Roles.fixed(m[1])&&!Roles.port(m[1]))value('HOST',at(m,1),m[1],'Name next to an address');
   SourceLayouts.each(text,value,put,protect,technical,facts.has);
  }
 
@@ -7492,7 +7615,8 @@ const LogMasker = (() => {
   const token = /\[[A-Z0-9]+_(?:IP)?\d{3,}\]/g;
 
   function scan(original, extra, policy) {
-    const source=LogFormats.flat(original),escapes=LogFormats.escapes(original);
+    // The rules read text, in which letters with a diacritic are plain letters.
+    const source=LogFormats.flat(original),text=LogFormats.fold(source),escapes=LogFormats.escapes(original);
     const matches = [];
     function record(match) {
       if (matches.length >= (policy.workspace ? 2000000 : 40000)) throw RangeError('Too many matches. Split the input.');
@@ -7516,7 +7640,7 @@ const LogMasker = (() => {
       matches.push(match);
     }
     function consider(type, start, end) {
-      const field = source.slice(start, end);
+      const field = text.slice(start, end);
       if (['USER','HOST','DOMAIN'].includes(type) && ip.parse(field)) return;
       if (type === 'USER' && /^[\w.%+-]+@[\w.-]+\.[a-z]{2,}$/i.test(field)) return;
       if (type === 'HOST') {
@@ -7539,10 +7663,10 @@ const LogMasker = (() => {
     }
     customers.each(source,policy.catalog,record);
     const fieldBarriers=[],eventFields=[];
-    SourceRules.each(source,policy.known,record,(a,b)=>fieldBarriers.push([a,b]),(a,b)=>eventFields.push([a,b]));
-    if (policy.extended) extended.scan(source,policy.known,record);
-    SecretRules.each(source,record);
-    PersonalRules.each(source,record);
+    SourceRules.each(text,policy.known,record,(a,b)=>fieldBarriers.push([a,b]),(a,b)=>eventFields.push([a,b]));
+    if (policy.extended) extended.scan(text,policy.known,record);
+    SecretRules.each(text,record);
+    PersonalRules.each(text,record);
     // A credential found anywhere in the project is redacted at every other position.
     for (const value of policy.secretValues||[]) {
       if (value.length<6) continue;
@@ -7550,7 +7674,7 @@ const LogMasker = (() => {
         if (!/[\p{L}\d]/u.test(source[at-1]||'') && !/[\p{L}\d]/u.test(source[at+value.length]||'')) record({type:'SECRET',start:at,end:at+value.length});
     }
     // Explicit vendor fields take precedence over guesses from surrounding prose.
-    for(const m of source.matchAll(/\b((?:tenant|company|customer|client|org(?:ani[sz]ation)?|klant)[ _-]?(?:name|naam|display[ _-]?name)|(?:firewall|fw|device|gateway)[ _-]?(?:name|hostname)|(?:device|firewall)[ _-]?serial(?:[ _-]?number)?)["']?[ \t]*[:=][ \t]*(?:"([^"\r\n]{2,96})"|'([^'\r\n]{2,96})'|([\p{L}\d][\p{L}\d_.-]{1,95}))/giu)){
+    for(const m of text.matchAll(/\b((?:tenant|company|customer|client|org(?:ani[sz]ation)?|klant)[ _-]?(?:name|naam|display[ _-]?name)|(?:firewall|fw|device|gateway)[ _-]?(?:name|hostname)|(?:device|firewall)[ _-]?serial(?:[ _-]?number)?)["']?[ \t]*[:=][ \t]*(?:"([^"\r\n]{2,96})"|'([^'\r\n]{2,96})'|([\p{L}\d][\p{L}\d_.-]{1,95}))/giu)){
       const val=m[2]||m[3]||m[4],start=m.index+m[0].length-val.length-(m[4]?0:1);
       // "deviceName" in JSON is an endpoint, "device_name" and "Device Name" a firewall.
       const type=/serial/i.test(m[1])?'SERIAL':/^device(?:Name|Hostname)$/.test(m[1])?'HOST':/^(?:firewall|device|fw|gateway)/i.test(m[1])?'FIREWALL':'ORG';
@@ -7564,12 +7688,12 @@ const LogMasker = (() => {
           record({type:'SERIAL',start,end:start+m[1].length,field:'Device serial'});
       }
     }
-    for(const m of source.matchAll(/\b(?:account|user|gebruiker)\s+([\w.%-]{2,64})(?=\s+(?:authenticated|logged (?:in|on|out)|signed in|failed to|heeft zich|is ingelogd)\b)/gi)){
+    for(const m of text.matchAll(/\b(?:account|user|gebruiker)\s+([\w.%-]{2,64})(?=\s+(?:authenticated|logged (?:in|on|out)|signed in|failed to|heeft zich|is ingelogd)\b)/gi)){
       const start=m.index+m[0].length-m[1].length;
       if(!/^(?:name|status|login|account|user|authentication)$/i.test(m[1]))consider('USER',start,start+m[1].length);
     }
-    const schema = soc.scan(source);
-    const xdr=XDR.scan(source);
+    const schema = soc.scan(text);
+    const xdr=XDR.scan(text);
     for(const m of source.matchAll(/\b(?:password|passwd|api[_-]?key|client_secret|access_token|secret|token)\b[ \t]*[:=][ \t]*""([^"\r\n]+)""/gi)){
       const end=m.index+m[0].length-2;
       record({type:'SECRET',start:end-m[1].length,end});
@@ -7582,7 +7706,7 @@ const LogMasker = (() => {
       if(['firewall','serial'].includes(f.category))record({type:f.category.toUpperCase(),start:f.start,end:f.end,field:f.label});
       else consider(f.category.toUpperCase(),f.start,f.end);
     }
-    formats.csv(source,(t,a,b)=>{if(!xdr.inRow(a,b)||t==='SECRET')consider(t,a,b)});
+    formats.csv(text,(t,a,b)=>{if(!xdr.inRow(a,b)||t==='SECRET')consider(t,a,b)});
     for(const m of source.matchAll(/(?<![\w.-])(?:desktop-[a-z0-9]{4,20}|laptop-[a-z0-9]{4,20}|kiosk[-_]?\d{1,6})(?![\w.-])/gi))
       if(!/(?:user(?:name)?|account|org|company|customer)["' \t]*[:=]["' \t]*$/i.test(source.slice(Math.max(0,m.index-40),m.index)))
         consider('HOST',m.index,m.index+m[0].length);
@@ -7595,7 +7719,7 @@ const LogMasker = (() => {
       }
     }
     for (const [type, pattern] of rules) {
-      for (const hit of source.matchAll(pattern)) {
+      for (const hit of text.matchAll(pattern)) {
         const value = hit[1] ?? hit[0];
         const quoted = /^["']/.test(value);
         const trim = quoted ? 1 : 0;
@@ -7605,18 +7729,18 @@ const LogMasker = (() => {
         consider(type, start, end);
       }
     }
-    const info=IC.inspect(source);
+    const info=IC.inspect(text);
     for(const f of eventFields)fieldBarriers.push(f);
     eventFields.sort((a,b)=>a[0]-b[0]);
     const inEventField=(a,b)=>{let l=0,h=eventFields.length;while(l<h){const m=(l+h)>>1;if(eventFields[m][1]<=a)l=m+1;else h=m}return l<eventFields.length&&eventFields[l][0]<b};
     // Standalone FQDNs can start with technical words like vpn or dns.
-    for(const m of source.matchAll(/(?<![\w.@-])(?:[a-z\d](?:[a-z\d-]{0,61}[a-z\d])?\.){2,}[a-z]{2,63}(?![\w.-]|\.\w)/gi)){
+    for(const m of text.matchAll(/(?<![\w.@-])(?:[a-z\d](?:[a-z\d-]{0,61}[a-z\d])?\.){2,}[a-z]{2,63}(?![\w.-]|\.\w)/gi)){
       if(m[0].length>253||/\.(?:exe|dll|log|xml|json|txt|csv|bat|cmd|conf|yaml|js|py|ps1|zip|gz|html|sys|bin|ini|sh|pdf)$/i.test(m[0])||!DomainNames.real(m[0])||inEventField(m.index,m.index+m[0].length))continue;
       info.hits.push({type:'DOMAIN',start:m.index,end:m.index+m[0].length,key:'FQDN'});
     }
     // Messages in another notation, read as the original text by the rules and the models.
     // Planning and processing both take this path, so both see the same pieces.
-    const inner=policy.depth>2?null:LogFormats.unpack(original),gaps=[],predicted=[];
+    const inner=policy.depth>4?null:LogFormats.unpack(original),gaps=[],predicted=[];
     if(inner){
       const missed=[];
       for(const s of scan(inner.text,[],{...policy,additional:null,coverage:null,templates:policy.templates||policy.coverage?.templates,gaps:missed,depth:(policy.depth||0)+1,reportML:null})){
@@ -7717,7 +7841,7 @@ const LogMasker = (() => {
           if(/^\[\d+\]/.test(after)&&/(?:^|\s)$/.test(before))return false;
           // A rule, job, release or interface keeps its name, whatever a model says.
           const one=/^[\w.-]+$/.test(v)&&/[\d_.-]/.test(v);
-          if(Products.known(v)||one&&(Roles.port(v)||Roles.object(v)||Roles.labelled(before,after)&&!placeOf(before)))return false;
+          if(Products.known(v)||one&&(Roles.port(v)||(placeOf(before)?Roles.fixed(v):Roles.object(v)||Roles.labelled(before,after))))return false;
           // Capitals and field names in a log are words of the log.
           if(['PERSON','ORG','LOCATION'].includes(c.type)&&words.length===1&&(/^[A-Z]{4,}$/.test(v)&&(Lexicon.certain(v)||/VPN|SSL|LDAP|SAML|DHCP|HTTP/.test(v))||/^(?:CET|CEST|UTC|GMT|EST|PST|MET)$/.test(v)||Roles.field(v)&&!placeOf(before)))return false;
           if(words.every(w=>w.length===1||/^\d+$/.test(w)||Lexicon.strict(w))){
@@ -7863,11 +7987,19 @@ const LogMasker = (() => {
     let end=0;
     return spans.filter(s=>{
       if(source!==original){while(s.start<s.end&&/\s/.test(source[s.start]))s.start++;while(s.end>s.start&&/\s/.test(source[s.end-1]))s.end--}
-      const ok=escapes.fit(s);s.start=Math.max(s.start,end);if(!ok||s.start>=s.end)return false;end=s.end;return true});
+      const ok=escapes.fit(s);s.start=Math.max(s.start,end);if(!ok||s.start>=s.end)return false;
+      // What is left of a value may be nothing but quotes and brackets.
+      if(s.type!=='SECRET'&&s.type!=='CUSTOM'&&!s.hex&&!/[\p{L}\d]/u.test(original.slice(s.start,s.end)))return false;
+      end=s.end;return true});
   }
 
-  // True for an unquoted scalar after a JSON key. Its label needs quotes to stay valid.
-  const jsonNumber=(source,start)=>/^-?\d/.test(source.slice(start,start+2)) && /(?<!\\)"\s*:\s*$/.test(source.slice(Math.max(0,start-48),start));
+  // An unquoted scalar after a JSON key needs a label with quotes to stay valid. Inside a
+  // JSON string these quotes are escaped once per level.
+  const jsonNumber=(source,start,escapes)=>{
+    if (!/^-?\d/.test(source.slice(start,start+2))) return '';
+    const m=/(\\*)"\s*:\s*$/.exec(source.slice(Math.max(0,start-48),start));
+    return !m?'':!m[1]?'"':2**escapes.depth(start)-1===m[1].length?m[1]+'"':'';
+  };
 
   // Detection only. The caller can combine spans across files before masking.
   function find(source, extra = [], policy = {}) {
@@ -7887,10 +8019,10 @@ const LogMasker = (() => {
     const reserved = state.reserved || new Set(source.match(token));
     const counters = state.counters || new Map();
     const labels = state.labels || new Map();
-    const networks = state.networks || new Map();
+    const networks = state.networks || new Map(), escapes = LogFormats.escapes(source);
     for (const span of spans) {
       const { type, start, end, hex } = span;
-      span.quoted = jsonNumber(source, start);
+      span.quoted = jsonNumber(source, start, escapes);
       if (type === 'SECRET') { span.label = '[REDACTED]'; continue; }
       const value = source.slice(start, end);
       const canonical = span.client || hex || span.canon || (type==='MAC' ? value.toLowerCase().replace(/[^\da-f]/g,'') : ['USER','HOST','FIREWALL','DOMAIN','EMAIL','GUID','SID'].includes(type) ? value.toLowerCase() : value);
@@ -7921,7 +8053,7 @@ const LogMasker = (() => {
   function restore(text, mapping) {
     if (mapping.quoted?.size) {
       let i=0;
-      text=text.replace(/"?(\[[A-Z0-9]+_(?:IP)?\d{3,}\])"?/g,(all,k)=>mapping.has(k)&&mapping.quoted.has(i++) ? k : all);
+      text=text.replace(/(?:\\*")?(\[[A-Z0-9]+_(?:IP)?\d{3,}\])(?:\\*")?/g,(all,k)=>mapping.has(k)&&mapping.quoted.has(i++) ? k : all);
     }
     const positions = new Map();
     return text.replace(token, label => {
@@ -7983,7 +8115,7 @@ const Positions=(()=>{
  const particle=/^(?:van|de|der|den|het|ter|ten|te|el|al|von|la|le|di|da|'t)$/i;
  const token=/(?<![\p{L}\d_.@\\/$%&-])[\p{L}][\p{L}\d_-]*(?:\.[\p{L}\d_-]+)*(?![\p{L}\d_@\\]|\.[\p{L}\d]|\s?=(?!=)|["']\s*:)/gu;
  // Text that may be a name when its place asks for one.
- const fits=v=>v.length>1&&v.length<64&&!Lexicon.certain(v)&&!Roles.object(v)&&!Roles.port(v)&&!/^[A-Z]+(?:_[A-Z]+)+$/.test(v)&&!/\.(?:exe|dll|sys|log|txt|xml|json|csv|conf|cfg|sh|ps1|py|js|service|socket|timer)$/i.test(v);
+ const fits=v=>v.length>1&&v.length<64&&!Lexicon.certain(v)&&!Roles.fixed(v)&&!Roles.port(v)&&!/^[A-Z]+(?:_[A-Z]+)+$/.test(v)&&!/\.(?:exe|dll|sys|log|txt|xml|json|csv|conf|cfg|sh|ps1|py|js|service|socket|timer)$/i.test(v);
  function finder(spans){
   const list=spans.map(s=>[s.start,s.end]).sort((a,b)=>a[0]-b[0]);
   return (a,b)=>{let l=0,h=list.length;while(l<h){const m=(l+h)>>1;if(list[m][1]<=a)l=m+1;else h=m}return l<list.length&&list[l][0]<b};
@@ -8195,7 +8327,7 @@ const Entities=(()=>{
    if(/[\d_.-]/.test(k)&&/[a-z\d]{3}/.test(k)?k.length>=4:k.length>=5&&!IC.isWord(k))single.set(k,type);
    // An ordinary word in a named field, such as user=paprika. Repeated only in that spelling,
    // and never for the words that every log uses.
-   else if(sure&&k.length>=3&&['USER','HOST','FIREWALL'].includes(type)&&!Lexicon.certain(v)&&!Roles.object(v))exact.set(v,type);
+   else if(sure&&k.length>=3&&['USER','HOST','FIREWALL'].includes(type)&&!Lexicon.certain(v)&&!Roles.fixed(v))exact.set(v,type);
    return true;
   };
   evidence.forEach(([t,v,kind])=>{if(!learn(t,v,kind==='sure')&&['PERSON','ORG'].includes(t)&&policy[t]!==false&&phrase.test(v)&&v.length>=6)phrases.set(v,t)});
@@ -8259,6 +8391,8 @@ const OutputVerifier=(()=>{
   if(words.every(w=>codes.test(w)||Lexicon.known(w))||/^(?:us|eu|ap|sa|ca|me|af|il)-[a-z]+-\d$/.test(t))return null;
   return /^(?:[a-z]+)$/.test(m[1])&&m[2].length>=3?'account':'host';
  }
+ // Two letters that start no Dutch or English word, and the ones that do.
+ const initial=/^(?:[bcdfghjklmnpqrstvwxz]{2}|[aeiou]{2})/,begin=/^(?:b[lr]|c[hlr]|d[rw]|f[lr]|g[hlnr]|k[hlnr]|p[flhrs]|qu|r[h]|s[chjklmnpqtw]|t[hrsw]|v[lr]|w[hr]|zw|a[aeiu]|e[aeiu]|i[eo]|o[aeiou]|u[i])/;
  function scan(text){
   const out=[],named=[],facts=[];
   Fields.each(text,f=>{named.push(f);if(Roles.field(f.key)?.technical&&!/\s/.test(f.value.trim()))facts.push([f.start,f.start+f.value.length])});
@@ -8306,6 +8440,19 @@ const OutputVerifier=(()=>{
    if(!kind||!/^(?:svc|adm|sa|ext)[-_.][a-z]/i.test(m[0])&&(Roles.object(m[0])||Roles.port(m[0])||fact(m.index))||/^\s*(?:=|"\s*:)/.test(text.slice(end,end+8))||Roles.labelled(text.slice(Math.max(0,m.index-48),m.index),text.slice(end,end+24)))continue;
    add('medium',kind==='host'?'Possible device name':'Possible account name',m.index,end);
   }
+  // The form of a name in a place that says nothing about it, while its words do not belong
+  // to the vocabulary of logs. Nobody but the reader can decide what it is.
+  for(const m of text.matchAll(/(?<![\w.@\\/$%&=?\[-])[A-Za-z]\w*(?:[-_]\w+)*(?![\w@\\(-]|\.\w|\s?=(?!=)|["']\s*:)/g))
+   if(/\d/.test(m[0])&&Roles.doubtful(m[0])&&!fact(m.index)&&!Roles.labelled(text.slice(Math.max(0,m.index-48),m.index),text.slice(m.index+m[0].length,m.index+m[0].length+24)))add('medium',Roles.accountLike(m[0])?'Possible account name':'Possible device name',m.index,m.index+m[0].length);
+  // An initial in front of a surname makes a beginning that no word has: mvos, tloof.
+  for(const row of text.matchAll(/[^\r\n\u2028]+/g)){
+   if(row[0].length>2000)continue;
+   for(const m of row[0].matchAll(/(?<![\w[\].@\\/$%&=:"'-])([a-z])([a-z]{3,13})\d{0,3}(?![\w=(@\\/-]|\.\w|["']?\s*[:=])/g)){
+    const v=m[1]+m[2];
+    if(!initial.test(v)||begin.test(v)||!/^(?:[aeiou]|(?:sch|[bcdfgkpt][lr]|s[cklmnptw]|[bcdfghjklmnprstvwz]|ch|gh|kn|ph|qu|sh|th|tw|zw|vl|vr|wr|wh)[aeiouy])/.test(m[2])||!/[aeiouy][a-z]*[bcdfghjklmnpqrstvwxz]/.test(m[2])||Lexicon.known(v)||Lexicon.certain(m[2])||Products.known(v)||Roles.thing(v)||Roles.field(v))continue;
+    if((row[0].match(/(?<![\w=])[a-z]{2,}(?![\w=])/gi)||[]).length>3||/\b(?:by|door|for|voor|as|als|user|account|session|sessie|login) $/i.test(row[0].slice(0,m.index)))add('medium','Possible account name',row.index+m.index,row.index+m.index+m[0].length);
+   }
+  }
   // Two capitalised words with a number, such as CopperDesk7, and a role with a number.
   for(const m of text.matchAll(/(?<![\w.@\\/$%&=:#-])(?:(?:[A-Z][a-z]{2,}){2,3}\d{1,3}|(?:bkp|backup|mail|web|db|app|term|vpn|srv|file|print|prn|rds|sql|mon|ldap|proxy|kiosk|kassa|balie|cam|nas|host|server)-?\d{1,3})(?![\w@\\-]|\.\w)/g))if(!fact(m.index)&&!Products.known(m[0])&&!Roles.object(m[0])&&!Roles.labelled(text.slice(Math.max(0,m.index-48),m.index),text.slice(m.index+m[0].length,m.index+m[0].length+24)))add('medium','Possible device name',m.index,m.index+m[0].length);
   // "* mbos: account re-enabled": who or what a line of a list is about.
@@ -8336,7 +8483,7 @@ const OutputVerifier=(()=>{
   }
   // Places that ask for a name. An ordinary word may be one there, so only the words that
   // every log uses are left out, and names that say they are a rule, a job or a release.
-  const readable=v=>v.length>1&&!Products.known(v)&&!/\.(?:exe|dll|sys|service|socket|sh|ps1|py|js)$/i.test(v)&&!Lexicon.certain(v)&&!Roles.object(v)&&!Roles.port(v)&&!/^[\d.,:%+-]+$/.test(v)&&!/^(?:localhost|any|all|self|other|yes|no|none|null|unknown|n\/a|mobile|tablet|phone|browser)$/i.test(v);
+  const readable=v=>v.length>1&&!Products.known(v)&&!/\.(?:exe|dll|sys|service|socket|sh|ps1|py|js)$/i.test(v)&&!Lexicon.certain(v)&&!Roles.fixed(v)&&!Roles.port(v)&&!/^[\d.,:%+-]+$/.test(v)&&!/^(?:localhost|any|all|self|other|yes|no|none|null|unknown|n\/a|mobile|tablet|phone|browser)$/i.test(v);
   for(const f of named){
    const role=Roles.field(f.key),v=f.value.trim(),first=(/^[^\s,;()[\]]+/.exec(v)||[''])[0].replace(/[.:]+$/,''),start=f.start+f.value.indexOf(v);
    if(!first||v[0]==='['||/[\\/=<>{}]/.test(first)||/^[\da-f-]{24,}$/i.test(first)||f.loose&&first.length<v.length&&!/[\d-]/.test(first))continue;
@@ -8351,9 +8498,9 @@ const OutputVerifier=(()=>{
   for(const h of Positions.hints(text))add('medium',h.type==='USER'?'Possible account name':'Possible device name',h.start,h.end);
 
   // A cue word followed by something that is not an ordinary word.
-  const unknown=v=>v.length>2&&!Products.known(v)&&!Roles.object(v)&&!Roles.port(v)&&!/\.(?:exe|dll|sys|service|socket|sh|ps1|py|js)$/i.test(v)&&/[a-z]/i.test(v)&&!Lexicon.known(v)&&!v.split(/[-_.]/).every(p=>!p||/^\d+$/.test(p)||codes.test(p)||Lexicon.known(p));
+  const unknown=v=>v.length>2&&!Products.known(v)&&!Roles.fixed(v)&&!Roles.port(v)&&!/\.(?:exe|dll|sys|service|socket|sh|ps1|py|js)$/i.test(v)&&/[a-z]/i.test(v)&&!Lexicon.known(v)&&!v.split(/[-_.]/).every(p=>!p||/^\d+$/.test(p)||codes.test(p)||Lexicon.known(p));
   each('high','Account after a cue word',/\b(?:account|gebruiker|user(?:name)?|login|inlog|owner|eigenaar|sudo:|for user|logname)[ \t]*[:=]?[ \t]+["']?([A-Za-z][\w.-]*[\w$])(?!\S*[=(\\\[])/gi,unknown);
-  each('medium','Device after a cue word',/\b(?:host|server|laptop|werkstation|workstation|computer|machine|toestel|systeem|device|vm|processing|towards|richting|isolated|geïsoleerd)[ \t]*[:=(]{0,2}[ \t]*["']?([A-Za-z][\w.-]*\w)(?!\S*[=(\\\[])/gi,unknown);
+  each('medium','Device after a cue word',/\b(?:host|server|laptop|werkstation|workstation|computer|machine|toestel|systeem|device|vm|processing|towards|richting|isolated|ge[ïi]soleerd)[ \t]*[:=(]{0,2}[ \t]*["']?([A-Za-z][\w.-]*\w)(?!\S*[=(\\\[])/gi,unknown);
   // Identity fields in JSON and key=value text whose value is still readable.
   each('high','Readable identity field',/["']?\b(?!(?:file|process|event|rule|policy|service|app|application|product|module|method|function|operation|task|schema|field|param|class|image|alert|signature|template|log|feature|resource_?group|display|activity|region|zone|workload|provider|os|agent_?type|user_?agent|user_?type|client_?app|device_?type|host_?type)\w*["']?[ \t]*[:=])(?:\w*(?:user|account|owner|caller|hostname|host|computer|machine|devicename|customer|klant|tenant|company|bedrijf|person|bucket|dnsdomain|upnsuffix|ntdomain|city|stad)(?:_?name)?|vm|creds?|contact|melder|aanvrager)["']?[ \t]*[:=][ \t]*["']?([A-Za-z\u00c0-\u024f][^"',;|\r\n\t{}\[\]=]{1,60})(?=["',;|\r\n\t}]|$|\s+\w+=)/gi,v=>!/^(?:true|false|null|none|unknown|n\/a|success\w*|failed|failure|local\w*|remote\w*)$/i.test(v.trim())&&v.trim().split(/\s+/).some(unknown));
 
@@ -8392,9 +8539,13 @@ const OutputVerifier=(()=>{
 const KnownSource=(()=>{
  const time=/\d{4}[-/.]\d{1,2}[-/.]\d{1,2}(?:[T ]\d{1,2}:\d\d(?::\d\d)?(?:[.,]\d+)?)?(?:\s?(?:Z|UTC|GMT|CES?T|[+-]\d\d:?\d\d))?|\b\d{1,2}[-/.]\d{1,2}[-/.]\d{2,4}\b|\b(?:Mon|Tue|Wed|Thu|Fri|Sat|Sun),?\s|\b(?:Jan|Feb|Mar|Apr|May|Jun|Jul|Aug|Sep|Oct|Nov|Dec)[a-z]*\.? {1,2}\d{1,2}(?:,? \d{4})?|\b\d{1,2}:\d\d(?::\d\d)?(?:[.,]\d+)?(?:\s?[AP]M|Z)?/g;
  const label=/\[(?:[A-Z0-9]+_(?:IP)?\d{3,}|REDACTED)\]/g;
- const literal=/^(?:|true|false|null|none|yes|no|ja|nee|on|off|n\/a|-|unknown|onbekend)$/i;
+ const literal=/^(?:|true|false|null|none|yes|no|ok|ja|nee|on|off|up|n\/a|-|unknown|onbekend)$/i;
  // Text that cannot be a name: every word belongs to the vocabulary of logs.
  const plain=v=>v.replace(label,' ').split(/[^\p{L}\d]+/u).every(w=>!w||/^\d/.test(w)||w.length<2||Lexicon.certain(w)||Products.certain(w));
+ // What may stand between the name of a field and its value.
+ const joined=/^s?["'\s:=>[({<]*(?:(?:value|val|content)\s*=\s*["'])?$/i;
+ // A label that holds only a part of a name: [HOST_001]-78, j[USER_002].
+ const torn=/\[(?:HOST|FIREWALL|USER|PERSON|ORG|CLIENT|EMAIL|DOMAIN)_\d{3,}\][-_]?[\p{L}\d]|(?<!\\|[\p{L}\d])(?:[\p{L}\d]{2,}|(?!\\)[\p{L}\d])\[(?:HOST|FIREWALL|USER|PERSON|ORG|CLIENT|EMAIL|DOMAIN)_\d{3,}\]/u;
  function field(f){
   const v=f.value.replace(label,'').trim();
   if(!/\p{L}/u.test(v)||literal.test(v))return true;
@@ -8402,26 +8553,23 @@ const KnownSource=(()=>{
   if(role&&!role.technical)return false;
   if(plain(v))return !!role;
   // The name of a rule or a job is only explained in a field for rules and jobs.
-  return !!role&&/^[\w.:+-]+$/.test(v)&&(Roles.port(v)||Products.known(v)||Roles.object(v)&&Roles.kindOfThing(f.key));
+  return !!role&&/^[\w.:+-]+$/.test(v)&&(Roles.port(v)||Products.known(v)||Roles.fixed(v)&&Roles.kindOfThing(f.key));
  }
  // The first line that is not explained, or 0.
  function firstUnknown(text,depth=0){
   const done=[];
   const put=(a,b)=>{if(b>a)done.push([a,b])};
+  // The name of a field belongs to the value right behind it: key="x", <key>x, "key":["x".
+  // A name further away belongs to another value, and what lies between is not explained.
   const accept=f=>{
-   const start=f.start,end=start+f.value.length;
-   if(field(f)){
-    // The key in front belongs to the field.
-    const before=text.slice(Math.max(0,start-80),start),key=before.lastIndexOf(f.key);
-    put(key<0?start:start-before.length+key,end);
-   }
+   if(!field(f))return;
+   const start=f.start,before=text.slice(Math.max(0,start-80),start),name=f.inner||f.key,key=before.toLowerCase().lastIndexOf(name.toLowerCase());
+   put(key>=0&&joined.test(before.slice(key+name.length))?start-before.length+key:start,start+f.value.length);
   };
   Fields.each(text,accept);
-  // A header explains itself when every column is classified.
-  const columns=new Set();
-  Fields.table(text,f=>{columns.add(f.key);accept({...f,key:f.key})});
-  const head=new Set([...columns].flatMap(c=>c.match(/[\p{L}][\p{L}\d_.-]*/gu)||[]));
-  const inner=depth<3&&LogFormats.unpack(text);
+  // A cell only explains itself. The name of a column is judged on its own.
+  Fields.table(text,f=>{if(field(f))put(f.start,f.start+f.value.length)},c=>{if(Roles.field(c.key)||plain(c.key))put(c.start,c.start+c.key.length)});
+  const inner=depth<5&&LogFormats.unpack(text);
   if(inner&&!firstUnknown(inner.text,depth+1))for(const [a,b] of inner.ranges)put(a,b);
   // A field that holds nothing but a label.
   for(const m of text.matchAll(/[A-Za-z][\w.-]{0,60}["']?\s*[:=]\s*["'(<]?(?=\[(?:[A-Z0-9]+_(?:IP)?\d{3,}|REDACTED)\])/g))put(m.index,m.index+m[0].length);
@@ -8435,10 +8583,8 @@ const KnownSource=(()=>{
    const from=row.index,to=from+row[0].length;let rest='',at=from;
    while(k<done.length&&done[k][1]<=from)k++;
    for(let i=k;i<done.length&&done[i][0]<to;i++){if(done[i][0]>at)rest+=text.slice(at,done[i][0]);rest+=' ';at=Math.max(at,Math.min(to,done[i][1]))}
-   rest=(rest+text.slice(at,to)).replace(label,' ').replace(time,' ').replace(/<\/?[A-Za-z][\w:.-]*|\\[nrt"]/g,' ');
-   // The header of a table.
-   const words=rest.match(/[\p{L}][\p{L}\d_.-]*/gu)||[];
-   if(words.length&&!words.every(w=>w.length<2||literal.test(w)||head.has(w)))return number;
+   rest=(rest+text.slice(at,to)).replace(label,' ').replace(time,' ').replace(/<\/?[A-Za-z][\w:.-]*(?:\s+(?:[Nn]ame|[Kk]ey|[Ff]ield|[Ii][Dd])(?=\s*=))?|\\[nrt"]/g,' ');
+   if((rest.match(/[\p{L}][\p{L}\d_.-]*/gu)||[]).some(w=>w.length>1&&!literal.test(w))||torn.test(row[0]))return number;
   }
   return 0;
  }
@@ -8522,13 +8668,13 @@ const Review=(()=>{
     visible.push({start:length,end:length+value.length,type:s.type});add(value);return;
    }
    if(s.ml)learned.push({engine:s.engine,start:s.start,end:s.end,output:length,label:s.label,score:s.score});
-   // An unquoted JSON number needs a quoted label. Restore removes only these quotes.
+   // An unquoted JSON number needs a quoted label, with escapes inside a JSON string. Restore removes only these quotes.
    if(s.type!=='SECRET'){
     if(s.quoted)quoted.push(reversible);reversible++;
     const list=pairs.get(s.label);if(list)list.push(value);else pairs.set(s.label,[value]);
    }
    counts[s.type]=(counts[s.type]||0)+1;kept.push(s);
-   add(s.quoted?'"'+s.label+'"':s.label);
+   add(s.quoted+s.label+s.quoted);
   });
   add(source.slice(at));
   const text=chunks.join('');
@@ -8550,7 +8696,7 @@ const OutputCheck=(()=>{
  // context: {visible, keep, dictionary, secrets, catalog, off}. dictionary maps masked
  // values in lower case to their type.
  function run(finished,context={}){
-  const text=LogFormats.flat(finished);
+  const text=LogFormats.flat(finished),folded=LogFormats.fold(text);
   const {visible=[],keep=null,dictionary=new Map(),secrets=new Set(),catalog=null,off=()=>false}=context;
   const lines=[0];for(let i=text.indexOf('\n');i>=0;i=text.indexOf('\n',i+1))lines.push(i+1);
   const groups=new Map(),taken=[];
@@ -8589,8 +8735,8 @@ const OutputCheck=(()=>{
   const seen=[],verify=(part,place,depth)=>{
    // Messages in another notation are read as the original text. What surrounds them is
    // read here, so a sentence in a cell is not judged twice.
-   const inner=depth<3&&LogFormats.unpack(part),own=inner?inner.ranges:[];
-   for(const f of OutputVerifier.scan(LogFormats.flat(part))){
+   const inner=depth<5&&LogFormats.unpack(part),own=inner?inner.ranges:[];
+   for(const f of OutputVerifier.scan(LogFormats.fold(LogFormats.flat(part)))){
     if(f.level!=='critical'&&hits(own,f.start,f.end)&&own[placeIn(own,f.start)][0]<=f.start)continue;
     const p=place(f.start,f.end);if(p)seen.push({...f,start:p[0],end:p[1]});
    }
@@ -8610,18 +8756,18 @@ const OutputCheck=(()=>{
   }
   if(catalog)CustomerNames.each(text,catalog,m=>{if(!/\[[A-Z0-9]+_\d*$/.test(text.slice(Math.max(0,m.start-12),m.start)))flag('high','Known customer',m.start,m.end,'CLIENT')});
   // Fixed formats and named fields, read back from the output.
-  const technical=XDR.scan(text);
+  const technical=XDR.scan(folded);
   for(const m of text.matchAll(/(?<![\w:])(?=[\da-f]{0,4}:)[\da-f:.]{4,45}(?![\w:])/gi)){const a=LogMasker.parseIP(m[0]);if(a&&!technical.inTech(m.index,m.index+m[0].length))flag('high','IP address',m.index,m.index+m[0].length,a.scope)}
-  IdentityRules.scan(text,null,m=>{if(m.type==='SECRET')flag('critical','Readable credential',m.start,m.end,'SECRET');else flag('high',kinds[m.type]||m.type,m.start,m.end,m.scope||m.type)});
+  IdentityRules.scan(folded,null,m=>{if(m.type==='SECRET')flag('critical','Readable credential',m.start,m.end,'SECRET');else flag('high',kinds[m.type]||m.type,m.start,m.end,m.scope||m.type)});
   for(const m of text.matchAll(/\b(?:password|secret|authorization|access_token|api[_-]?key|client_secret)["']?[ \t]*[:=][ \t]*("[^"\r\n]*"|'[^'\r\n]*'|(?:bearer|basic)[ \t]+[^\s,;}"']+|[^\s,;}]+)/gi)){
    const v=m[1].replace(/^["']|["'\\]+$/g,'');
    if(/^(?:null|true|false|\d{1,2}|\*+|\$[\w({].*|%\w+%|<[^>]*>)$/i.test(v)||/\[REDACTED\]/.test(v)||v.length<3||Lexicon.known(v))continue;
    flag('critical','Readable credential',m.index+m[0].length-m[1].length,m.index+m[0].length,'SECRET');
   }
-  SourceRules.each(text,null,m=>flag('high',kinds[m.type]||'Readable identity field',m.start,m.end,m.scope||m.type),()=>{},()=>{});
-  for(const h of IC.inspect(text).hits)if(!Roles.field(h.key)?.technical)flag('medium',kinds[h.type]||h.type,h.start,h.end,h.type);
+  SourceRules.each(folded,null,m=>flag('high',kinds[m.type]||'Readable identity field',m.start,m.end,m.scope||m.type),()=>{},()=>{});
+  for(const h of IC.inspect(folded).hits)if(!Roles.field(h.key)?.technical)flag('medium',kinds[h.type]||h.type,h.start,h.end,h.type);
   // Layouts that a vendor parser could not follow are worth knowing, but are no leak.
-  for(const f of SocFields.scan(text).issues)flag('info',f.label,f.start,Math.min(text.length,f.start+1));
+  for(const f of SocFields.scan(folded).issues)flag('info',f.label,f.start,Math.min(text.length,f.start+1));
   return [...groups.values()].sort((a,b)=>severityOrder.indexOf(a.severity)-severityOrder.indexOf(b.severity)||b.count-a.count);
  }
  return {run};
@@ -8791,7 +8937,7 @@ const CaseTools = (() => {
     for(const key of [...workspace.labels.keys()])if(lower.has(key.slice(key.indexOf('/')+1).toLowerCase()))workspace.labels.delete(key);
     const notes=docs.map(text=>/\b(?:amsi_event|script_engine\s*:|script_block\s*:)/i.test(text)?['Review embedded script literals for sensitive values before sharing']:[]);
     if(options.secretValues.size&&!options.reserved)notes[0].push('A credential was reused elsewhere in this project. Every match is redacted');
-    const plain=s=>({type:s.type,start:s.start,end:s.end,label:s.label,quoted:!!s.quoted,field:s.field,agreement:s.agreement,scope:s.scope,origin:s.origin,ml:s.detector==='ner',engine:s.engine||'Context',score:s.score,sure:!!s.sure,hex:s.hex});
+    const plain=s=>({type:s.type,start:s.start,end:s.end,label:s.label,quoted:s.quoted||'',field:s.field,agreement:s.agreement,scope:s.scope,origin:s.origin,ml:s.detector==='ner',engine:s.engine||'Context',score:s.score,sure:!!s.sure,hex:s.hex});
     return {spans:spans.map(list=>list.map(plain)),notes,secrets:[...all],seed:{labels:[...workspace.labels],networks:[...workspace.networks],counters:[...workspace.counters]}};
   }
   // Is a credential still readable or reversible outside its own spans?
