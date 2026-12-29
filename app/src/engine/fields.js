@@ -4,12 +4,16 @@
 const Fields=(()=>{
  const generic=/^(?:name|naam|id|handle|value|waarde|label|alias|code|login|display_?name|short_?name|host_?name)$/i;
  // The name of a list is the name of its members: users, policies.
- const member=k=>k.replace(/(?<=[a-z]{3})ies$/,'y').replace(/(?<=[a-z]{3})(?<!s)s$/,'');
+ const member=k=>k.replace(/(?<=id|Id|ID|nr|Nr)s$/,'').replace(/(?<=[a-z]{3})ies$/,'y').replace(/(?<=[a-z]{3})(?<!s)s$/,'');
  function json(text,visit){
   for(const m of text.matchAll(/"([^"\\\r\n]{1,64})"\s*:\s*(?:"((?:[^"\\]|\\.)*)"|\[((?:\s*"(?:[^"\\]|\\.)*"\s*,?){1,200})\s*\])/g)){
    if(m[2]!==undefined){visit({key:m[1],value:m[2],start:m.index+m[0].length-1-m[2].length});continue}
    const base=m.index+m[0].lastIndexOf(m[3]);
    for(const x of m[3].matchAll(/"((?:[^"\\]|\\.)*)"/g))visit({key:member(m[1]),value:x[1],start:base+x.index+1});
+  }
+  // A list of numbers: "present":[704188,58123].
+  for(const m of text.matchAll(/"([^"\\\r\n]{2,64})"\s*:\s*\[((?:\s*(?:\d{4,18}|"\d{4,18}")\s*,?){1,200})\s*\]/g)){
+   const base=m.index+m[0].lastIndexOf(m[2]);for(const x of m[2].matchAll(/(?<!")\b\d{4,18}\b(?!")/g))visit({key:member(m[1]),value:x[0],start:base+x.index,number:true});
   }
   // A number without quotes. Only an account or a customer can be one.
   for(const m of text.matchAll(/"([^"\\\r\n]{2,64})"\s*:\s*(\d{4,18})(?=\s*[,}\]])/g))visit({key:m[1],value:m[2],start:m.index+m[0].length-m[2].length,number:true});

@@ -120,6 +120,7 @@ const SourceRules=(()=>{
    // No machine is called import-stage.log. A collector or a sensor can be a program, which
    // has a name of technical words.
    if(Roles.file(v)&&!DomainNames.real(v)||soft&&(Roles.term(v)||Roles.fixed(v)&&!Roles.foreign(v)))return false;
+   if(!strong&&v.includes('_')&&DeviceNames.kind(v)!=='host'&&!/^[A-Z][A-Z\d]*(?:_[A-Z\d]+)*[-_]\d{1,3}$/.test(v))return false;
    return strong?!/^\d+$/.test(v):Roles.nameLike(v)&&!Roles.settled(v);
   }
   // A field for a person holds an account, a full name, or both: "Mila Bos (mbos)".

@@ -92,7 +92,7 @@ const Surnames=(()=>{
  function personal(v){
   if(!/^[a-z]+(?:[._-][a-z]+){1,4}\d{0,3}$/.test(v)||v.length<6||v.length>40)return false;
   const parts=v.replace(/\d+$/,'').split(/[._-]/),core=parts.filter(p=>!tail.test(p)&&p.length>1);
-  if(!core.length||core.length<parts.length-3||!core.some(p=>Lexicon.name(p)||words.has(p)&&!Lexicon.known(p)||account(p)))return false;
+  if(!core.length||core.length<parts.length-3||!core.some(p=>Lexicon.name(p)&&!Roles.strong(p)&&!Roles.weak(p)||words.has(p)&&!Lexicon.known(p)||account(p)))return false;
   return core.every(p=>Lexicon.name(p)||words.has(p)||account(p)||!Roles.strong(p)&&!Roles.weak(p)&&!Lexicon.known(p));
  }
  return {has:w=>words.has(w),account,personal};
@@ -134,11 +134,11 @@ const DeviceNames=(()=>{
   // A line, a hall or a room with a number: SCAN_LINE3_42, ward9-cart2, POORT2-DELFT.
   if(room.test(t)||line.test(t)||pooled.test(t)||coded.test(t)||joinedName.test(t)&&!/(?:Error|Exception|Failed|Failure|Event|Service|Policy|Rule|Profile|Job|Task|Queue|Manager|Config|Settings|Update|Agent|Status|Type|Name|Mode|Test|Client|Handler|Factory|Request|Response|Offline|Online|Down|Alert)$/.test(t))return 'host';
   // A god, a planet or a star with a number, and site-role-number: atlas41, del-file-27.
-  const themed=/^([a-z]{3,})\d{1,3}$/i.exec(t);if(themed&&Roles.theme(themed[1])&&!Products.certain(themed[1]))return 'host';
+  const themed=/^([a-z]{3,})(?:\d{1,4}|-[a-z])$/i.exec(t);if(themed&&Roles.theme(themed[1])&&!Products.certain(themed[1]))return 'host';
   const site=/^([a-z]{2,5})-([a-z]{2,5})-\d{1,3}$/i.exec(t);if(site&&inner.test(site[2])&&!Roles.thing(site[1])&&!Products.known(site[1])&&!inner.test(site[1]))return 'host';
   // A service with a number, a site or an environment in between: mongo-w22, ap-k8-dmz-17,
   // dns034. And a kind of device with a hexadecimal code: hmi-be65b3.
-  if(served.test(t)||numbered.test(t)||/^(?:hmi|plc|cam|sensor|node|srv|vm|gw|ap|sw|prn|prt|nas|term|kiosk|pc|ws|host|iot|esp\d*)-(?=[\da-f]*\d)(?=[\da-f]*[a-f])[\da-f]{6}$/.test(t)||/^(?:NB|WS|PC|LT|TAB|DT|TC|LAP|WKS)[-_]?(?=[A-Z\d]*\d{4})[A-Z\d]{5,8}$/.test(t)||/^(?:PRN|PRT|LBL|SRV|SW|FW|AP|TERM|CAM|APP|DB|WEB|SCAN|KIOSK|HMI|PLC|MR|TV)_[A-Z\d]{2,8}[-_]\d{1,3}$/i.test(t)&&/\d$/.test(t))return 'host';
+  if(service(t)||staged.test(t)||roomed.test(t)||combined.test(t)||owned.test(t)&&!/^(?:shared|spare|loan|test|demo|company|new|old|gast|leen|reserve)/i.test(t)||/^[a-z]{3,6}-(?=[\da-f-]*\d)[\da-f]{4}-[\da-f]{2}$/.test(t)||/^(?:thin|zero|vdi|kiosk|node|edge|term)(?=[\da-f]*\d)[\da-f]{4}$/.test(t)||numbered.test(t)||/^(?:hmi|plc|cam|sensor|node|srv|vm|gw|ap|sw|prn|prt|nas|term|kiosk|pc|ws|host|iot|esp\d*)-(?=[\da-f]*\d)(?=[\da-f]*[a-f])[\da-f]{6}$/.test(t)||/^(?:NB|WS|PC|LT|TAB|DT|TC|LAP|WKS)[-_]?(?=[A-Z\d]*\d{4})[A-Z\d]{5,8}$/.test(t)||/^(?:PRN|PRT|LBL|SRV|SW|FW|AP|TERM|CAM|APP|DB|WEB|SCAN|KIOSK|HMI|PLC|MR|TV)_[A-Z\d]{2,8}[-_]\d{1,3}$/i.test(t)&&/\d$/.test(t))return 'host';
   if(/^svc[-_.][a-z]/.test(t)||/^[a-z]{3,}[-_]svc\d{0,2}$/.test(t)||Surnames.personal(t))return 'account';
   // surname_initial, and host-90417.
   // A place and a number in one word: werkplaats14, receptie-pc24. A first name with a number: anna58.
@@ -183,6 +183,16 @@ const DeviceNames=(()=>{
   return tail&&m[1].length-tail[0].length>=2||/^vm/i.test(m[1])||/^[A-Z]+$/.test(m[1])?'host':null;
  }
  const served=/^(?:pg|ora|mongo|elk|kafka|redis|ceph|hpc|ldap|dns|ntp|sftp|ftp|smtp|imap|dhcp|radius|git|proxy|vpn|lb|ap|sql|db|mq|web|app|api|mail|mx|file|fs|print|prt|prn|hmi|plc|srv|nas|san|bkp|mon|rtr|sw|fw|gw|esx|hv|vm|k8s|jump|bastion|term|rds|ts|cam)(?:-(?=[a-z\d]*[a-z])[a-z]{1,5}\d{0,2}){1,2}-?\d{2,3}$|^(?:pg|ora|mongo|elk|kafka|redis|ceph|hpc|ldap|dns|ntp|sftp|ftp|smtp|imap|dhcp|radius|git|proxy|vpn|lb|ap|mq|web|mail|mx|fs|print|prt|prn|hmi|plc|srv|nas|san|bkp|mon|rtr|sw|fw|gw|esx|hv|term|rds|cam)-[a-z]?\d{2,3}$/;
+ // mes-prd-c, lijn7_hmi_c: a system, its environment or kind, and one letter or a number.
+ const staged=/^[a-z]{2,8}\d{0,2}[-_](?:prd|prod|prod?|tst|test|acc|acpt|dev|uat|stg|hmi|plc|scada|srv|sql|web|app|db)[-_](?:[a-z]|\d{1,3}|[a-z]\d{1,2})$/;
+ // R284-PC14, HAL7_PC_38, k522-ws3: a room or a hall with a machine in it.
+ const roomed=/^[A-Z]{1,6}\d{1,4}[-_](?:PC|WS|LT|NB|TC|PRT|PRN|AP|SW|CAM|TAB|TV|HMI|KIOSK|DESK|LAPTOP|SCAN|TERM)[-_]?\d{0,3}$|^[a-z]{1,6}\d{1,4}-(?:pc|ws|lt|nb|tc|prt|prn|ap|cam|tab|tv|hmi|kiosk|desk|laptop|scan|term)\d{0,3}$/;
+ // webfront27, fileserver-14, mailgw7, printsrv4.
+ const combined=/^(?:web|file|print|mail|db|app|jump|proxy|vpn|backup|log|term|time|auth|dns|data|media|cache|build)(?:front|server|srv|svr|box|gw|host|gate|way|node|hub|store)-?\d{1,3}$/;
+ // MBP-banerjee, siphos-macbook: a personal device with the name of its owner.
+ const owned=/^(?:MBP|MBA|MacBook|iPad|iPhone|iMac|Surface|Pixel|Galaxy|ThinkPad)-[a-z]{3,}$|^[a-z]{3,}-(?:macbook|iphone|ipad|imac|mbp|thinkpad|surface|laptop|tablet)$/;
+ // file-limit-75 names a setting: the word in the middle is no site.
+ const service=t=>served.test(t)&&!t.split('-').slice(1,-1).some(w=>/^[a-z]{4,}$/.test(w)&&(Terms.strong(w)||Terms.weak(w)||Roles.thing(w)));
  const numbered=/^(?:dns|ldap|ftp|sftp|smtp|imap|ntp|dhcp|git|db|web|mail|mx|file|proxy|vpn|nas|mongo|redis|kafka|elk|radius)\d{2,3}$/;
  // Forms that need no support from the words around them.
  const line=/^[A-Z]{2,5}_(?:(?:LINE|LIJN|HALL?|DOCK|BLDG|GEB|UNIT|ZONE|CELL?|AREA|FLOOR|VERD|ROOM)\d+(?:_\d+)?|(?:VLEUGEL|BLOK|ETAGE|HAL|HALL|DOCK|GEBOUW|ZAAL|KAMER|LIJN|LINE|LOODS|ROOM|FLOOR|WING|BLOCK|GATE|POORT|BALIE|KASSA)_\d+)$/;
@@ -194,7 +204,9 @@ const DeviceNames=(()=>{
  const joinedName=/^(?:[A-Z][a-z]{2,}){1,2}(?:Server|Host|Hub|Node|Box|Gate|Gateway|Store|Relay|Proxy|Router|Switch|Station|Terminal|Scanner|Printer|Machine|Desk|Core|Edge)(?:[A-Z][a-z]{2,}|\d{1,3})$/;
  // Phones with their hardware address and serial numbers of Apple, Lenovo and HP.
  const serial=/^(?:SEP|ATA|NPI|BRN|BRW|VGC|AN)[\dA-F]{8,12}$|^(?:C02|FVF|C1M|PF|MXL|CZC|5CG|5CD|2UA|R9)(?=[A-Z\d]*\d)(?=[A-Z\d]*[A-Z])[A-Z\d]{6,9}$/;
- return {kind,strong:t=>kind(t)==='host'&&(serial.test(t)||personal.test(t)||room.test(t)||line.test(t)||pooled.test(t)||coded.test(t)||joinedName.test(t)||Roles.environment(t)||/^(?:WIN|DESKTOP|LAPTOP)-[A-Z\d]{6,11}$/.test(t)||/^(?:NB|WS|LT|PC)\d{4,6}$/i.test(t))};
+ // A role, a place or an owner in the name itself.
+ const formal=t=>service(t)||staged.test(t)||roomed.test(t)||combined.test(t)||owned.test(t);
+ return {kind,formal,strong:t=>kind(t)==='host'&&(serial.test(t)||personal.test(t)||room.test(t)||line.test(t)||pooled.test(t)||coded.test(t)||joinedName.test(t)||Roles.environment(t)||/^(?:WIN|DESKTOP|LAPTOP)-[A-Z\d]{6,11}$/.test(t)||/^(?:NB|WS|LT|PC)\d{4,6}$/i.test(t))};
 })();
 
 // Endings of real domain names. Program names and namespaces share the dotted form.

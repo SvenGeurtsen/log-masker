@@ -107,3 +107,20 @@ test('files in parts keep the cells that span lines, alone and together',async()
     }
   }finally{fs.rmSync(dir,{recursive:true,force:true})}
 })
+test('escapes of JSON in a cell and tags of XML are no part of a value',()=>{
+  // "\nVerzonden" is a line break with a word, not the account nVerzonden of a domain.
+  const mail='Van: Quirine Vermond\nVerzonden: 15 december 2026\nMap C:\\Users\\qvermond84> dir\nWerkplek: velvet-harp-61'
+  for(const outer of [t=>t,t=>JSON.stringify({file:t}),t=>JSON.stringify({file:JSON.stringify({file:t})})]){
+    const text=outer('time,raw\n10:00,'+cell(JSON.stringify({m:mail}))),r=run(text,{hybrid:true}).results[0]
+    let o=r.text;while(o[0]==='{')o=JSON.parse(o).file
+    const inner=JSON.parse(read(o)[1][1]).m
+    assert.match(inner,/^Van: \[[A-Z]+_\d+\]\nVerzonden: 15 december 2026\nMap C:\\Users\\\[USER_\d+\]> dir\nWerkplek: \[HOST_\d+\]$/)
+    assert.equal(LogMasker.restore(r.text,CaseTools.mapping(r)),text)
+  }
+  for(const [xml,rest] of [['<m>user=qvermond84&amp;password=Zomer#2031</m>',/^<m>.*<\/m>$/],['<m host="velvet-harp-61" user="qvermond84"/>',/^<m host="\[HOST_\d+\]" user="\[USER_\d+\]"\/>$/]]){const r=run(xml,{hybrid:true}).results[0];assert.match(r.text,rest);assert.ok(!/Zomer|qvermond|velvet/.test(r.text),r.text)}
+})
+test('restore removes the quotes that masking added and no others',()=>{
+  for(const text of ['{"account_id":70418832}','{"type":192.0.2.41"}}','{"account_id":70418832,"host":"velvet-harp-61"}','a,b\n1,'+cell('{"account_id":70418832}'),'a,b\n1,'+cell(JSON.stringify({m:'{"account_id":70418832}'})),JSON.stringify({m:'{"account_ids":[70418832,70418833]}'})]){
+    const r=run(text).results[0];assert.ok(!/70418832|192\.0/.test(r.text),r.text);assert.equal(LogMasker.restore(r.text,CaseTools.mapping(r)),text)
+  }
+})

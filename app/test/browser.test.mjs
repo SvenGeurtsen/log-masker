@@ -102,7 +102,7 @@ test('each file needs its own approval',{skip},async()=>{
   assert.equal((await view()).copy,true);assert.equal(await ev(`document.querySelector('#saveAll').disabled`),false)
 })
 test('masking a reported value keeps the earlier choices',{skip},async()=>{
-  await load();await analyze('user=kvolkov src=10.4.4.4\nDossier staat klaar op sycamore.');await deselect('kvolkov');await commit()
+  await load();await analyze('user=kvolkov src=10.4.4.4\nDossier staat klaar op gasket.');await deselect('kvolkov');await commit()
   await ev(`[...document.querySelectorAll('#groups button')].find(b=>b.textContent==='Mask value').click()`);await until(`!document.querySelector('#review').hidden&&document.querySelector('#busy').hidden`);await commit()
   assert.equal((await view()).text,'user=kvolkov src=[IP_001]\nDossier staat klaar op [CUSTOM_001].')
 })

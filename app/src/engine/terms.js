@@ -89,5 +89,10 @@ const Terms=(()=>{
   squeeze stable stacked star stem steps still store strong styles super swap tables tablet tail targets taylor tell temperature theta three throw tile times tiny torch touch train trained trainer trans trees trial
   triangle triple true truth tune union unique unit units universal vector vertical vision visit visitor visual walk wheel white whole wild witness word words work world wrap yellow zero zeta`);
  const form=(l,w)=>l.has(w)||w.length>4&&w.endsWith('s')&&l.has(w.slice(0,-1));
- return {strong:w=>form(strong,w)||dutch.has(w),weak:w=>form(weak,w)};
+ // Methods and instruments with the name of their inventor: Pitot-buis, Merkle tree.
+ const thing='(?:meter|manometer|tube|tubes|buis|buizen|filter|filters|model|transform|transformatie|check|code|codes|element|elements|sensor|brug|bridge|wheel|rad|turbine|turbines|route|score|distance|afstand|analyse|analysis|chart|diagram|tree|boom|curve|law|wet|cipher|algorithm|algoritme|index|factor|number|getal|test|teller|counter|cooler|koeler|rem|brake|pump|pomp|valve|klep|cell|cel|shuffle|sum|matrix|noise|ruis|series|reeks|distribution|verdeling|process|proces|window|kernel|estimator|scale|schaal|effect|cycle|cyclus|engine|motor|cycle|loop)';
+ const invention=new RegExp('^\\p{Lu}[\\p{L}]+(?:-\\p{Lu}\\p{L}+)?[- ]'+thing+'$','u'),invented=new RegExp('^[- ]'+thing+'\\b','u');
+ const inventor=new Set('fourier poisson kalman bessel hamming levenshtein rijndael bernoulli markov gauss laplace euler nyquist boole turing voronoi jaccard luhn merkle gantt pareto pitot venturi coriolis wheatstone geiger peltier pelton bourdon butterworth chebyshev doppler faraday hertz celsius fahrenheit kelvin beaufort rockwell brinell reynolds lamport welford fibonacci bayes huffman bezier hadamard hilbert cauchy gini shapley zobrist bresenham'.split(' '));
+ const inventions=(v,after='')=>invention.test(v)||/^\p{Lu}\p{L}+$/u.test(v)&&(inventor.has(v.toLowerCase())||invented.test(after));
+ return {invention:inventions,strong:w=>form(strong,w)||dutch.has(w),weak:w=>form(weak,w)};
 })();

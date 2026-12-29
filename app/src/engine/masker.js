@@ -26,7 +26,15 @@ const LogMasker = (() => {
     // The rules read text, in which letters with a diacritic are plain letters.
     const source=LogFormats.flat(original),text=LogFormats.fold(source),escapes=LogFormats.escapes(original);
     const matches = [];
+    // Packed messages that only their own decoded text may judge, as sorted ranges.
+    let own=[];
+    const foreign=m=>{
+      if(!own.length||m.inner||m.type==='CUSTOM'||m.type==='CLIENT')return false;
+      let l=0,h=own.length;while(l<h){const k=(l+h)>>1;if(own[k][1]<=m.start)l=k+1;else h=k}
+      return l<own.length&&own[l][0]<m.end;
+    };
     function record(match) {
+      if(foreign(match))return;
       if (matches.length >= (policy.workspace ? 2000000 : 40000)) throw RangeError('Too many matches. Split the input.');
       if (match.type!=='CUSTOM' && match.type!=='CLIENT') {
         // A value never runs past the JSON string that holds it.
@@ -151,10 +159,12 @@ const LogMasker = (() => {
     const inner=policy.depth>4?null:LogFormats.unpack(original),gaps=[],predicted=[],walls=LogFormats.walls(original);
     if(inner){
       const missed=[],deeper=[];
+      own=inner.own;
+      if(own.length)for(let i=matches.length-1;i>=0;i--)if(foreign(matches[i]))matches.splice(i,1);
       for(const s of scan(inner.text,[],{...policy,additional:null,coverage:null,templates:policy.templates||policy.coverage?.templates,gaps:missed,walls:deeper,depth:(policy.depth||0)+1,reportML:null})){
         const p=inner.place(s.start,s.end);if(!p)continue;
         // Predictions may not change the pieces that the outer text is divided into.
-        if(s.detector==='ner')predicted.push({...s,start:p[0],end:p[1]});else record({...s,start:p[0],end:p[1]});
+        if(s.detector==='ner')predicted.push({...s,start:p[0],end:p[1],inner:true});else record({...s,start:p[0],end:p[1],inner:true});
       }
       for(const [at,kind,state] of missed){const p=inner.place(at,at+1);if(p)gaps.push([p[0],kind,state])}
       gaps.sort((a,b)=>a[0]-b[0]);
@@ -170,6 +180,8 @@ const LogMasker = (() => {
       while(ei<existing.length&&existing[ei].end<=h.start)ei++;
       // A partial match inside a longer name must not leave the rest readable.
       const near=existing[ei];
+      // mail.retry.high is the name of a queue or a metric, not of a domain.
+      if(h.type==='DOMAIN'&&/^[a-z\d_.-]+$/.test(source.slice(h.start,h.end))&&Roles.term(source.slice(h.start,h.end))&&!DomainNames.real(source.slice(h.start,h.end)))continue;
       if(near?.start<h.end&&(near.type==='SECRET'||near.hex||near.start<=h.start&&near.end>=h.end||h.type!=='DOMAIN'))continue;
       const v=source.slice(h.start,h.end);
       // "user_agent" and "host_group" hold no user and no host.
@@ -257,6 +269,8 @@ const LogMasker = (() => {
           // A compound with a word that only a log uses: DiskReadTotal, Afdruk-Profiel. And the
           // groups that every Windows domain has.
           if(!/^(?:WIN|DESKTOP|LAPTOP|PC|WS|SRV)-/i.test(v)&&['PERSON','ORG','LOCATION','IDENTIFIER'].includes(c.type)&&!placeOf(before)&&(/^\p{Lu}[\p{L}-]+$/u.test(v)&&/\p{L}-\p{L}|\p{Ll}\p{Lu}|\p{Lu}{2}\p{Ll}/u.test(v)&&(v.split(/-|(?<=\p{Ll})(?=\p{Lu})|(?<=\p{Lu})(?=\p{Lu}\p{Ll})/u).some(p=>Roles.technical(p.toLowerCase()))||Roles.strong(v.split(/-|(?<=\p{Ll})(?=\p{Lu})/u).at(-1).toLowerCase())||v.includes('-')&&Roles.strong(v.split('-')[0].toLowerCase()))||Terms.strong(v.toLowerCase())&&!Lexicon.name(v)||/^(?:(?:Print|Backup|Account|Server) )?Operators$|^(?:Domain|Enterprise|Schema) Admins$|^Remote Desktop Users$/.test(v)))return false;
+          // Pitot-buis, Kalman filter, Merkle tree: a method or an instrument with the name of its inventor.
+          if(['PERSON','ORG','LOCATION','IDENTIFIER','HOST'].includes(c.type)&&!placeOf(before)&&Terms.invention(v,after))return false;
           // Capitals and field names in a log are words of the log.
           if(['PERSON','ORG','LOCATION'].includes(c.type)&&words.length===1&&(/^[A-Z]{4,}$/.test(v)&&(Lexicon.certain(v)||/VPN|SSL|LDAP|SAML|DHCP|HTTP/.test(v))||/^(?:CET|CEST|UTC|GMT|EST|PST|MET)$/.test(v)||Roles.field(v)&&!placeOf(before)))return false;
           if(words.every(w=>w.length===1||/^\d+$/.test(w)||Lexicon.strict(w))){
@@ -410,6 +424,8 @@ const LogMasker = (() => {
     let end=0;
     return apart(spans,walls,original).filter(s=>{
       if(source!==original){while(s.start<s.end&&/\s/.test(source[s.start]))s.start++;while(s.end>s.start&&/\s/.test(source[s.end-1]))s.end--}
+      // The sign behind a name is no part of it: C:\\Users\\mbos> dir, (mbos).
+      if(['USER','HOST','FIREWALL','DOMAIN'].includes(s.type)&&!s.hex)while(s.end-s.start>1&&/[>)\]},;]/.test(original[s.end-1])&&!/[<([{]/.test(original.slice(s.start,s.end)))s.end--;
       const ok=escapes.fit(s);s.start=Math.max(s.start,end);if(!ok||s.start>=s.end)return false;
       // What is left of a value may be nothing but quotes and brackets.
       if(s.type!=='SECRET'&&s.type!=='CUSTOM'&&!s.hex&&!/[\p{L}\d]/u.test(original.slice(s.start,s.end)))return false;
@@ -476,8 +492,11 @@ const LogMasker = (() => {
   // written like the quotes of the key: \" inside a JSON string, "" inside a cell of a table.
   const jsonNumber=(source,start)=>{
     if (!/^-?\d/.test(source.slice(start,start+2))) return '';
-    const m=/(\\*"{1,8})[^"\\\r\n]{1,64}(\\*"{1,8})\s*:\s*$/.exec(source.slice(Math.max(0,start-96),start));
-    return m&&m[1]===m[2]?m[1]:'';
+    const m=/(?:^|[{,\s])(\\*"{1,8})[^"\\\r\n]{1,64}(\\*"{1,8})\s*:\s*$/.exec(source.slice(Math.max(0,start-96),start));
+    if (m) return m[1]===m[2]?m[1]:'';
+    // A number in a list takes the quotes of the name of the list.
+    const list=/(\\*"{1,8})[^"\\\r\n]{1,64}(\\*"{1,8})\s*:\s*\[[\d\s,."\\-]*$/.exec(source.slice(Math.max(0,start-2000),start));
+    return list&&list[1]===list[2]&&/[[,]\s*$/.test(source.slice(Math.max(0,start-20),start))?list[1]:'';
   };
 
   // Detection only. The caller can combine spans across files before masking.
@@ -532,7 +551,8 @@ const LogMasker = (() => {
   function restore(text, mapping) {
     if (mapping.quoted?.size) {
       let i=0;
-      text=text.replace(/(?:\\*"{1,8})?(\[[A-Z0-9]+_(?:IP)?\d{3,}\])(?:\\*"{1,8})?/g,(all,k)=>mapping.has(k)&&mapping.quoted.has(i++) ? k : all);
+      // The quotes that were added stand on both sides and are equal.
+      text=text.replace(/(\\*"{1,8})(\[[A-Z0-9]+_(?:IP)?\d{3,}\])\1|\[[A-Z0-9]+_(?:IP)?\d{3,}\]/g,(all,q,k)=>mapping.has(k||all)&&mapping.quoted.has(i++)&&k ? k : all);
     }
     const positions = new Map();
     return text.replace(token, label => {

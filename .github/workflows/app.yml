@@ -34,7 +34,9 @@ jobs:
         with:
           python-version: '3.12'
       - name: Engine, review and source tests
-        run: node --test test/engine.test.mjs test/review.test.mjs test/sources.test.mjs test/places.test.mjs test/fuzz.test.mjs
+        # Node reads the pattern itself, so every system runs the same files. A new test file
+        # takes part without a change here. The next two steps run the other two files.
+        run: node --test "test/!(browser|cli).test.mjs"
       - name: Command line tests
         run: node --test test/cli.test.mjs
       - name: Browser tests with the built page

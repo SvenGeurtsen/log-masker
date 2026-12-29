@@ -3,8 +3,8 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-IFZoYO0ktSZI7h3VnLqUkPTU6epn10QcgVpF35kSf6M=' 'sha256-1s0hefoRdSg+TjMafre8KZ5i3iROIk91nVWPH864VW8=' 'sha256-gXw0W60HRYTz9z+Pl9iNVIm1KDSCsuwQpTrssLI/RWU=' 'sha256-4TCooB2ChVfmbINbNhd5ku3F0hgDR5LbJEsrNDTO0bU=' 'sha256-yRpxrovcikfPYuX8tmsqYwiKn3U/8WH2JDk9Lcc8wsI=' 'sha256-HvGin83AjotSeWsV+2dNKpX+jF+LzMh4dhsYkqjn/hQ=' 'sha256-NeibtXFyzjUi7PWQ4ApIX+FDjNnwpNyEil1dI5gQIYw=' 'sha256-3wrvwknJYihDpR8iHFxyAke/rDYXnVCzhB2PLvYK3gM=' 'sha256-V/QMECcQ6EALYmZdKHzl1ltJ4152A4gBT/WUMqohe+U=' 'sha256-HHhSo4w+IYK5RaGuGHkjVptlXM/iw3gwYHO+v3TO8+E='; style-src 'sha256-Y+gmjO2QBJa27zQ+sp1okNmhDZHKWytd40dYIa6NEBw='; connect-src 'self'; worker-src blob:; form-action 'none'; base-uri 'none'; object-src 'none'">
-  <title>Log Masker · v14.2.1</title>
+  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-IFZoYO0ktSZI7h3VnLqUkPTU6epn10QcgVpF35kSf6M=' 'sha256-1s0hefoRdSg+TjMafre8KZ5i3iROIk91nVWPH864VW8=' 'sha256-wMXt/p/F+1Ffu/JvzRkT51yh9xdd+G1XuOdnqUwn5PE=' 'sha256-4TCooB2ChVfmbINbNhd5ku3F0hgDR5LbJEsrNDTO0bU=' 'sha256-yRpxrovcikfPYuX8tmsqYwiKn3U/8WH2JDk9Lcc8wsI=' 'sha256-HvGin83AjotSeWsV+2dNKpX+jF+LzMh4dhsYkqjn/hQ=' 'sha256-NeibtXFyzjUi7PWQ4ApIX+FDjNnwpNyEil1dI5gQIYw=' 'sha256-7H5RPVfZ9HT+S2cP+MFTcrjabhPGlr+M+xnr2Be+IY8=' 'sha256-SEasvdhOrbSGsrt24CrtvAnX/mZpFIm9L0U0lC3IAx4=' 'sha256-8C8hT21Zzdj9KZBzWdg+PmD1S3GaCUrvHGbULv7yc9U='; style-src 'sha256-Y+gmjO2QBJa27zQ+sp1okNmhDZHKWytd40dYIa6NEBw='; connect-src 'self'; worker-src blob:; form-action 'none'; base-uri 'none'; object-src 'none'">
+  <title>Log Masker · v14.2.2</title>
   <style>
 * { box-sizing: border-box }
 body { background:#f4f7f7; color:#132e35; font:15px/1.5 system-ui,sans-serif; margin:0 }
@@ -422,7 +422,7 @@ header .bar{gap:16px}
       <div class="actions"><input id="pass" type="password" placeholder="Passphrase (12+ characters)" aria-label="Passphrase" autocomplete="new-password">
       <button id="lock" disabled>Save protected labels</button><button id="unlock">Load protected labels</button><input id="vault" type="file" hidden accept=".lmcase"></div><p id="vaultStatus" role="status"></p>
     </details>
-    <footer><span>Log Masker v14.2.1 · Local processing</span><span>Reloading clears this session.</span></footer>
+    <footer><span>Log Masker v14.2.2 · Local processing</span><span>Reloading clears this session.</span></footer>
   </main>
   <script data-engine>
 'use strict';
@@ -752,32 +752,160 @@ const LogFormats = (() => {
     try { JSON.parse(text); return true; } catch { return false; }
   }
 
-  // JSON that a string of the source holds must stay readable as well, on every level.
-  function same(a, b) {
-    if (typeof a==='string') {
-      if (!/^\s*[{[]/.test(a)) return true;
-      let inner;try { inner=JSON.parse(a); } catch { return true; }
-      try { return same(inner,JSON.parse(b)); } catch { return false; }
-    }
-    if (!a||typeof a!=='object') return true;
-    if (!b||typeof b!=='object') return false;
-    const x=Object.values(a),y=Object.values(b);
-    return x.length===y.length&&x.every((v,i)=>same(v,y[i]));
-  }
+  // Does a string of this text open a JSON text?
   const holds=s=>/"\s*[{[]\s*(?:\\"|[{[])/.test(s);
-  const intact=(a,b)=>json(b)&&(!holds(a)||same(JSON.parse(a),JSON.parse(b)));
 
-  function validate(source, output) {
-    if (!/^\s*[{[]/m.test(source)) return;
-    if (json(source)) {
-      if (intact(source,output)) return;
-    } else {
-      const lines = output.split('\n');
-      const bad=source.split('\n').findIndex((s,i) => json(s) && !intact(s,lines[i] || ''));
-      if (bad<0) return;
-      throw RangeError('Masking would break the JSON on line '+(bad+1)+'. Check custom terms that match JSON syntax.');
+  // Reads a table the strict way (RFC 4180, with any of four separators): every row has the
+  // same number of cells, a quote only opens a cell at its start, and what follows a closing
+  // quote is a separator or the end of the row. visit(row, cell, start, end, quoted) gets
+  // the content without its quotes. Text that only resembles a table gives null: a table
+  // has a quoted cell or a first row that can only be a header.
+  function table(source, visit) {
+    const first=/^\uFEFF?[^\r\n]*/.exec(source)[0];
+    for (const sep of [',',';','\t','|']) {
+      if (!first.includes(sep)) continue;
+      const seen={rows:0,cells:0,quoted:false};
+      if (walk(source,sep,seen,null)&&seen.rows>1&&seen.cells>1&&(seen.quoted||heading(first,sep))) {
+        if (visit) walk(source,sep,{rows:0,cells:0,quoted:false},visit);
+        return {sep,rows:seen.rows,cells:seen.cells};
+      }
     }
-    throw RangeError('Masking would break the JSON syntax of this file. Check custom terms that match JSON syntax.');
+    return null;
+  }
+  const heading=(line,sep)=>{
+    const names=line.replace(/^\uFEFF/,'').split(sep).map(n=>n.trim().replace(/^"|"$/g,''));
+    return names.length>1&&new Set(names).size===names.length&&names.every(n=>/^[\p{L}_][\p{L}\d_ ./()#-]{0,47}$/u.test(n))&&(typeof Roles==='undefined'||names.filter(n=>Roles.field(n)).length>=names.length/2);
+  };
+  // seen.line is the line on which reading stopped.
+  function walk(source, sep, seen, visit) {
+    const cut=sep.charCodeAt(0),size=source.length;
+    let i=source.charCodeAt(0)===0xfeff?1:0;seen.line=1;
+    while (i<size) {
+      let n=0;
+      for (;;) {
+        const quoted=source.charCodeAt(i)===34;let a=quoted?i+1:i;
+        if (quoted) {
+          seen.quoted=true;
+          for (i++;;i++) {
+            i=source.indexOf('"',i);if (i<0) return false;
+            if (source.charCodeAt(i+1)!==34) break;
+            i++;
+          }
+        } else while (i<size) {
+          const c=source.charCodeAt(i);
+          if (c===cut||c===10||c===13) break;
+          if (c===34) return false;
+          i++;
+        }
+        if (visit) visit(seen.rows,n,a,i,quoted);
+        n++;if (quoted) i++;
+        if (source.charCodeAt(i)!==cut||i>=size) break;
+        i++;
+      }
+      const c=source.charCodeAt(i);
+      if (i<size&&c!==10&&c!==13) return false;
+      if (seen.cells&&n!==seen.cells) return false;
+      // One column is no table, and there is no need to read the rest.
+      if (n<2) return false;
+      seen.cells=n;seen.rows++;
+      if (c===13) i++;
+      if (source.charCodeAt(i)===10) i++;
+      // An empty line may only close the text.
+      if (/^[\r\n]*$/.test(source.slice(i,i+3))&&!source.slice(i).trim()) return true;
+    }
+    return true;
+  }
+  // The names of the elements and attributes of an XML text in their order, or null when
+  // it is not well formed.
+  function xml(source) {
+    if (!/^\uFEFF?\s*<[?!A-Za-z]/.test(source)||!/>\s*$/.test(source)) return null;
+    const open=[],names=[];let at=0,roots=0;
+    for (const m of source.matchAll(/<(?:\?[\s\S]*?\?>|!--[\s\S]*?-->|!\[CDATA\[[\s\S]*?\]\]>|!DOCTYPE[^<>]*>|(\/)?([A-Za-z_][\w:.-]*)((?:\s+[\w:.-]+\s*=\s*(?:"[^"<]*"|'[^'<]*'))*)\s*(\/)?>)/g)) {
+      const between=source.slice(at,m.index);at=m.index+m[0].length;
+      if (/[<]/.test(between)||!open.length&&between.replace(/^\uFEFF/,'').trim()) return null;
+      if (!m[2]) continue;
+      if (m[1]) { if (open.pop()!==m[2]) return null;continue; }
+      if (!open.length&&roots++) return null;
+      names.push(m[2],...[...(m[3]||'').matchAll(/([\w:.-]+)\s*=\s*(?:"[^"]*"|'[^']*')/g)].map(x=>x[1]));
+      if (!m[4]) open.push(m[2]);
+    }
+    return open.length||!roots||source.slice(at).trim()?null:names;
+  }
+
+  // Is every structure of a text still the same after masking? JSON, tables and XML, also
+  // when one is packed in a value of the other. Gives null when all is well, otherwise
+  // {kind, line}. The line counts from the start of the text.
+  function damage(a, b, depth=0) {
+    if (a===b||depth>8) return null;
+    const line=at=>{let n=1;for (let i=a.indexOf('\n');i>=0&&i<at;i=a.indexOf('\n',i+1)) n++;return n};
+    if (/^\s*[{[]/.test(a)) {
+      if (json(a)) return json(b)?inside(JSON.parse(a),JSON.parse(b),depth)&&{kind:'JSON',line:1}:{kind:'JSON',line:1};
+    }
+    if (depth?/[\r\n]/.test(a)&&/[,;\t|]/.test(a):/[,;\t|]/.test(a)) {
+      const cells=[];let packed=false;
+      const shape=table(a,(r,c,s,e,q)=>{cells.push(s,e);packed||=q});
+      if (shape) {
+        let k=0,bad=0;const text=(t,s,e)=>t.slice(s,e).replaceAll('""','"');
+        // The masked text is read with the same separator, whatever its first row says now.
+        const other={rows:0,cells:0,quoted:false},read=walk(b,shape.sep,other,(r,c,s,e)=>{
+          if (!bad&&k<cells.length&&packed&&e-s>8) { const x=text(a,cells[k],cells[k+1]);if (/^\s*[{[<]|[\r\n]/.test(x)&&damage(x,text(b,s,e),depth+1)) bad=k+1; }
+          k+=2;
+        });
+        if (!read||other.rows!==shape.rows||other.cells!==shape.cells) return {kind:'CSV',line:broken(a,b,cells,shape)};
+        return bad?{kind:'CSV',line:line(cells[bad-1])}:null;
+      }
+    }
+    if (/^\uFEFF?\s*</.test(a)) {
+      const names=xml(a);
+      if (names) { const now=xml(b);return now&&now.join('\n')===names.join('\n')?null:{kind:'XML',line:1}; }
+    }
+    if (depth) return null;
+    // A value can hold a line break, so the lines of the two texts are matched by their JSON.
+    const x=a.split('\n'),y=b.split('\n'),lines=y.length===x.length?y:y.filter(json);let k=0;
+    const i=x.findIndex((s,i)=>{if (!json(s)) return false;const t=lines===y?y[i]:lines[k++];return !json(t||'')||inside(JSON.parse(s),JSON.parse(t),depth)});
+    return i<0?null:{kind:'JSON',line:i+1};
+  }
+  // Two JSON values: the same members, and texts in them that kept their structure.
+  function inside(a, b, depth) {
+    if (typeof a==='string') return a.length>4&&(/^\s*[{[<]/.test(a)||/[\r\n]/.test(a))&&(typeof b!=='string'||!!damage(a,b,depth+1));
+    if (!a||typeof a!=='object') return false;
+    if (!b||typeof b!=='object'||Array.isArray(a)!==Array.isArray(b)) return true;
+    const x=Object.keys(a),y=Object.keys(b);
+    return x.length!==y.length||x.some((k,i)=>inside(a[k],b[y[i]],depth));
+  }
+  // The first line of a table on which the finished text no longer reads as the same row.
+  function broken(a, b, cells, shape) {
+    const seen={rows:0,cells:0,quoted:false};walk(b,shape.sep,seen,null);
+    const at=cells[Math.min(seen.rows,shape.rows-1)*shape.cells*2]||0;
+    let n=1;for (let i=a.indexOf('\n');i>=0&&i<at;i=a.indexOf('\n',i+1)) n++;return n;
+  }
+
+  // Refuses an output that lost a structure of its source. Such a text is never shown,
+  // copied or saved. The message names the place, not what stands there.
+  function validate(source, output) {
+    const bad=damage(source,output);
+    if (!bad) return;
+    throw RangeError('Masking would break the '+bad.kind+' on line '+bad.line+'. Check custom terms that match '+bad.kind+' syntax.');
+  }
+
+  // The characters between the cells of a table: separators, line ends and the quotes around
+  // a cell. No mask may cover one. Outside a strict table only quoted cells count.
+  function walls(source) {
+    const list=[];
+    // The elements of an XML text, without the values of their attributes.
+    if (/^\uFEFF?\s*</.test(source)&&xml(source)) {
+      for (const m of source.matchAll(/<(?:\?[\s\S]*?\?>|!--|!\[CDATA\[|!DOCTYPE[^<>]*>|\/?[A-Za-z_][\w:.-]*(?:\s+[\w:.-]+\s*=\s*(?:"[^"<]*"|'[^'<]*'))*\s*\/?>)|-->|\]\]>/g)) {
+        let at=m.index;
+        for (const v of m[0].matchAll(/=\s*(?:"([^"<]*)"|'([^'<]*)')/g)) { const n=(v[1]??v[2]).length,end=m.index+v.index+v[0].length-1;list.push([at,end-n]);at=end; }
+        list.push([at,m.index+m[0].length]);
+      }
+      return list;
+    }
+    if (!/[,;\t|]/.test(source)) return list;
+    let end=0;
+    if (table(source,(r,c,a,b)=>{if (a>end) list.push([end,a]);end=b})) { if (end<source.length) list.push([end,source.length]);return list; }
+    if (source.includes('"')) for (const m of source.matchAll(/(?<=^|[,;\t|])"((?:[^"]|"")*)"(?=[,;\t|\r\n]|$)/gm)) list.push([m.index,m.index+1],[m.index+m[0].length-1,m.index+m[0].length]);
+    return list;
   }
 
   // Does this line hold JSON whose escapes are all valid? Text that only resembles JSON,
@@ -874,10 +1002,10 @@ const LogFormats = (() => {
       }
     }
     if (!pieces.length) return null;
-    const at=new Int32Array(pieces.reduce((n,p)=>n+p[1]-p[0]+1,1)),parts=[],ends=[];let k=0;
+    const at=new Int32Array(pieces.reduce((n,p)=>n+p[1]-p[0]+1,1)),parts=[],ends=[],own=[];let k=0;
     const add=(text,from,size)=>{parts.push(text);for (let i=0;i<text.length;i++) at[k++]=from+Math.floor(i*size/text.length)};
     for (const [from,to,kind] of pieces) {
-      const text=source.slice(from,to);let last=0;
+      const text=source.slice(from,to);let last=0;const first=parts.length;
       const copy=n=>{if (n>last) { parts.push(text.slice(last,n));for (let i=last;i<n;i++) at[k++]=from+i; }last=n};
       for (const m of text.matchAll(kind===1?/""/g:notation)) {
         const t=m[0];let value='';
@@ -898,10 +1026,14 @@ const LogFormats = (() => {
         add(value,from+m.index,t.length);
       }
       copy(text.length);
+      // JSON in a cell and a table in a JSON string have escapes that only make sense in
+      // the decoded text, so nothing outside may decide about their parts.
+      if (kind===1&&/^\s*[{[]/.test(text)||kind===0&&text.length<4e6&&/[\r\n]|\\n/.test(text)&&text.includes('\\"')&&table(parts.slice(first).join(''))) own.push([from,to]);
       // The line end between two pieces stands for the end of the piece.
       ends.push(k);at[k++]=to;parts.push('\n');
     }
-    return {text:parts.join(''),ranges:pieces.map(p=>[p[0],p[1]]).sort((a,b)=>a[0]-b[0]),place(a,b) {
+    own.sort((a,b)=>a[0]-b[0]);
+    return {text:parts.join(''),own,ranges:pieces.map(p=>[p[0],p[1]]).sort((a,b)=>a[0]-b[0]),place(a,b) {
       let l=0,h=ends.length;while (l<h) { const m=(l+h)>>1;if (ends[m]<a) l=m+1;else h=m; }
       const end=Math.min(b,ends[l]??a);
       return a<end?[at[a],at[end]]:null;
@@ -1002,7 +1134,7 @@ const LogFormats = (() => {
     }};
   }
 
-  return {csv,validate,escapes,flat,fold,unpack};
+  return {csv,table,walls,validate,escapes,flat,fold,unpack};
 })();
 if (typeof module !== 'undefined') module.exports = LogFormats;
 
@@ -6062,6 +6194,25 @@ const Lexicon=(()=>{
  const programs=new Set(`wmic certutil rundll regsvr mshta bitsadmin whoami nltest netsh schtasks sc cscript wscript msiexec robocopy procdump mimikatz psexec winrm winrs gpupdate gpresult ipconfig nslookup tasklist taskkill vssadmin wbadmin bcdedit diskpart msbuild installutil regasm explorer lsass svchost services wininit winlogon csrss smss conhost dllhost taskhostw spoolsv searchindexer teams winword excel outlook acrobat msedge chrome iexplore notepad vobd hostd vpxa vpxd fdm rhttpproxy sshd systemd logind crond rsyslogd journald auditd useradd usermod passwd groupadd sudo pam kubelet containerd dockerd nginx httpd named dnsmasq ntpd chronyd invoke expression webrequest restmethod param params foreach verbose force`.split(/\s+/));
  const names=new Set(`aaron abby adam adrian alan albert alex alexander alice allen amanda amber amy andrea andrew andy angela ann anna anne anthony arthur ashley austin barbara ben benjamin beth betty bill billy bob bobby brad brandon brenda brian bruce bryan carl carol caroline carolyn catherine charles charlie charlotte chris christian christine christopher cindy claire clark craig cynthia dale dan daniel danny dave david dean deborah debra dennis diana diane don donald donna dorothy doug douglas dylan earl ed eddie edward elaine eleanor elizabeth ellen emily emma eric erin ethan eugene eva evan evelyn frances francis frank fred gary george gerald gloria gordon grace graham greg gregory hannah harold harry heather helen henry howard hugh ian isaac isabel jack jackie jackson jacob jake james jamie jan jane janet janice jason jay jean jeff jeffrey jennifer jenny jeremy jerry jesse jessica jill jim jimmy joan joe joel john johnny jon jonathan jordan jose joseph josh joshua joyce juan judith judy julia julian julie justin karen kate katherine kathleen kathy katie keith kelly ken kenneth kevin kim kyle larry laura lauren lawrence lee leo leon leonard leslie lewis linda lisa liz logan lori louis louise lucas lucy luke lynn marcus margaret maria marie marilyn marion marisa martha martin marvin mary matt matthew megan melissa michael michelle mike miles mitchell mohammed molly monica nancy natalie nathan neil nicholas nick nicole nina noah norman oliver olivia oscar owen pamela patricia patrick paul paula peter philip phil phillip phyllis rachel ralph randy ray raymond rebecca richard rick rita rob robert robin rodney roger roland ron ronald ross roy russell ruth ryan sally sam samantha samuel sandra sara sarah scott sean sharon shaun shawn sheila shirley simon sophia sophie stanley stella stephanie stephen steve steven stuart sue susan suzanne sylvia tara ted teresa terry theodore theresa thomas tim timothy tina toby todd tom tommy tony tracy travis trevor tyler valerie vanessa vera vernon veronica victor victoria vincent virginia walter wanda warren wayne wendy william willie zoe agnes aiden alfred alicia alison amelia angus anita antonio arnold audrey beatrice bernard bianca blake bradley bridget calvin cameron camilla cecilia cedric chad chloe clara claudia clive colin connor curtis damian daphne darren desmond dexter dominic duncan edgar edith edwin elena elias elliott elsa emilio enrique erica ernest esther fabian felicity felix fergus fernando fiona florence frederick gavin geoffrey georgia gerard gilbert gina glenn grant gregor gwen hamish harriet harvey hector heidi herbert hubert hugo ingrid irene iris isaiah ivan ivy jasmine jasper javier jerome joanna jorge josephine karl kerry kirsten kurt lars leah leila lena lester lionel lloyd lorenzo lydia mabel malcolm manuel marco margot mario marjorie marlene maureen maurice maxwell mercedes miguel milton miriam mohamed monique muriel myra nadia naomi neville nigel nora olga omar pablo patrice pearl pedro percy pierre priscilla quentin rafael ramon raoul regina reginald rene ricardo roberta rodrigo rosa rosalind rosemary rupert sabrina salvador sebastian selena sergio seth sidney silvia sonia spencer stefan stuart tamara tanya tatiana theo tobias ursula vicki viola vivian wallace wendell wesley wilfred winston yvonne zachary
  achmed ali anouk arjan arno bart bas bert bram carla cees coen corrie daan dirk eline elly esmee evert femke floor floris frits geert gerda gert gijs hanneke hans harm hendrik henk ilse ineke ingmar jaap jeroen jolanda joost jos joris karin kees klaas koen lieke lotte maaike maarten marijke marleen marloes mees mehmet menno mieke mohamed mustafa niek niels noor pieter piet remco rene renske rik roel ruud sander sanne sem sjoerd sofie stijn teun thijs tijn tom twan wilma wim willem wouter yusuf`.split(/\s+/));
+ // Given names from other countries that are no words in English or Dutch.
+ const abroad=`aafke aaliyah abdel abdul abdullah abena abigail achraf adil adriana aida aisha ajay akira alejandro aleksander aleksandra alessandro alessia alexandre alina amara amine amir amira amit anastasia andreas andrei andrzej aneta anika
+ anil anita anja anjali annelies annemarie annika anouk antoine anton antonia arash ariana arjun arno arthur artur asha asif astrid ayan ayesha ayse azra bartosz bastiaan beata begona bengt berend bilal birgit bjorn bogdan boris
+ boukje brigitte camille carlos carmen catalina cemal chantal chiara chidi chinedu cihan claire claudio colette corinna cornelis cristina dagmar damian daniela danique danuta dariusz deepak denise desiree dieter dieuwke dimitri
+ dmitri dominika dragan dusan eduardo efua ekaterina elif elise eliska emeka emil emine emre enrico erik erika esra ewa ewan fabio fadi faisal farah farid farida fatih fatima fatma federico ferdinand filip fiona fleur francesca
+ francesco francois frans frederik freek friso gabriel gabriela gareth geertje gerrit gianni gijsbert giorgio giovanni giulia goran greta grzegorz guillaume gunter gustav habib hakan halima hamid hamza hanna hans harald haruki
+ hasan hatice hedwig heike heleen helena helga henrik hicham hilde hiroko hiroshi hugo huub ibrahim ifeoma igor iker ilias ilona imane imogen imran inge ingeborg ingrid ioana ionut irina iryna isabella ismail istvan ivana iwona
+ jacek jacques jadwiga jakub jan jana janek janneke janusz jarek jasper javier jelena jelle jens jeroen jerzy jesper jesus jiri joanna joao joaquin jochem joep johan johanna johannes jolanta joost jorg jorge jorrit josef josefien
+ jovana juanita julien jurgen jurriaan kamal kamila karel karim karima karolina kasper katarina katarzyna katja kemal kenji khadija khalid kiran klara klaus kofi konstantin krzysztof kwame lachlan laila lars laszlo latifa layla
+ leena leila lennart leonie leticia liam lieke lilian linnea lisbeth ljiljana lorenzo louisa lourens luca lucia luciana luis lukasz luuk maarten maciej magdalena mahmoud maja malgorzata malika manon manuela marcel marcela marcin
+ marek margriet maribel marieke marija marijn mariusz markus marta marten marwan mateo mateusz mathijs matthias matthijs maurits maximilian mehdi mehmet meike meilin merve michal mieke miguel mihai mikael mikhail milena milos mira
+ mirella mirjam mirko miroslav mohammad monika mourad murat myrthe nadia nadine naima najib natalia natasa naveed navid nele nestor ngoc niamh nicolas nienke nikhil nikita nikola nikolai nils nilufar nour noura nuno nuria oksana
+ ole oleg olga oliwia omar orsolya oskar osman oumar oyvind pablo paolo parisa pascal patrycja paulina pavel pawel pedro pepijn petr petra philippe pieter pieternel pim piotr pooja pradeep priya przemek quang quinten rachid radek
+ radjin radu rafal raffaella rahim rahul raj rajesh rania ravi reinier renate renske rianne ricardo richard rik rinske roberto roeland roelien rolf romain roman rosalie rowena ruben rukhsana saida salma samir samira sandeep
+ sandrine sanjay santiago saskia sebastiaan sergei sergio serkan severine shabnam shanti sharda shirin sibel sigrid silvana simone siobhan sjaak sjoerd slavko slawomir sofia sofie soraya soren soufiane stefan stefania stefano stijn
+ sunil suresh susanne sven svenja svetlana sylvie sylwia szymon tadeusz tamas tariq tatjana teun thabo thandiwe thao theresa thierry thijmen thomasz thorsten tiago tijmen tijs timo tineke tjeerd tjitske tobias tomas tomasz torsten
+ tristan truus tuan tugba tunde ulrich ulrike umar ursula urszula valentina valerie vasil veerle vesna viktor viktoria vincenzo vivek vlad vladimir wenjie werner wiebke wieslaw willemijn wojciech wolfgang wouter xander xavier
+ xiaoming yannick yara yasemin yasin yasmin yasmina youssef yuki yuri yusuf yvette zahra zainab zbigniew zeger zeynep zofia zoltan zsofia zsolt`.split(/\s+/);
+ for(const n of abroad)names.add(n);
  const base=w=>w.toLowerCase().replace(/[’']s$/,'');
  // Known when the word, its plain form or both halves of a compound are ordinary.
  function known(word){
@@ -6095,6 +6246,204 @@ const Lexicon=(()=>{
  const certain=word=>{const w=base(word);return !names.has(w)&&(small.has(w)||dutch.has(w)||technical.has(w)||programs.has(w)||states.has(w))};
  return {known,strict,certain,compound,small:w=>small.has(base(w)),name:w=>names.has(base(w))};
 })();
+// Words of computing and administration. The larger part was counted in the identifiers of
+// public software (the library of Python, packages, the commands of PowerShell). General
+// terms for operations, trade and Dutch administration were added by hand. A name for a
+// rule, a job, a metric or a table is built from such words, a name for a machine or an
+// account rarely is.
+const Terms=(()=>{
+ const set=s=>new Set(s.trim().split(/\s+/));
+ const strong=set(`tax taxes vat wage wages salary audit audits legal claim claims loan loans mortgage pension insurance premium asset assets invoice purchase vendor vendors supplier customer customers contract contracts tender grant grants expense expenses revenue income refund refunds rebate discount fee fees accounting finance treasury procurement hiring recruitment vacancy leave absence attendance shift shifts appointment appointments admission discharge referral prescription dosage triage lab specimen enrolment curriculum exam exams grading semester lecture library parking shuttle dispatch pickup dropoff parcel pallet barcode picking packing sorting loading unloading inbound outbound stock warehouse maintenance inspection calibration repair spare safety incident hazard evacuation fire alarm emission meter metering tariff billing abandon abort above ahead behind through absolute abstract accelerate accelerator acknowledge acquire acquired activate activation actual adapter adapters adaptive addition additional address adjacent adjust adjusted adopt advanced aggregate
+  aggregation alias align aligned alignment alive allocated allocation allocator almost along alphabet already also alternative alternatives always amount analysis analyze annotated annotation anomaly anonymous answer
+  answering applied apply approx approximate arbitrary archiver arithmetic around array arrears ascii asin aspect assemble assertion assets assign assigned assignment assignments assistance assistant assume assumptions
+  atleast attach attention audio auditing author authority auxiliary avail available average await axis back backfill background backlog backoff backpressure backward backwards balancer bandwidth based basename bases basic
+  basis beginning behavior below best bias billing binding binds bins bits black blacklist blank blend blocking blocklist blocks bluetooth booking bool boolean boost boot border both bound boundary bounds bracket break
+  breaker breaks broadband broadcast broker budget buff built bulk bulkhead business cached caching calculate calculus calendar calibration call callback called calls cancel cancellation cancelled capacity caps captured
+  carrier cases casting catch catchup cause chained changed changelog channels chap char characters checked checkin checking checkout checkpoint choice choices choose chop chunk chunked chunks cipher claim classes cleaned
+  cleanse clearing click clone closer closest closing cluster clustering collapse collation collect collected collection collections colon columns comb combinations combine combined comm comma common communicate comp
+  compactor comparable compare comparison compatibility compatible compilation compile compiled compiler complement complete completed completion complex compliance compose composite compound compressed compression
+  computed concurrency conditional conf configure configured confirm confirmation conflict conformance congestion consignment consistency const constant constraint constraints construct construction consume consumed
+  consumer contain contained contains contention continue continuous controller convergence conversion converted converter cookies coordinates copied copyright core correct correction correlation corrupt corrupted cost
+  could courier coverage crawler creation creator credit cronjob ctrl cumulative current custom customs cutoff cutover cycle cycles datafeed deadline deadlock debounce debtor decay decimal decision declaration declare
+  declared decode decommission decorator decrypt decryption dedicated dedup deduplicate deduplication deferred define defined definite definition definitions defrag degraded degree degrees delegate delegation delist
+  delivery demo dense denylist dependent depends deprecated deprovision dequeue derived descending describe deserialize desired destroy detach detect determine developer diagnosis diagnostic diagnostics dictionary
+  difference different digit digits dimension dimensions dimm directed directive disable discard discover discrete dispatch dispatcher dispatching display disposition dist distance distribute distributed distribution
+  distributions divide dividend division docs dont double downgrade downlink drift dropped dummy dunning duplex duplicate dynamic each edit effect effective eject elasticity element elementary elements eliminate else
+  embedded empty enable enclosure encryption ended ending endpoint ends enforcement enhanced enqueue enrich enrichment enrollment ensure enter entered entities equality equals equivalent erase escalation escape escaped
+  escapes estimate eval evaluate evaluated every eviction exact example examples except excess exclude excluded exclusion exclusive execution exemption exhaust exhausted exhaustion exist existing exists expand expanded
+  expansion expect expected experimental expiration expires expiry explain explicit exporter expose extend extended extract extracted extraction extrapolate extras factories failback failing failover failures fallback
+  false fanout fault federation fetcher fetching fill filled final finalize finally find finish finished finite first fixed flapping flip floating flusher folded forbid forbidden forced fore forecast forever forget
+  formatter formatting formula forwarding forwards found fraction fragment fragments framing freight frontend fulfillment fulfilment fully functional funnel fuzzy garbage gather gathered general generate generated
+  generator generators generic geofence geometry given goodput gossip gram graphics greater guess guides gzip handoff handover hardening hashing heading healing healthcheck heartbeat held higher highest highlight hint
+  hints histogram history hits horizontal hotspot housekeeping href hydration idempotent identical identification identify ignore ignored illegal images imaginary immediate impersonation implementation implemented implied
+  imported importer impossible inactivity incl include included includes incoming incomplete increase increasing independent indexed indexes indices infinite infinity information informational infrastructure ingest
+  ingester ingestion ingress inherit inherited initial initiate inject inline inner insensitive insert inserted inspect installer instances instruction instructions instrumentation intake integer integral integrate
+  integration integrity intel inter interact interlock intermediate international interpreter interrupt interrupted intersect intersection inventory invoicing irrigation isolated issue italic items janitor jitter join
+  joined journal journaling justify keep keepalive kept kern keyboard keyword keywords kill known lambda larger last later latest latex learning ledger lenient less licensing lifecycle lifetime limited linear linked linter
+  listen literal liveness loaded loading loads localization locals locate lockout logging logical logistics longest look looks lookup losses lowered machinery macro mailer mailing maintenance make managed manifest manual
+  many maps masked matched matches matching math maybe mean measure measurement median member members membership memo metering meth middleware migrator minimal minimum minus misc miscellaneous misconfiguration mismatch
+  missed missing mixed mobile mock modeling moderation modified modify mods modular mono moved multi multicast multiple multiply mutation mutex mutually names nearest need needed needs negative negatives neighbor
+  networking never newer next norm normal normalization notebook nothing notifier numbered numeric numerical objects obsolete occupancy offboarding onboarding once ones onsite operational operators optimal optimization
+  optimize optional orchestrator ordered ordering original orphan orphaned others outage outgoing overcommit overdue overflow overhead overlapping overload override overrun oversize owned packaging packing pager paging
+  pairs paragraph parents parser partitioning passes passwordless pause paymaster payroll peer penalty pending percentage percentile perception performance periodic permanent permanently permissions persistence persistent
+  phrase physical picking pinning pipeline pipelines planner plugin plural polling popup positive possibilities possible posting postponed potential precision predecessor predict predicted prediction predictions prefer
+  preference preferred prefetch preflight preload prep prepare prepared prerequisite presence present preserve pretty prev previous primitive printable printers printing prior prioritization probability probing problem
+  proc processed processor processors procurement produce projection promote prop proper proposal props protected protection protector provided provides provisioning proximity proxying pruning pseudonym publisher purchase
+  purchases purging qualified quarantine question queueing quit quorum quotas quote quoted quotes rand random rational reached readiness reading readonly real reassign rebalance rebalancing rebase rebuild receive received
+  receiver recent recipe reclaim reclamation recommended reconcile reconciler reconciliation reconstruct recovery recurring redeploy redirect redirection redis redo reduce reduced reduction redundant referenced refine
+  registered registration regular reindex relation relations relative relevant remainder remaining remediation remittance remove render rendered renewal reorder reorg repack repair repay repeat repeated repeats replace
+  replaced replacement replacements replay replica replicas replicate replicated replication replicator reporter repository represent representation reprocess requeue require required requires rerun resampling reservation
+  reserved residual residue resize resolution resolver rest restock restocking resume resync resynchronization retail retain retention retransmit retries retry returns revalidate reversal reverse reversed revocation revoke
+  rewind rewrite rollback rollforward rollout rollup roster rota rotation rounding routing runbook rundown runs safe samples sampling sanitizer satisfied saturation save saved scaler scaling scenario scheduler scheduling
+  scraper scraping scrub scrubber secondary seconds seeding seek seen segmentation select selected selection selective send sensitive sensors sent sentence sentences separate separated serialization serve sets settlement
+  sharding shifted shipment shipments shipping shortest show shuffle shut sidecar signed similar simplified since single singular sized skew skip skipped slash slices sliding smallest smoothing snapshot snapshots sniffing
+  solution solve soon sort sorted sorting sources spec specialized specific specified specs spillover splits spooler spooling staging stale standby starting starts starvation stat statements static statistics stats
+  stocktake stocktaking stopping stored strategies strategy streaming streams stride strings strip stripped struct structure structured structures stuff submit subs subscription subsequent substitute successor suggest sums
+  supplied supported supports suppress suspend sweeper symbolic syncer synchronization syncing syntax tabs tagged tagging tags take takeover takes tamper tariff taxonomy telemetry templating temporal tenancy term terminal
+  terminate terminator terms thing third threaded threads throttle throttled throttling throughput timed timeouts timer timesheet timetable timing today together toggle toggles tokenization tolerance traceability traced
+  tracing tracked tracker tracking trailing training transcode transcoder transcoding transfers transformation transition translate translation translator triage tries trim trimmer troubleshooting truncate truncated
+  truncation tuning turnover typecheck typed typing unassigned unavailable unbounded undelivered underrun undo unexpected unfinished unhealthy uniform uninstall unix unless unlink unlock unmount unpack unpaid unreachable
+  unresponsive unsafe unsigned unsubscribe until unused unwrap uplink upper upsert uptime urls usage used uses using utilisation utilities utilization utils vacuum validator valuation valued views visibility visible
+  visited void voucher vouchers vulnerability wait waiters waiting want warmup warn watchdog watermark weak webhook webhooks weighted weights whitelist width wipe workflow workflows working workload workloads wrapped
+  wrapper wraps writing written wrong yield zeros`);
+ const dutch=set(`aanlevering aanmaning aanpassing aanroep aanslag aansluiting aansturing aanvulling abonnement achterstand administratie afboeking afdruk afhandeling afkeur afkeuring aflevering afmelding afronding afschrift afsluiting
+  afstemming afwijking agenda antwoordtijd archief archivering artikel artikelen artikelgroep backup balans basis batterij bediening beeld beheerproces belasting beleid bemonstering berekening besteding bestelbon
+  bestelling bestelregel betaalbatch betaling betalingen bevoorrading bezetting bezorging blokkering boeking boekingen bondig brandmelding brandstof bron budget capaciteit categorie centrale certificaat clausule compressie
+  configuratie controlelijst conversie correctie correcties creditering cyclus dagafsluiting dagrapport datakwaliteit debiteuren declaratie dekking dienstregeling dienstrooster doorlooptijd doorstroom doorvoer drempel
+  drempelwaarde drukmeting drukvoeler duplicaten energiemeting export facturatie facturen factuur filtering foutafhandeling foutmelding frequentie gebruik gegevens goedkeuring grens grenswaarde groepsbeleid grootboek
+  handmatig heraanmelding herbevoorrading herhaling herindexering herinnering herinneringen herinrichting herstart herstel hersteltest incasso inkoop inkooporder inlezen inrichting inschrijving inspectie instelling intake
+  inventaris inventarisatie invoer jaarafsluiting jaaropgave kalibratie kengetal keuring keuze klimaatregeling koeling koppeling koppelingen koppelvlak kosten kwaliteit kwaliteitscontrole laadtijd lastverdeling leegloop
+  levering leveringen licentie licenties logboek logistiek looncomponent loonrun loonverwerking looptijd luchtdruk luchtvochtigheid maandafsluiting maandrapport marge meetwaarde meetwaarden meterstand meting metingen
+  migratie mutatie mutaties nabewerking nacalculatie nachtrun nachtverwerking nalevering navulling netwerkverkeer noodstop noodstroom normering onderhoud onderhoudsvenster ontdubbeling ontgrendeling ontsleuteling ontvangst
+  opbouw opdracht openstaand opruimen opruiming opslag opstart opstarttijd opvolging opvraging orderregel overboeking overdracht overzicht pakbon parameter pauze periodiek personeelsplanning planning prestatie prestaties
+  prijslijst prijswijziging procesbewaking proef proefdraaien proefdruk prognose publicatie raming rapportage reactietijd reconciliatie regeling registratie reiniging rekening rekeningen rekenmodel reparatie reservekopie
+  reservering reserveringen responstijd retour retouren retourstroom rittenplanning rooster roosters routering ruimtebeheer salaris salarisrun samenvoegen samenvoeging schaling schijfruimte schoonmaak selectie signalering
+  sjablonen slijtage snelheid spanning spoed spoelen statistiek status steekproef storing storingen stroomverbruik synchronisatie tarief tarieven tegenboeking telling tellingen temperatuur termijn terugboeking
+  terugkoppeling terugzetten tijdregistratie tijdslot toegangsbeleid toekenning toelating toeslag toetsing toewijzing totaal transport uitgifte uitlevering uitlezen uitlezing uitrol uitval uitvoer uitwijk uitwisseling
+  urenstaat vacature validatie veiligheid ventilatie verbinding verbruik verbruiksmeting verdeling vergrendeling verificatie verkoop verloop vermogen vernietiging vernieuwing verplaatsing versie versleuteling vertraging
+  verval vervaldatum vervanging verversing verwarming verwerking verwerkingstijd verwijdering verzameling verzending verzoek vlotter voeding voorbereiding voorraad voorraadcorrectie voorraadtelling voortgang vracht
+  vrachtbrief vrijgave vulgraad waarschuwing wachtrij wachttijd wasprogramma waterdruk waterstand weekafsluiting weekrapport weergave werkbon werkbonnen werkgeheugen werkinstructie werklast werkorder werkorders wijziging
+  wijzigingen wisselkoers zekering zending zendingen zoekopdracht`);
+ // Technical as well, but these words also name things, places, colours and qualities, so
+ // people build names from them. Without a word from the other lists they prove nothing.
+ const weak=set(`advance alpha altitude anchor angle apart arabic arrow atom atomic atoms band bare bars beam bell beta blue bold bottom brace branches bright broken builder camel capture card cast catalogue ceiling cell cells center
+  character child children chinese circular clamp clear clip clock closure concrete corners crop cross culture dash dead deep delta dots drain draw dual eager early echo edges eggs energy equal experience factory fake
+  fancy fast feedback fields finder flash flat flex flexible float floats flush folders follow fork foundation four frame frames free freeze fresh friendly frozen fuse fused fusion future futures gamma good grad graphs
+  gray greedy green grey grid ground grow guard guarded guards half hard head heads heap height hello helper hidden hide hold holder home hooks icon item joint jump killer lang laps large latin launch layers lazy lead
+  leading leaf least leave leaves left legacy lens libs lift light like lines links lite live locked locker locks long loose loss lower magic major margin mark marked marker markers marks marshal masks matrix maximum meta
+  meter micro middle minor mirror modern modes naive nest nested nodes okay omega opener outer outs packed pages pair paper parallel parts pass past patched paths peek perfect pick pickle pickled piece pieces pinned pipe
+  pipes place places play plot pointer polar pole poly pools ports powers prime privacy promise pure quad quick quiet ragged raise raises readers reflect regions rich right roaming roll roots round ruler runner scale
+  scales scatter second seed self shape shapes shells shield short shot side sigma sign signals silent simple sink sleep slice slope slot slots slow small smart sock socks soft space spaces span spawn special speech square
+  squeeze stable stacked star stem steps still store strong styles super swap tables tablet tail targets taylor tell temperature theta three throw tile times tiny torch touch train trained trainer trans trees trial
+  triangle triple true truth tune union unique unit units universal vector vertical vision visit visitor visual walk wheel white whole wild witness word words work world wrap yellow zero zeta`);
+ const form=(l,w)=>l.has(w)||w.length>4&&w.endsWith('s')&&l.has(w.slice(0,-1));
+ // Methods and instruments with the name of their inventor: Pitot-buis, Merkle tree.
+ const thing='(?:meter|manometer|tube|tubes|buis|buizen|filter|filters|model|transform|transformatie|check|code|codes|element|elements|sensor|brug|bridge|wheel|rad|turbine|turbines|route|score|distance|afstand|analyse|analysis|chart|diagram|tree|boom|curve|law|wet|cipher|algorithm|algoritme|index|factor|number|getal|test|teller|counter|cooler|koeler|rem|brake|pump|pomp|valve|klep|cell|cel|shuffle|sum|matrix|noise|ruis|series|reeks|distribution|verdeling|process|proces|window|kernel|estimator|scale|schaal|effect|cycle|cyclus|engine|motor|cycle|loop)';
+ const invention=new RegExp('^\\p{Lu}[\\p{L}]+(?:-\\p{Lu}\\p{L}+)?[- ]'+thing+'$','u'),invented=new RegExp('^[- ]'+thing+'\\b','u');
+ const inventor=new Set('fourier poisson kalman bessel hamming levenshtein rijndael bernoulli markov gauss laplace euler nyquist boole turing voronoi jaccard luhn merkle gantt pareto pitot venturi coriolis wheatstone geiger peltier pelton bourdon butterworth chebyshev doppler faraday hertz celsius fahrenheit kelvin beaufort rockwell brinell reynolds lamport welford fibonacci bayes huffman bezier hadamard hilbert cauchy gini shapley zobrist bresenham'.split(' '));
+ const inventions=(v,after='')=>invention.test(v)||/^\p{Lu}\p{L}+$/u.test(v)&&(inventor.has(v.toLowerCase())||invented.test(after));
+ return {invention:inventions,strong:w=>form(strong,w)||dutch.has(w),weak:w=>form(weak,w)};
+})();
+// Words that people like to give to machines, accounts and rooms, as RFC 1178 describes:
+// animals, plants, stones, food, landscapes, weather, objects. English and Dutch. A log
+// hardly uses them for anything else. Words with a meaning in computing are left out.
+const NameThemes=(()=>{
+ const words=new Set(`aap aardappel aardbei aardvark abrikoos abyss acacia accordion acorn afterglow agate alabaster albatross alder alligator almond almonds alpaca amaranth amaryllis amethyst anaconda ananas anemone angelfish anise ansjovis
+  anteater antelope anvil appel apricot aquamarine archipelago armadillo armchair arroyo artichoke asparagus aspen aster asteroid atoll augurk avalanche avocado axe azalea azurite baai baars backpack badger badlands bagel
+  balloon bamboo banaan banana bandana banjo banshee banyan baobab barley barracuda basalt basil bassoon bathtub bayou beach beaver beer beetle begonia beret beryl beuk bever bezem birch biscuit bison blackbird blanket
+  blossom bluebell blueberry bluebird bluff boar bobcat boeg boei bog bonfire boomerang boomgaard boomklever  bosbes bosuil boterbloem boterham boulder boxwood braam bracelet bramble branding brandnetel breeze briar
+  brioche broccoli bromfiets bromvlieg brook broom brownie buckle buffalo bugle buizerd bulldog bumblebee burgundy burrito butte butter buttercup butterfly buzzard cabbage cabin cactus camel camellia canary candle canoe
+  canteen canyon capybara caracal caramel caravan cardamom caribou carnation carousel carriage carrot cashew castle catapult caterpillar catfish cathedral cauldron cauliflower cavern cedar celery cello centaur chalet
+  chalice chameleon chandelier chapel chariot cheddar cheese cheetah cherry chestnut chickadee chicken chili chimpanzee chinchilla chipmunk chisel chocolate chopstick chrysanthemum chutney cicada cider cinnamon citrine
+  citroen clam clarinet clematis cliff clove clover coast cobalt cobra cobweb cockatoo cocoa coconut comet condor conifer constellation coral coriander corkscrew cormorant cosmos cottage cougar cove coyote crab cradle
+  cranberry crater crayon creek crescent cricket crimson crocodile croissant crow crowbar crown crumble cuckoo cucumber cumin curlew currant cushion custard cutlass cyan cyclone cymbal cypress dadel daffodil dageraad
+  dagger dahlia daisy dale dandelion dauw daybreak deer desert dewdrop diamond dijk dinghy dingo distel dogwood dolfijn dolphin donkey doorbell dormouse dove dragon dragonfly drawbridge driehoek drizzle duck duif duin
+  dulcimer dumpling dune dusk eagle easel ebony echidna ecru eekhoorn eel eend egel eggplant egret eik eikel eiland ekster eland elderberry elephant elk elm emerald emmer emu equinox ermine erwt esdoorn espresso estuary
+  eucalyptus ezel fakkel falafel fazant feldspar fennel fern ferret ficus fiddle fiets finch firefly fireplace fjord flagship flamingo flint fluit flute footbridge foothill fountain fox foxglove framboos freesia frigate
+  frog frost fuchsia fudge furnace fuut galaxy galleon gallium gannet gans gardenia gargoyle garlic garnet gazebo gazelle gecko geit gember geranium gerbil geyser gibbon gieter ginger gingerbread ginkgo giraf giraffe
+  gitaar glacier glade gladiator glen gletsjer glove gnome goblin goldfinch gondola gong goose gopher gorge gorilla gorse goshawk goudsbloem goudvis gramophone granite grape grapefruit graphite grasshopper griffon grot
+  grotto grouse grove grutto guava guitar gulch gull gully guppy gypsum haai haan haas hagelslag hailstone halibut halo hamer hammer hammock hamster harbour hare harmonica harp harpoon harrier hatchet havik hawk hawthorn
+  haystack hazel hazelaar hazelnut headland heath heather hedgehog heide helmet hematite hemlock hermelijn heron herring hert heuvel hibiscus hickory hillside hilltop hippo hoefijzer holly hommel hond honeysuckle honing
+  horizon hornbeam hornet horse horseshoe hortensia hourglass huismus hulst hummingbird hummus hurricane hyacinth hydrangea hyena ibex ibis iceberg igloo iguana ijsbeer ijsvogel impala indigo indium inktvis inlet iridium
+  iris isle ivy jackal jackdaw jackrabbit jade jaguar jasmine jasper jay jelly jellyfish jeneverbes jester jigsaw jukebox juniper kaars kaas kale kameel kanarie kandelaar kaneel kangaroo karamel karper kastanje kasteel
+  kauw kayak kemphaan kerkuil kestrel ketchup ketel kettle keystone khaki kiekendief kieviet kievit kikker kingfisher kite kiwi klaproos klarinet klaver klif klimop klomp knapsack knoflook knoll koala koekje koekoek komeet
+  komkommer kompas konijn kookaburra koolmees korenbloem kornoelje kraai kraanvogel krab kraken kreeft kreek krekel krokus kruidnagel kruik kruiwagen kwal kwikstaart ladybug lagoon lantaarn lantern lapis larch larix lark
+  lasagna lasso latte laurel lavendel lavendelblauw lavender leek leeuw leeuwerik lelie lemming lemon lemur lentil leopard lepel leprechaun lettuce libel libelle lichen licorice lifeboat lighthouse lijster lijsterbes lilac
+  lily limestone limoen linde linden lion lizard llama lobster locket locust loon lotus luchtballon lupin lute lychee lynx macaroni macaw mackerel madelief madeliefje magenta magnesium magnolia magpie mahogany makreel
+  malachite mallard mallet manatee mandarijn mandarin mandolin mango mangrove maple marble margriet marigold marionette marlin marmot maroon marsh marten marter marzipan mauve meadow meerkat meerkoet meeuw meidoorn melon
+  merel meringue mermaid mesa meteor meteorite mica mier mimosa mistletoe mistral mitten moat mocha mockingbird moeras mole molen mongoose monk monkey monocle monsoon moonbeam moonlight moonrise moonstone moor moose
+  moraine mos mosaic mosquito moss mossel mosterd moth mountain mozaiek muesli muffin mug mulberry mule mushroom muskrat mustard myrtle naald nachtegaal narcis narcissus narwhal nebula necklace nectarine nettle neushoorn
+  newt nickel nightfall nightingale nijlpaard ninja noodle noorderlicht nootmuskaat nougat nuthatch nutmeg oak oase oasis oatmeal oboe obsidian oceaan ocean ocelot ochre octopus oever oleander olifant olijf olive omelet
+  onyx ooievaar opal opossum orangutan orchard orchid orchidee oregano oriole osmium osprey ostrich otter owl oyster paard paardenbloem paddle paintbrush palladium pancake panda pannenkoek pansy panther papaya papegaai
+  paprika parachute parakeet paraplu parasol parel parelhoen parrot parsley parsnip partridge pasta patrijs pauw peach peacock peanut pearl pebble pecan peer pelican pelikaan pendulum penguin peninsula peony pepernoot
+  pepper peridot perzik peterselie petunia pewter pheasant piano pickle pigeon pillow pimpelmees pindakaas pineapple pinguin pinguïn pinwheel pioen piranha pirate pistachio pizza  plateau platypus plough plum poema
+  poes poffertje polder polecat pomegranate pompoen popcorn poplar poppy populier porcupine porpoise porthole potato prairie praline prei pretzel primrose pruim pudding puffin pulley puma pumpkin pyramid pyrite quail
+  quarry quartz quasar quay quiche quill quilt quince quokka raaf rabarber rabbit raccoon racket radijs radish  rainbow raindrop rainforest raisin rapids raspberry raven ravine ravioli redwood reef regenboog reiger
+  reindeer rhino rhododendron rhubarb ridge rietgors rif ringslang ripple risotto river riverbank rivier robin rocket ronin roodborst roos rooster rosemary rosewood rots rowan rowboat rudder rups saddle saffraan saffron
+  sailboat salamander salami salmon samurai sandal sandbank sandbar sandpiper sandstone sapphire sardine savanna savanne saxophone scarecrow scarf scarlet schaap schelp schemering schildpad schol scholekster schommel
+  schooner schoorsteen schorpioen schuur scone scooter scorpion screwdriver seagull seahorse sepia sequoia sering serpentine sesame sextant shark sheep shoreline shovel shrew shrimp sienna sinaasappel skunk skylark slang
+  sled slee sleet sleigh slipper sloep sloth snail snake sneeuw sneeuwklokje sneeuwvlok snoek snorkel snowball snowdrop snowfall snowflake snowstorm solstice sorbet sorcerer soybean spade spar sparrow spartan spatula
+  specht speedboat speer spijker spinach spinazie  spreeuw sprinkhaan spruce spur squid squire squirrel starfish starlight starling steenbok steenuil stekelbaars steppe stier stingray stoel stork strait strand
+  strawberry stroopwafel struisvogel summit sunbeam sundial sunflare sunflower sunrise sunset sunstone supernova sushi swallow swamp swan swordfish sycamore syrup taco tadpole taiga tamarind tangerine tanzanite tapioca
+  tapir tapuit tarantula teacup teak teal teapot telescope termite tern terrier theepot thicket thimble thistle thrush thunder thunderbolt thyme tiger tijger tipi titanium toad toendra toffee tomaat tomato topaz torenvalk
+  tornado torpedo tortelduif tortoise toucan tourmaline tractor trampoline travertine tricycle troll trombone trommel trompet trout trowel truffle trumpet tuba  tulip tulp tuna tundra tungsten turkey turkoois turnip
+  turquoise turtle twilight typewriter typhoon uil ukulele ultramarine umber umbrella unicorn unicycle vaas valk vallei valley vanadium vanilla varen varken vase ven vennetje verbena vergeetmij vermilion viaduct vijg
+  viking vineyard vink violet violin viool viper vleermuis vlieger vlier vlinder vlot volcano vole vos vulkaan vulture vuurtoren wafel waffle wagon wallaby walnoot walnut walnuts walrus walvis warbler warthog wasabi wasp
+  waterfall waterhoen waterlelie watermelon weasel weegschaal weide wetland wezel whale wheelbarrow whirlwind whisk wielewaal wilderness wilg willow windmill windmolen wisteria witlof wizard woestijn wolf wolk wolverine
+  wombat woodland woodpecker wren wulp xylophone yacht yak yeti yew yoghurt yogurt yurt zaag zalm zebra zeearend zeehond zeemeeuw zeepaard zeester zeil zeilboot zephyr zeppelin zinc zinnia zircon zonnebloem zonsondergang
+  zonsopgang zucchini zuring zwaan zwaard zwaluw`.split(/\s+/));
+ return {has:w=>words.has(w)};
+})();
+
+// Common family names without spaces and diacritics. Accounts are made from them: an
+// initial in front, or one or two letters behind.
+const Surnames=(()=>{
+ const words=new Set(`aarts abbink abiodun adams adeyemi adriaanse ahmed akkerman alaoui alberts allen almeida alvarez amrani andersen anderson andersson arends arslan asante ashdown aslan aydin baars baker bakker banerjee barbieri bauer
+  becker beek beekman benali bennani bennett berg bergen berglund bergstrom bertrand bianchi blanc blokker blom boateng boer boerma boersma bonnet boonstra bosch boschma bose bosman bouzid boyer braun brennan broek broeke
+  brouwer brouwers brown bruggeman bruijn bruin bruno burke byrne campbell carter carvalho castellano castillo castro celik cetin chaudhry chen choi chowdhury christensen claassen clark clarke collins colombo conti cooper
+  cornelissen correia costa cruz dabrowski damen dang davies davis deboer debruijn degraaf dehaan dejong dekker dekkers deluca demir desai devries diallo diaz dijk dijkstra dlamini dogan doherty dominguez doyle driessen
+  drost dubois dupont durand dvorak edwards elamrani eriksen eriksson esposito evans evers faure fernandes fernandez ferrari ferreira fischer fletcher flores fontaine fournier gallagher gallo garcia garnier gerritsen
+  gijsbers gijsen giordano girard gomes gomez goncalves gonzalez goosen graaf gray greco green groen groot gruber guerin gupta gutierrez haan haas haddad hall hansen hanssen harris harrison hartman hartmann hassan
+  haverkamp haverkort heijden hendriks hendriksen hermans hermsen hernandez heuvel hill hoang hoek hoekman hoekstra hoffman hoffmann hofman hollander holm holmberg horvat huang huber hughes huisman hulst hussain huynh
+  ibrahim ionescu iqbal ivanov ivanova jackson jacobs jacobsen james jankowski jansen jansens janssen jimenez johansen johansson johnson johnston jones jong jonge jorgensen jovanovic jung kaminski kang kapoor kara karlsson
+  kavanagh kaya keijzer keizer keller kelly kempen kennedy khalil khan kilic king klaassen klaver kleijn klein knol kobayashi koch kolk koning konings kooij kooijman kooistra koopman koopmans korhonen korte koster kovac
+  kovacevic kovacs kowalczyk kowalska kowalski kozlowski kramer kroon krueger kruger kruse kuijper kuijpers kuiper kuipers kumar kurt kuznetsov lambert lammers lammertink lang lange langen larsen larsson laurent leeuw
+  leeuwarden leeuwen lefebvre lefevre lehmann leroy lewandowski lewis lindberg linden lindgren lindqvist lindstrom lombardi lopes lopez lund lundberg maarten maas macdonald mackenzie madsen maier makinen malik mancini
+  mansour marchetti marino markovic marques martens martin martinez martins mazur mbeki mccarthy mehta meier meijer meijers mensah mercier meyer michel miller mitchell mohamed molenaar molnar moore moreau moreira morel
+  moreno moretti morgan morris moser moyo mueller mulder muller munoz murphy murray nagy nakamura nandakumar navarro ndlovu nelson neumann nguyen nielsen nieminen nijhuis nikolic nilsen nilsson nkosi noordhoek noordkamer
+  novak novotny nowak nowakowski obrien oconnor okafor okonkwo oliveira olsen olsson ooms oosterhuis oosterling oostveen ortega ortiz osei osullivan otten overbeek owusu ozdemir ozturk park parker patel pedersen peeters
+  pereira perez persson peters petersen petrov petrova petrovic pham phan phillips pinto poel poort popescu popov popovic postma postuma prins quinn radu rahman ramirez ramos rasmussen reddy reid reinders ribeiro ricci
+  richter ridder rietveld rivera roberts robertson robinson rodrigues rodriguez roelofs rogers romano romero rooij roos ross rossi rousseau roux ruiter ruiz russo rutten ryan sahin sanchez sanders santos sasaki sato schaap
+  schafer scheffer schenk schipper schippers schmidt schmitz schneider schoenmaker scholten schoonhoven schouten schreuder schroder schroeder schulz schulze schwarz scott shah sharma siddiqui silva simons sinclair singh
+  sluis smeets smirnov smit smith smits snijder snijders sokolov sorensen sousa spijker spijkers stam steiner stewart strijker suzuki svoboda swart szabo szymanski takahashi tanaka taylor teixeira terpstra thomas thompson
+  timmer timmerman timmermans torres toth tran traore tromp tuin tuinstra turner vandam vandebroek vandenberg vandermeer vandervelde vandeven vandijk varga vazquez veen veenendaal veenstra velde velden veldhuizen
+  veldman verbeek verbruggen verhoef verhoeven vermeer vermeulen verschuren vincent vink virtanen visser vliet vogel vogels volkov vonk vries vroom wagenaar wagner walker walsh walstra wang ward watanabe watson weber
+  werner wessels westra white whitfield wiersma wijk wijnen willems willemsen williams wilson winter wisniewski witte wojcik wolf wolff wolters wood wouters wozniak wright yamada yamamoto yang yildirim yildiz yilmaz yoon
+  yoshida young zhang zhao zhou zielinski zijlstra zimmermann zwart`.split(/\s+/));
+ const particle=/^(?:van|vande|vander|vanden|vd|de|der|den|ten|ter|te|el|al|von|di|mac|mc)(?=[a-z]{4})/;
+ const memory=new Map();
+ // jdevries, ovandalen, bakkerm, kowalskig, m.jansen without its separator.
+ function account(v){
+  let r=memory.get(v);if(r!==undefined)return r;
+  if(/^[A-Z]{6,10}$/.test(v))return !Lexicon.known(v)&&account(v.toLowerCase());
+  r=false;
+  if(/^[a-z]{5,16}$/.test(v)&&!Lexicon.known(v))for(const base of [v.slice(1),v.slice(2),v.slice(0,-1),v.slice(0,-2)])
+   if(words.has(base)&&base.length>3||words.has(base.replace(particle,''))&&particle.test(base))r=true;
+  if(!r&&/^[a-z](?:vande[rn]?|van|vd)[a-z]{4,}$/.test(v)&&!Lexicon.known(v))r=true;
+  if(memory.size<50000)memory.set(v,r);return r;
+ }
+ // Two or more parts that hold a given name or a family name: quang.dang, oldenkamp.g,
+ // imane_novak, a.dijkgraaf.admin. An address or a file has another ending.
+ const tail=/^(?:ext|extern|adm|admin|beheer|svc|priv|da|sa|test|old|tmp|temp|nl|be|van|de|der|den|ten|ter|el|al|von|di|la|le|\d+)$/;
+ function personal(v){
+  if(!/^[a-z]+(?:[._-][a-z]+){1,4}\d{0,3}$/.test(v)||v.length<6||v.length>40)return false;
+  const parts=v.replace(/\d+$/,'').split(/[._-]/),core=parts.filter(p=>!tail.test(p)&&p.length>1);
+  if(!core.length||core.length<parts.length-3||!core.some(p=>Lexicon.name(p)&&!Roles.strong(p)&&!Roles.weak(p)||words.has(p)&&!Lexicon.known(p)||account(p)))return false;
+  return core.every(p=>Lexicon.name(p)||words.has(p)||account(p)||!Roles.strong(p)&&!Roles.weak(p)&&!Lexicon.known(p));
+ }
+ return {has:w=>words.has(w),account,personal};
+})();
+
 
 // Recognizes names that organizations give to devices and accounts by their build-up:
 // a role or a number joined to letters that form no ordinary word.
@@ -6122,6 +6471,8 @@ const DeviceNames=(()=>{
  }
  function judge(token){
   const t=token.replace(/\$$/,'');
+  // A code for a fault says so: LNK-DOWN-2, E-STOP-3, ERR-KAART-11.
+  if(/^[A-Z\d-]+$/.test(t)&&/(?:^|-)(?:ERR|ERROR|FAIL|FAILED|FAULT|DOWN|STOP|JAM|LOST|ALARM|ALERT|WARN|CRIT|TIMEOUT|EMPTY|LOW|HIGH|OFFLINE|DENIED|ABORT|RESET|MAINT|STORING|FOUT|LEEG|VOL)(?:-|$)/.test(t))return null;
   if(t.length<4||t.length>40||/^[\da-f]+$/i.test(t)&&!/^(?:5CD|C02)/.test(t)||!/[A-Za-z]/.test(t))return null;
   // Device names cannot contain an underscore. Service accounts often do.
   // Industrial and building systems do: PLC_HAL7_31. So do names with an environment.
@@ -6129,8 +6480,12 @@ const DeviceNames=(()=>{
   // A line, a hall or a room with a number: SCAN_LINE3_42, ward9-cart2, POORT2-DELFT.
   if(room.test(t)||line.test(t)||pooled.test(t)||coded.test(t)||joinedName.test(t)&&!/(?:Error|Exception|Failed|Failure|Event|Service|Policy|Rule|Profile|Job|Task|Queue|Manager|Config|Settings|Update|Agent|Status|Type|Name|Mode|Test|Client|Handler|Factory|Request|Response|Offline|Online|Down|Alert)$/.test(t))return 'host';
   // A god, a planet or a star with a number, and site-role-number: atlas41, del-file-27.
-  const themed=/^([a-z]{3,})\d{1,3}$/i.exec(t);if(themed&&Roles.theme(themed[1])&&!Products.certain(themed[1]))return 'host';
+  const themed=/^([a-z]{3,})(?:\d{1,4}|-[a-z])$/i.exec(t);if(themed&&Roles.theme(themed[1])&&!Products.certain(themed[1]))return 'host';
   const site=/^([a-z]{2,5})-([a-z]{2,5})-\d{1,3}$/i.exec(t);if(site&&inner.test(site[2])&&!Roles.thing(site[1])&&!Products.known(site[1])&&!inner.test(site[1]))return 'host';
+  // A service with a number, a site or an environment in between: mongo-w22, ap-k8-dmz-17,
+  // dns034. And a kind of device with a hexadecimal code: hmi-be65b3.
+  if(service(t)||staged.test(t)||roomed.test(t)||combined.test(t)||owned.test(t)&&!/^(?:shared|spare|loan|test|demo|company|new|old|gast|leen|reserve)/i.test(t)||/^[a-z]{3,6}-(?=[\da-f-]*\d)[\da-f]{4}-[\da-f]{2}$/.test(t)||/^(?:thin|zero|vdi|kiosk|node|edge|term)(?=[\da-f]*\d)[\da-f]{4}$/.test(t)||numbered.test(t)||/^(?:hmi|plc|cam|sensor|node|srv|vm|gw|ap|sw|prn|prt|nas|term|kiosk|pc|ws|host|iot|esp\d*)-(?=[\da-f]*\d)(?=[\da-f]*[a-f])[\da-f]{6}$/.test(t)||/^(?:NB|WS|PC|LT|TAB|DT|TC|LAP|WKS)[-_]?(?=[A-Z\d]*\d{4})[A-Z\d]{5,8}$/.test(t)||/^(?:PRN|PRT|LBL|SRV|SW|FW|AP|TERM|CAM|APP|DB|WEB|SCAN|KIOSK|HMI|PLC|MR|TV)_[A-Z\d]{2,8}[-_]\d{1,3}$/i.test(t)&&/\d$/.test(t))return 'host';
+  if(/^svc[-_.][a-z]/.test(t)||/^[a-z]{3,}[-_]svc\d{0,2}$/.test(t)||Surnames.personal(t))return 'account';
   // surname_initial, and host-90417.
   // A place and a number in one word: werkplaats14, receptie-pc24. A first name with a number: anna58.
   if(/^(?:[a-z]{0,10}(?:kamer|zaal|lokaal|balie|kantoor|ruimte)|kassa|loket|receptie|reception|magazijn|werkplaats|loods|expeditie|archief|kantine|keuken|lounge|lobby|apotheek|bibliotheek|warehouse|canteen|kitchen|library|pharmacy)(?:-?\d{1,3}|-(?:pc|laptop|tablet|scan|print|tv|kiosk|terminal)\d{0,3})$/.test(t))return 'host';
@@ -6173,6 +6528,18 @@ const DeviceNames=(()=>{
   const tail=/(?:dc|fs|srv|svr|ws|lt|pc|db|sql|vm|nas|web|app|mail|mx|exch|esx|fw|sw|prn)$/i.exec(m[1]);
   return tail&&m[1].length-tail[0].length>=2||/^vm/i.test(m[1])||/^[A-Z]+$/.test(m[1])?'host':null;
  }
+ const served=/^(?:pg|ora|mongo|elk|kafka|redis|ceph|hpc|ldap|dns|ntp|sftp|ftp|smtp|imap|dhcp|radius|git|proxy|vpn|lb|ap|sql|db|mq|web|app|api|mail|mx|file|fs|print|prt|prn|hmi|plc|srv|nas|san|bkp|mon|rtr|sw|fw|gw|esx|hv|vm|k8s|jump|bastion|term|rds|ts|cam)(?:-(?=[a-z\d]*[a-z])[a-z]{1,5}\d{0,2}){1,2}-?\d{2,3}$|^(?:pg|ora|mongo|elk|kafka|redis|ceph|hpc|ldap|dns|ntp|sftp|ftp|smtp|imap|dhcp|radius|git|proxy|vpn|lb|ap|mq|web|mail|mx|fs|print|prt|prn|hmi|plc|srv|nas|san|bkp|mon|rtr|sw|fw|gw|esx|hv|term|rds|cam)-[a-z]?\d{2,3}$/;
+ // mes-prd-c, lijn7_hmi_c: a system, its environment or kind, and one letter or a number.
+ const staged=/^[a-z]{2,8}\d{0,2}[-_](?:prd|prod|prod?|tst|test|acc|acpt|dev|uat|stg|hmi|plc|scada|srv|sql|web|app|db)[-_](?:[a-z]|\d{1,3}|[a-z]\d{1,2})$/;
+ // R284-PC14, HAL7_PC_38, k522-ws3: a room or a hall with a machine in it.
+ const roomed=/^[A-Z]{1,6}\d{1,4}[-_](?:PC|WS|LT|NB|TC|PRT|PRN|AP|SW|CAM|TAB|TV|HMI|KIOSK|DESK|LAPTOP|SCAN|TERM)[-_]?\d{0,3}$|^[a-z]{1,6}\d{1,4}-(?:pc|ws|lt|nb|tc|prt|prn|ap|cam|tab|tv|hmi|kiosk|desk|laptop|scan|term)\d{0,3}$/;
+ // webfront27, fileserver-14, mailgw7, printsrv4.
+ const combined=/^(?:web|file|print|mail|db|app|jump|proxy|vpn|backup|log|term|time|auth|dns|data|media|cache|build)(?:front|server|srv|svr|box|gw|host|gate|way|node|hub|store)-?\d{1,3}$/;
+ // MBP-banerjee, siphos-macbook: a personal device with the name of its owner.
+ const owned=/^(?:MBP|MBA|MacBook|iPad|iPhone|iMac|Surface|Pixel|Galaxy|ThinkPad)-[a-z]{3,}$|^[a-z]{3,}-(?:macbook|iphone|ipad|imac|mbp|thinkpad|surface|laptop|tablet)$/;
+ // file-limit-75 names a setting: the word in the middle is no site.
+ const service=t=>served.test(t)&&!t.split('-').slice(1,-1).some(w=>/^[a-z]{4,}$/.test(w)&&(Terms.strong(w)||Terms.weak(w)||Roles.thing(w)));
+ const numbered=/^(?:dns|ldap|ftp|sftp|smtp|imap|ntp|dhcp|git|db|web|mail|mx|file|proxy|vpn|nas|mongo|redis|kafka|elk|radius)\d{2,3}$/;
  // Forms that need no support from the words around them.
  const line=/^[A-Z]{2,5}_(?:(?:LINE|LIJN|HALL?|DOCK|BLDG|GEB|UNIT|ZONE|CELL?|AREA|FLOOR|VERD|ROOM)\d+(?:_\d+)?|(?:VLEUGEL|BLOK|ETAGE|HAL|HALL|DOCK|GEBOUW|ZAAL|KAMER|LIJN|LINE|LOODS|ROOM|FLOOR|WING|BLOCK|GATE|POORT|BALIE|KASSA)_\d+)$/;
  const room=/^(?:[a-z]*(?:ward|zaal|room|kamer|lokaal|hal|balie|kantoor|gebouw|ruimte|studio|office)|lok|gang|poort|etage|floor|desk|bay|dock|gate|lane|kassa|loket|receptie|reception|magazijn|werkplaats|loods|expeditie|archief|kantine|keuken|lounge|lobby|lab|labo|atelier|garage|kelder|zolder|vleugel|warehouse|store|shop|canteen|kitchen|archive|building|wing)-?[A-Z]?\d+(?:\.\d+)?-[A-Z]{2,}\d*$/i;
@@ -6183,7 +6550,9 @@ const DeviceNames=(()=>{
  const joinedName=/^(?:[A-Z][a-z]{2,}){1,2}(?:Server|Host|Hub|Node|Box|Gate|Gateway|Store|Relay|Proxy|Router|Switch|Station|Terminal|Scanner|Printer|Machine|Desk|Core|Edge)(?:[A-Z][a-z]{2,}|\d{1,3})$/;
  // Phones with their hardware address and serial numbers of Apple, Lenovo and HP.
  const serial=/^(?:SEP|ATA|NPI|BRN|BRW|VGC|AN)[\dA-F]{8,12}$|^(?:C02|FVF|C1M|PF|MXL|CZC|5CG|5CD|2UA|R9)(?=[A-Z\d]*\d)(?=[A-Z\d]*[A-Z])[A-Z\d]{6,9}$/;
- return {kind,strong:t=>kind(t)==='host'&&(serial.test(t)||personal.test(t)||room.test(t)||line.test(t)||pooled.test(t)||coded.test(t)||joinedName.test(t)||Roles.environment(t)||/^(?:WIN|DESKTOP|LAPTOP)-[A-Z\d]{6,11}$/.test(t)||/^(?:NB|WS|LT|PC)\d{4,6}$/i.test(t))};
+ // A role, a place or an owner in the name itself.
+ const formal=t=>service(t)||staged.test(t)||roomed.test(t)||combined.test(t)||owned.test(t);
+ return {kind,formal,strong:t=>kind(t)==='host'&&(serial.test(t)||personal.test(t)||room.test(t)||line.test(t)||pooled.test(t)||coded.test(t)||joinedName.test(t)||Roles.environment(t)||/^(?:WIN|DESKTOP|LAPTOP)-[A-Z\d]{6,11}$/.test(t)||/^(?:NB|WS|LT|PC)\d{4,6}$/i.test(t))};
 })();
 
 // Endings of real domain names. Program names and namespaces share the dotted form.
@@ -6252,7 +6621,14 @@ const Roles=(()=>{
  const user=set(`user username userid login loginname logon logonname logname account accountname acct uid gebruiker gebruikersnaam gebruikersaccount aanmeldnaam inlognaam inlogcode
   operator owner eigenaar custodian keeper assignee requester requestor aanvrager approver initiator actor principal caller author auteur editor submitter uploader analyst analist
   admin administrator beheerder technician technicus monteur employee medewerker member lid holder houder cardholder kaarthouder badgeholder pashouder reviewer melder reporter
-  opr oper kassier cashier chauffeur apotheker pharmacist verpleegkundige nurse docent leraar teacher behandelaar dispatcher ack uitvoerder bediener subscriber abonnee impersonator samaccount samaccountname upn nickname sudoer steward engineer inspector supervisor uname usr`);
+  opr oper kassier cashier chauffeur apotheker pharmacist verpleegkundige nurse docent leraar teacher behandelaar dispatcher ack uitvoerder bediener subscriber abonnee impersonator samaccount samaccountname upn nickname sudoer steward engineer inspector supervisor uname usr
+  performer executor executer signatory opener closer changer deleter granter grantor grantee invoker originator registrar claimant applicant attendee participant lender borrower renter buyer seller courier packer picker clerk crew guard porter janitor cleaner librarian receptionist secretary coach
+  staff personnel personeel personeelslid badge pas mdw mdwr emp empl pers collega agentid student pupil leerling cursist deelnemer bewoner huurder bezoeker chauffeur koerier inpakker magazijnmedewerker baliemedewerker telefonist planner roosteraar controleur keurmeester invoerder indiener opsteller verwerker afhandelaar goedkeurder wijziger aanmaker opvoerder registrator ontvanger afzender verzender besteller inkoper verkoper verhuurder uitgever ondertekenaar gemachtigde bevoegde dienstdoende begeleider coach mentor trainer arts dokter verzorger zuster portier bewaker conducteur bestuurder piloot machinist operateur bedienaar`);
+ // Kinds of machines that are programs at least as often. Their field holds either one.
+ const softly=set('collector sensor scanner controller broker runner agentnode');
+ // One who does something, by the ending of the word: executor, uitlener, tekenaar. A word
+ // that computing uses itself, such as counter or loader, is no person.
+ const doer=w=>w.length>5&&/(?:[^e]er|[^aeo]or|eur|aar|ist|ante?|ee)$/.test(w)&&!Terms.strong(w)&&!Terms.weak(w)&&!Lexicon.certain(w)&&!/(?:meter|teller|nummer|number|filter|buffer|folder|header|timer|order|server|layer|cluster|kamer|karakter|venster|register|letter|cijfer|papier|motor|sensor|vector|sector|factor|kantoor|error|jaar|voorraad|water|power|center|centrum|fier|tector|nector|lector|jector|ductor|ulier|ister|meister|cylinder|cursor|raster|poster|banner|toner|liter|meter|adapter|charter|quarter|chapter|cover|driver|river|tier|carrier)$/.test(w);
  // Machines that carry a name of their own.
  const host=set(`host hostname computer computername machine machinename workstation werkstation workplace werkplek node nodename server servername endpoint device devicename
   toestel apparaat asset pc laptop desktop router switch firewall printer copier hypervisor vm vmname appliance sensor collector scanner terminal kiosk nas controller
@@ -6282,7 +6658,7 @@ const Roles=(()=>{
  // Words that say how a value is written, not what it is.
  const shape=set('name naam names label handle value waarde alias display full short long real original orig raw normalized normalised old new oud nieuw current previous prev huidig vorig friendly first last main local code tag identifier ref reference string str text src dst 1 2 3 4');
  const number=set('id nr no num number nummer uuid guid key');
- const done=/^(?:.{3,}ed|made|run|sent|taken|written|built|begun|ge\w{3,}[dt]|ge\w{2,}en|\w{3,}(?:ge\w{2,}[dt]|ge\w{2,}en)|(?:ver|be|ont)\w{2,}[dtn]|beheerd|uitgevoerd|aangemaakt|behandeld)$/;
+ const done=/^(?:.{3,}ed|made|run|sent|taken|written|built|begun|ge\w{3,}[dt]|ge\w{2,}en|\w{2,}(?:ge\w{2,}[dt]|ge\w{2,}en)|(?:ver|be|ont)\w{2,}[dtn]|beheerd|uitgevoerd|aangemaakt|behandeld)$/;
  // "Blocked by" and "sorted by" name a rule or a column.
  const technicalAct=/^(?:blocked|denied|allowed|caused|detected|matched|ordered|sorted|grouped|powered|filtered|limited|signed|encrypted|replaced|superseded|indexed|partitioned|veroorzaakt|geblokkeerd|gedetecteerd|gesorteerd|gegroepeerd|vervangen)$/;
  const nouns=['gebruikersaccount','accountnaam','account','username','gebruikersnaam','gebruiker','medewerker','beheerder','eigenaar','computer','machine','workstation','werkstation','werkplek','server','controller','gateway','router','switch','camera','scanner','sensor','terminal','regelaar','lezer','handset','systeem','system','apparaat','toestel','laptop','printer','host','node','device','user','login'];
@@ -6310,7 +6686,7 @@ const Roles=(()=>{
   if(r===undefined){r=decide(key);if(memory.size<20000)memory.set(key,r)}
   return r;
  }
- const technical={technical:true},is=(type,strong=true)=>({type,strong});
+ const technical={technical:true},is=(type,strong=true)=>({type,strong}),guess={type:'USER',strong:false,guess:true};
  function decide(key){
   let w=split(key),numbered=false;const named=/^(?:name|naam)$/.test(w.at(-1)||'');
   if(!w.length||w.length>7)return null;
@@ -6334,7 +6710,7 @@ const Roles=(()=>{
   if(numbered&&/^(?:client|agent|source|target|system|session|contact|principal|object)$/.test(head))return technical;
   if(/^(?:domain|domein|netbiosdomain|ntdomain|realm)$/.test(head)&&/^(?:user|account|login|logon|agent|nt|ad|windows|netbios|gebruiker|host|computer|machine|client|source|target|auth|dns|mail)$/.test(before))return is('DOMAIN');
   if(user.has(head))return is('USER');
-  if(host.has(head))return is('HOST');
+  if(host.has(head))return softly.has(head)?{type:'HOST',strong:true,soft:true}:is('HOST');
   if(org.has(head))return is('ORG');
   if(person.has(head)&&head!=='naam')return is('PERSON');
   if(head==='naam'||head==='name')return null;
@@ -6342,6 +6718,23 @@ const Roles=(()=>{
   if(thing.has(head)||number.has(head)||/^(?:is|has|num|max|min|total|avg)$/.test(w[0])||/^(?:ms|sec|seconds|minutes|mb|kb|gb|pct|percentage|enabled|disabled|allowed|required|supported)$/.test(head))return technical;
   return null;
  }
+
+ // The same for the name of a field only. It adds who or what a record is about, and words
+ // for one who does something. Dekker and clover end like that too, so a word in a text may
+ // not be tested this way. The value has to decide.
+ function about(key){
+  const r=field(key);if(r||key.length>64)return r;
+  const w=split(key).filter(x=>!shape.has(x)&&!number.has(x)),head=w.at(-1)||'';
+  return /^(?:identity|identiteit|subject|principal|persona|who|wie|whom)$/.test(head)||doer(head)?guess:null;
+ }
+ // Does the name of a field consist of words that say what is counted or measured? A long
+ // number in another field can be the number of a person.
+ const counted=set(`odo volg rit ritten tram trein bus vlucht kamer lokaal tafel stoel bed doos rek vak gang baan spoor perron halte tank klep pomp motor pixel digit teller tal reiziger patient bezoek bon beurt slag tik stap ronde blok zone rij kolom cijfer punt klik hit hop page view token byte bit char word file row line cell frame kg mg km cm mm hl ml ltr liter kwh kva mhz ghz dpi fps bpm`);
+ const measure=key=>{const w=split(key),last=w.at(-1)||'',one=x=>counted.has(x)||x.endsWith('nen')&&thing.has(x.slice(0,-3))||x.endsWith('s')&&thing.has(x.slice(0,-1))||x.endsWith('id')&&thing.has(x.slice(0,-2));return w.some(one)||!!field(key)?.technical||w.length>0&&(Terms.strong(last)||Terms.weak(last)||thing.has(last)||/^(?:ts|ms|us|ns|kb|mb|gb|b|s|sec|min|max|avg|sum|rss|vsz|qps|rpm|len|off|cnt|idx|seq|ref|crc|inode|jiffies|aantal|bedrag|totaal|duur|omvang|lengte|gewicht|hoogte|breedte|stand|waarde|teller|epoch|stamp|zip|postcode|bon|kaart|order|zaak|dossier|polis|artikel|partij|kavel|pand|unit|lag|threshold|drempel|setpoint|load|speed|temp|volt|amp|watt|puls|pulse|bar|psi|lux|ppm|serial|serienummer|barcode|sku|isbn|ean|lot|charge|colli|pallet|meterstand|odometer|km|mileage)$/.test(last)||w.some(x=>/^(?:num|count|aantal|total|totaal|max|min|avg|size|bytes|time|tijd|date|datum|duration|duur)$/.test(x)))};
+
+ // Less certain: the plural of an unknown word, and the number of something that is no person.
+ // Such a field is still not explained, but there is no reason to point at it.
+ const amount=key=>measure(key)||split(key).some(x=>x.length>4&&/(?:s|en)$/.test(x)&&!user.has(x.replace(/(?:s|en)$/,'')))||/(?:nummer|number|nr|no|num)$/i.test(key.replace(/[^\p{L}]+$/u,''))&&!about(key);
 
  // The last word of a compound tells what it is: update-ring-3 is a ring, fs-ams-3 no ring.
  const product=/^(?:windows|win|wifi|bitlocker|defender|cis|stig|glibc|libc|systemd|bind|sqlite|curl|sudo|bash|zlib|libssl|ntp|ntpsec|chrony|cups|samba|krb|kerberos|grub|dbus|polkit|gnutls|git|httpd|haproxy|squid|postfix|dovecot|exim|sendmail|openldap|openvpn|openwrt|rsync|wireguard|strongswan|veeam|fw|fos|asa|ftd|chrome|firefox|edge|teams|outlook|ubuntu|debian|rhel|centos|rocky|alma|fedora|macos|ios|ipados|android|kernel|linux|office|exchange|sharepoint|dotnet|java|jdk|jre|node|nodejs|python|php|perl|ruby|go|rust|openssl|openssh|nginx|apache|tomcat|mysql|mariadb|postgres|postgresql|mssql|oracle|redis|kafka|docker|containerd|k8s|kubernetes|esxi|vsphere|vmware|panos|pan|fortios|junos|nxos|kb|ms|sha|md|aes|rsa|ecdsa|ecdhe|dhe|tls|ssl|smb|ldap|ntlm|http|ipv|cve|cwe|rfc|iso|iec|nen|utf|x|v|ver|rel|rev|rc|lts|utc|gmt|cet|cest|us|eu|ap|sa|ca|me|af|il|eth|ens|eno|enp|wlan|wlp|tun|tap|veth|bond|br|vlan|vsys|vmnic|vmk|lo|ge|xe|et|gi|te|fa|port|ethernet|tty|pts|com|lpt|usb|sda|sdb|nvme|cpu|gpu|dimm|raid|lun|disk)$/i;
@@ -6401,14 +6794,14 @@ const Roles=(()=>{
  // Words for things that only exist in a log or a program. At the end of a compound, or in
  // front of it, they say what it is. Words such as map, line, key, day and gate also name
  // places and things outside a computer, so on their own they prove nothing.
- const made=set(`job jobs task tasks taak taken rule rules regel regels policy policies beleid profile profiles profiel process processes proces service services dienst queue queues wachtrij template templates sjabloon
+ const made=set(`item items entry entries object objects element elements segment segments section sections job jobs task tasks taak taken rule rules regel regels policy policies beleid profile profiles profiel process processes proces service services dienst queue queues wachtrij template templates sjabloon
   package packages pakket pakketten patch patches release releases version versie build builds pipeline workflow channel topic module modules plugin script scripts signature driver library kernel protocol firmware hotfix
   config configuration setting settings option parameter group groep role rol report rapport backup restore alert alerts alarm check scan schedule scheduler update upgrade error errors fout warning exception code codes status level niveau
   count counter size mode type class category categorie reason reden state limit rate ratio timeout threshold interval latency elapsed retry attempt priority severity score window offset version sync job import export audit cleanup rollout migration deploy deployment
   test request response token session cache buffer index table schema dataset database metric query trigger playbook baseline campaign connector container component certificate event events flag filter ruleset`);
  // Words of the log vocabulary that are at least as common outside a computer. Many of them
  // turn up in names for machines, places and accounts.
- const everyday=set(`area bank base block body branch bridge button camera card case cell chain channel chapter chart child clock close column cookie copy cover crawl crown curve day deck desk dim direction door drill drive echo edge element estate face farm feather feed fence field flag flash flood flow fold folder
+ const everyday=set(`cloud mist gold silver bronze platinum premium basic area bank base block body branch bridge button camera card case cell chain channel chapter chart child clock close column cookie copy cover crawl crown curve day deck desk dim direction door drill drive echo edge element estate face farm feather feed fence field flag flash flood flow fold folder
   font form frame front gate golf grade grain grant graph grid group guest hall hand harvest hat head hill hook hour house image iron island kernel key lamp land landing lane layer leaf ledger letter light line link load lock map march mark mask match medium meter milestone mine mirror mode month mount mouse nest net note orders outside pack pad page paper park part patch path peak pen
   pipe place plan plane plant plate point pool port post power press prints raw record region reader relay ribbon ring river road rock roll root rope round rounds route row sail sample sand scale scope screen script seal season sector seed shade shape share sheet shell shield shift ship shop shore side signal site sleep snap song spike split sport spring spray stage stand star steam stem step stock stone storm story stream street string style summer surface sweep swing table tail tape thread tide tier tile time timer
   top torch tower track trail train tree trigger trunk tunnel turn valley view wall watch watcher water wave way week weekend weight wheel wind window wing winter wire wood word work writer yard year zone dag nacht week maand jaar deur kaart lijn pad poort regio sleutel stroom veld venster zone`);
@@ -6440,6 +6833,67 @@ const Roles=(()=>{
   if(words.length>2&&words.filter(technicalWord).length>1)return true;
   return made.has(words[0])||made.has(words.at(-1))||lead.test(words[0])||/^[a-z][a-z-]*-v?\d+\.\d+/i.test(v);
  }
+ // Do the words of a compound say that it names a rule, a job, a metric or a table? Every
+ // word belongs to computing or administration and at least one of them hardly occurs outside
+ // it: packet-loss-7, retryqueue12. tile-hook-7 has two such words, but both name things too.
+ const strongWord=w=>technicalWord(w)||Terms.strong(w)||acts.has(w)&&!everyday.has(w)&&!Terms.weak(w)||Lexicon.certain(w)&&!Lexicon.small(w)&&!everyday.has(w)&&!Terms.weak(w)&&!host.has(w)&&!user.has(w)&&!side.has(w);
+ const weakWord=w=>w.length<3||everyday.has(w)||Terms.weak(w)||thing.has(w)||acts.has(w)||host.has(w)||side.has(w)||user.has(w)||shape.has(w)||Lexicon.small(w)||Lexicon.certain(w)||/^(?:tbl|vw|idx|cfg|pct|sec|usp|ddl|etl|cpu|gpu|ram|api|sql|xml|csv|pdf|avg|min|max|num|cnt|err|msg|req|res|cmd|dir|tmp|bin|lib|src|dst|len|pos|sys|ext|pre|sub|std|usr|adm|svc|exe|dll|log|txt|json|yaml|conf|ini|lun|vol|seq|gen|dim|avd|pkg|grp|rpt|ref|rev|ver|lib|pwr|psu|fan|cam|kvm|ups|sig|thr|gfs|kyc|otp|mfa|sso|ops|dba|noc|soc|bcp|drp|sla|erp|crm|bi|hr|btw|bv|nv)$/.test(w);
+ const seams=new Map();
+ // Two words written together. The parts, or null.
+ function seam(w){
+  let r=seams.get(w);if(r!==undefined)return r;
+  r=null;
+  if(w.length>6&&!strongWord(w)&&!weakWord(w))for(let i=3;i<=w.length-3&&!r;i++){const a=w.slice(0,i),b=w.slice(i);if((a.length>3||b.length>3)&&(strongWord(a)||weakWord(a))&&(strongWord(b)||weakWord(b))&&(strongWord(a)||strongWord(b)))r=[a,b]}
+  if(seams.size<50000)seams.set(w,r);return r;
+ }
+ // The name of a file or a program, and of a metric with its unit: import.log, lag_seconds.
+ const file=v=>/\.(?:exe|dll|sys|ps1|psm1|cmd|bat|sh|py|js|ts|rb|pl|log|txt|xml|json|jsonl|yaml|yml|toml|csv|tsv|conf|cfg|ini|dat|db|bak|tmp|lock|pid|sock|zip|gz|tgz|tar|7z|iso|img|msi|cab|jar|war|pdf|docx?|xlsx?|pptx?|html?|php|aspx?|jsp|css|sql|service|socket|timer|target|mount)$/i.test(v);
+ const unit=/^[a-z][a-z\d]*(?:[_.][a-z\d]+)*[_.](?:ms|msec|sec|secs|seconds|minutes|hours|bytes|kb|mb|gb|kbps|mbps|pct|percent|ppm|rpm|rms|kwh|kw|bar|mbar|psi|celsius|volt|volts|amps|watt|watts|hz|khz|mhz|ghz|db|dbm|lufs|min|max|avg|sum|cnt|count|total|ratio|rate|p\d\d)$/;
+ const place=/^(?:station|terminal|printer|scanner|server|client|router|switch|camera|sensor|kiosk|laptop|desktop|workstation|host|node|room|desk|hall|line|balie|kassa|loket|kamer|zaal|hal|lijn|gate|dock)$/;
+ const termed=new Map();
+ function term(v){
+  let r=termed.get(v);
+  if(r===undefined){r=built(v);if(termed.size<50000)termed.set(v,r)}
+  return r;
+ }
+ function built(v){
+  if(file(v))return true;
+  // Objects of a database, identifiers with a kind in front, and names of ciphers.
+  if(/^(?:tbl|vw|mv|idx|pk|fk|stg|dim|fct|fact|usp|sp|fn|seq|trg)_[a-z\d_]{3,}$/i.test(v)||/^[a-z]{2,5}_(?=[\da-f]*\d)[\da-f]{8,}$/.test(v)||/(?:sha[125]|nistp|25519|aes\d|gcm|cbc|hellman)/i.test(v)&&/-/.test(v))return true;
+  if(DeviceNames.kind(v)||environment.test(v)||/^(?:svc|sa|adm|admin|srv|beh|ext|usr)[-_.][a-z]/i.test(v)||/^[a-z]{1,4}-?(?=[\da-f]*\d)(?=[\da-f]*[a-f])[\da-f]{5,}$/i.test(v))return false;
+  if(unit.test(v))return true;
+  const words=pieces(v).filter(p=>/^\p{L}{2,}$/u.test(p)).map(p=>p.toLowerCase()).flatMap(w=>seam(w)||[w]),last=words.at(-1);
+  // voorraadtelling-7: one long word of administration with a number.
+  if(words.length===1&&/\d$/.test(v))return last.length>7&&strongWord(last)&&!host.has(last)&&!place.test(last);
+  if(words.length<2||host.has(last)||user.has(last)||/\d$/.test(v)&&(place.test(last)||machine.test(last)&&!strongWord(last)))return false;
+  if(!words.every(w=>strongWord(w)||weakWord(w)))return false;
+  // patch-group, health-check: two words that software uses as well, the last one a kind of thing.
+  const soft=w=>Terms.weak(w)||thing.has(w)||acts.has(w)||made.has(w)||label.has(w)||w.length<3;
+  return words.some(strongWord)||words.every(soft)&&(made.has(last)||label.has(last)||last==='monitor');
+ }
+ // Does a compound hold a word that belongs to no vocabulary of computing or administration?
+ // Then it can be a name, whatever its other words are: job-osprey-25, lagoon-hook.
+ const wordsOf=v=>pieces(v).filter(p=>/^\p{L}{3,}$/u.test(p)).map(p=>p.toLowerCase()).flatMap(w=>seam(w)||[w]);
+ const foreign=v=>wordsOf(v).some(w=>!strongWord(w)&&!weakWord(w));
+ // The form that administrators give to names, with at least one such word or a code: words
+ // with a number behind or between them, a site code in front, or a hexadecimal part.
+ const oddity=new Map();
+ function odd(v){
+  let r=oddity.get(v);
+  if(r===undefined){r=strange(v);if(oddity.size<50000)oddity.set(v,r)}
+  return r;
+ }
+ function strange(v){
+  if(v.length<4||v.length>40||port.test(v)||/^v?\d/.test(v)||term(v)||Products.known(v)&&!/^[A-Z]{2,3}-(?=[\da-f]*[a-f])(?=[\da-f]*\d)[\da-f]{6}$/.test(v))return false;
+  // KB-78ae6e, x44397c: a short code with hexadecimal digits.
+  if(/^[A-Z]{2,3}-(?=[\da-f]*[a-f])(?=[\da-f]*\d)[\da-f]{6}$/.test(v)||/^[a-z](?=[\da-f]*\d)(?=[\da-f]*[a-f])[\da-f]{6}$/.test(v)&&!/^[\da-f]+$/.test(v))return true;
+  // desk-526-58: a place or a machine with two numbers.
+  if(/^[a-z]{3,}-\d{2,4}-\d{1,3}$/.test(v)&&!strongWord(v.split('-')[0]))return true;
+  const words=wordsOf(v),last=words.at(-1);
+  if(!words.length||!foreign(v)||made.has(last)||label.has(last)||lead.test(words[0])&&words.length>2)return false;
+  if(/^[a-z]{3,}-\d{1,4}-[a-z]{3,}$|^[A-Z]{2,4}-[A-Z]{3,}-\d{2,4}$/.test(v))return true;
+  return /^[a-z]{3,}(?:[-_][a-z]{3,}){0,2}[-_]?\d{2,6}$/.test(v)&&!/^(?:19|20)\d\d$/.test(v.replace(/^\D+/,''));
+ }
  // The same for a place that asks for a name. Without a number the form says too little.
  const settled=v=>fixed(v)||!/\d/.test(v)&&object(v);
  // The form of an account: two parts with an underscore and a number, or a letter in front
@@ -6460,7 +6914,7 @@ const Roles=(()=>{
   achilles hector ajax odysseus penelope calypso circe nemesis nike pythia sibyl valhalla asgard midgard olympus elysium babylon atlantis`);
 
  // Network interfaces, terminals and disks. Every machine has the same ones.
- const port=/^(?:eth|ens|eno|enp|enx|em|psu|fan|slot|wlan|wlp|wwan|tun|tap|utun|ppp|veth|bond|team|br|br-|virbr|vmbr|docker|cni|flannel|wg|ae|reth|mgmt|irb|vlan|vsys|vmnic|vmk|vswitch|lo|v?tty|ttys|ttyusb|ttyacm|pts|vty|com|lpt|usb|dm-|md|loop|sr|nvme|zd|raid|datastore|igb|ixgbe|bge|bce|gp|io|cpu|ge-|xe-|et-|gi|te|fa|po|port-?|portchannel|port-channel|gigabitethernet|tengigabitethernet|fastethernet|ethernet|loopback|tunnel)[\da-f]*(?:[\d/.:np-]*)$/i;
+ const port=/^enp\d+s\d+(?:f\d+)?$|^(?:eth|ens|eno|enp|enx|em|psu|fan|slot|wlan|wlp|wwan|tun|tap|utun|ppp|veth|bond|team|br|br-|virbr|vmbr|docker|cni|flannel|wg|ae|reth|mgmt|irb|vlan|vsys|vmnic|vmk|vswitch|lo|v?tty|ttys|ttyusb|ttyacm|pts|vty|com|lpt|usb|dm-|md|loop|sr|nvme|zd|raid|datastore|igb|ixgbe|bge|bce|gp|io|cpu|ge-|xe-|et-|gi|te|fa|po|port-?|portchannel|port-channel|gigabitethernet|tengigabitethernet|fastethernet|ethernet|loopback|tunnel)[\da-f]*(?:[\d/.:np-]*)$/i;
 
  // Can this text be a name at all? Ordinary words need a place that asks for a name.
  const certain=w=>Lexicon.certain(w);
@@ -6469,7 +6923,7 @@ const Roles=(()=>{
  function nameLike(v){
   if(v.length<3||v.length>63||!/[a-z]/i.test(v)||/^[\da-f]{8,}$/i.test(v)||/^0x/i.test(v)||/^v?\d+(?:[.\-_]\d+)*[a-z]?$/i.test(v))return false;
   if(/\.(?:exe|dll|sys|ps1|cmd|bat|sh|py|js|log|txt|xml|json|csv|conf|cfg|ini|zip|gz|pdf|docx?|xlsx?|html?|php|jar|service|socket|timer)$/i.test(v))return false;
-  return /\d/.test(v)||/[-_]/.test(v)||!Lexicon.known(v)||theme.has(v.toLowerCase());
+  return /\d/.test(v)||/[-_]/.test(v)||!Lexicon.known(v)||theme.has(v.toLowerCase())||NameThemes.has(v.toLowerCase());
  }
  // Words directly in front of a value in running text.
  const machineCue='(?:[Hh]ost(?:name)?|[a-z]*(?:server|regelaar|apparaat|toestel|computer|controller|terminal|station|unit|printer|scanner|lezer|camera)|AP|[Ss]erver|[Nn]ode|[Mm]achine|[Ww]orkstation|[Ww]erkstation|[Ww]erkplek|[Ll]aptop|[Cc]omputer|[Tt]oestel|[Aa]pparaat|[Dd]evice|[Ee]ndpoint|PC|pc|VM|vm|[Pp]rinter|[Ss]witch|[Rr]outer|[Ff]irewall|[Gg]ateway|[Tt]erminal|[Hh]ypervisor|[Dd]omain controller|[Dd]omeincontroller|[Ss]ysteem|[Ss]tandby|[Rr]eplica|[Bb]roker|[Rr]egelaar|[Cc]ontroller|[Ss]ensor)';
@@ -6493,25 +6947,35 @@ const Roles=(()=>{
   const a=/^['"\u2019\u201d)]?[ -]([\p{L}]+)/u.exec(after);
   return !!a&&heads.has(a[1].toLowerCase());
  }
- return {environment:v=>environment.test(v),kindOfThing:key=>{const w=split(key).filter(x=>!shape.has(x)&&!number.has(x));return w.length>0&&label.has(w.at(-1))},labelled,machineCue,accountCue,actorCue,accessCue,state,port:v=>port.test(v)||/^(?:[shv]d|xvd)[a-z]\d{0,2}$/.test(v),field,object,fixed,settled,technical:technicalWord,everyday:w=>everyday.has(w),coded:v=>/^[a-z]{1,3}[\da-f]{4,8}-\d{1,3}$/i.test(v),accountLike,doubtful,nameLike,theme:v=>theme.has(v.toLowerCase()),split,user:w=>user.has(w),host:w=>host.has(w),identity:w=>user.has(w)?'USER':host.has(w)?'HOST':null,thing:w=>thing.has(w)||acts.has(w),pieces,word,certain};
+ return {about,measure,amount,environment:v=>environment.test(v),kindOfThing:key=>{const w=split(key).filter(x=>!shape.has(x)&&!number.has(x));return w.length>0&&label.has(w.at(-1))},labelled,machineCue,accountCue,actorCue,accessCue,state,port:v=>port.test(v)||/^(?:[shv]d|xvd)[a-z]\d{0,2}$/.test(v),field,object,fixed,settled,term,foreign,odd,file,strong:strongWord,weak:weakWord,seam,technical:technicalWord,everyday:w=>everyday.has(w),coded:v=>/^[a-z]{1,3}[\da-f]{4,8}-\d{1,3}$/i.test(v),accountLike,doubtful,nameLike,theme:v=>theme.has(v.toLowerCase())||NameThemes.has(v.toLowerCase()),split,user:w=>user.has(w),host:w=>host.has(w),identity:w=>user.has(w)?'USER':host.has(w)?'HOST':null,thing:w=>thing.has(w)||acts.has(w),pieces,word,certain};
 })();
 // Reads named values in the notations that logs use, without judging them. Each visit
 // gets {key, value, start, loose}. loose: the end of the value is a guess, because the
 // notation has no closing mark. Offsets refer to the text as given.
 const Fields=(()=>{
  const generic=/^(?:name|naam|id|handle|value|waarde|label|alias|code|login|display_?name|short_?name|host_?name)$/i;
+ // The name of a list is the name of its members: users, policies.
+ const member=k=>k.replace(/(?<=id|Id|ID|nr|Nr)s$/,'').replace(/(?<=[a-z]{3})ies$/,'y').replace(/(?<=[a-z]{3})(?<!s)s$/,'');
  function json(text,visit){
   for(const m of text.matchAll(/"([^"\\\r\n]{1,64})"\s*:\s*(?:"((?:[^"\\]|\\.)*)"|\[((?:\s*"(?:[^"\\]|\\.)*"\s*,?){1,200})\s*\])/g)){
    if(m[2]!==undefined){visit({key:m[1],value:m[2],start:m.index+m[0].length-1-m[2].length});continue}
    const base=m.index+m[0].lastIndexOf(m[3]);
-   for(const x of m[3].matchAll(/"((?:[^"\\]|\\.)*)"/g))visit({key:m[1].replace(/(?<=[a-z]{3})s$/,''),value:x[1],start:base+x.index+1});
+   for(const x of m[3].matchAll(/"((?:[^"\\]|\\.)*)"/g))visit({key:member(m[1]),value:x[1],start:base+x.index+1});
+  }
+  // A list of numbers: "present":[704188,58123].
+  for(const m of text.matchAll(/"([^"\\\r\n]{2,64})"\s*:\s*\[((?:\s*(?:\d{4,18}|"\d{4,18}")\s*,?){1,200})\s*\]/g)){
+   const base=m.index+m[0].lastIndexOf(m[2]);for(const x of m[2].matchAll(/(?<!")\b\d{4,18}\b(?!")/g))visit({key:member(m[1]),value:x[0],start:base+x.index,number:true});
   }
   // A number without quotes. Only an account or a customer can be one.
   for(const m of text.matchAll(/"([^"\\\r\n]{2,64})"\s*:\s*(\d{4,18})(?=\s*[,}\]])/g))visit({key:m[1],value:m[2],start:m.index+m[0].length-m[2].length,number:true});
   // {"requestedBy":{"handle":"x"}}: the outer name tells whose handle it is.
   for(const m of text.matchAll(/"([^"\\\r\n]{2,48})"\s*:\s*\[?\s*\{(?=([^{}[\]]{1,2000}))/g))
    for(const x of m[2].matchAll(/"(\w{2,14})"\s*:\s*"((?:[^"\\]|\\.)*)"/g))
-    if(generic.test(x[1]))visit({key:m[1].replace(/(?<=[a-z]{3})s$/,''),inner:x[1],value:x[2],start:m.index+m[0].length+x.index+x[0].length-1-x[2].length});
+    if(generic.test(x[1]))visit({key:member(m[1]),inner:x[1],value:x[2],start:m.index+m[0].length+x.index+x[0].length-1-x[2].length});
+  // The same with a number: "actor":{"id":73960718}.
+  for(const m of text.matchAll(/"([^"\\\r\n]{2,48})"\s*:\s*\[?\s*\{(?=([^{}[\]]{1,2000}))/g))
+   for(const x of m[2].matchAll(/"(\w{2,14})"\s*:\s*(\d{4,18})(?=\s*(?:,|$))/g))
+    if(/^(?:id|code|nr|no|number|nummer|login)$/i.test(x[1]))visit({key:member(m[1]),inner:x[1],value:x[2],start:m.index+m[0].length+x.index+x[0].length-x[2].length,number:true});
  }
  function xml(text,visit){
   if(!/<\/?[A-Za-z]/.test(text))return;
@@ -6575,6 +7039,13 @@ const Fields=(()=>{
  // Cells below a header, for the final check. The header has at least one column whose
  // name is known, and the next row has as many cells. named gets the columns of a header.
  function table(text,visit,named){
+  if(/"[^"]*[\r\n]/.test(text)){
+   const names=[],cells=[];let lines=false;
+   if(LogFormats.table(text,(r,c,a,b)=>{const v=text.slice(a,b),t=v.trim();if(!r)names.push([t,a+v.indexOf(t)]);else if(/[\r\n]/.test(v))lines=true;else if(t&&names[c])cells.push({key:names[c][0],value:t,start:a+v.indexOf(t),cell:true})})&&lines&&names.every(([n])=>/^[\p{L}_][\p{L}\d_ ./()#-]{0,47}$/u.test(n))){
+    if(named)for(const [key,start] of names)named({key,start});
+    cells.forEach(visit);return;
+   }
+  }
   let header=null;
   const cut=(line,sep)=>{
    if(sep==='  ')return [...line.matchAll(/\S+(?: \S+)*/g)].map(x=>[x.index,x[0]]);
@@ -7130,6 +7601,32 @@ const SourceLayouts=(()=>{
    if(!Lexicon.name(m[1])){full.lastIndex=m.index+m[1].length;continue}
    if((m[2]!==last||!Lexicon.known(last))&&!Products.known(last)&&!isFact(m.index))value('PERSON',m.index,m[0],'Known first name');
   }
+  // Names that need no support from the words around them: a machine that says its role and
+  // place, and an account that is made of the name of a person.
+  for(const m of text.matchAll(/(?<![\w.@%&?-])[A-Za-z][\w-]*(?:\.[a-z][\w-]*)*(?![\w@\\(-]|\.\w|\s?=(?!=)|["']\s*:)/g)){
+   const v=m[0];if(v.length<4||v.length>40||!/[\d._-]/.test(v)||isFact(m.index)||label(v)||Roles.port(v)||Products.known(v)&&!DeviceNames.formal(v)||Roles.term(v))continue;
+   const before=text.slice(Math.max(0,m.index-48),m.index);
+   if(!v.includes('.')&&(DeviceNames.formal(v)||DeviceNames.strong(v))){if(!Roles.labelled(before,text.slice(m.index+v.length,m.index+v.length+24)))value('HOST',m.index,v,'Device name')}
+   else if(!DomainNames.real(v)&&!/[\\/]$/.test(before)&&Surnames.personal(v))value('USER',m.index,v,'Account name');
+  }
+  // An initial with a surname: H. Chukwu, R.E. in 't Veld. And someone who speaks in a chat or
+  // a log with times: "17:43 Giacomo: bel me".
+  for(const m of text.matchAll(/(?<![\p{L}\d_.@\\/&-])((?:\p{Lu}\.[ ]?){1,4})((?:(?:van|de|der|den|het|in|uit|op|ter|ten|te|el|al|von|la|le|di|da|dos|'t)[ ]){0,3}\p{Lu}[\p{L}'\u2019-]{2,}(?:-\p{Lu}\p{L}+)?)(?![\p{L}\d_@\\/]|\.\w)/gu)){const last=m[2].split(' ').at(-1);if(!isFact(m.index)&&!Products.known(last)&&!/\p{Ll}\p{Lu}/u.test(last.replace(/^(?:Mc|Mac|De|Van|Le|La|Di)(?=\p{Lu})/u,''))&&(!Lexicon.known(last)||Surnames.has(last.toLowerCase())))value('PERSON',m.index,m[0],'Initials with a surname')}
+  for(const m of text.matchAll(/^[ \t]*[[(<]?(?:\d{1,4}[-/.]\d{1,2}[-/.]\d{1,4}[ T])?\d{1,2}:\d\d(?::\d\d)?[\])>]?[ ]((?:\p{Lu}\.[ ]?){0,3}\p{Lu}[\p{Ll}'\u2019-]{1,20}(?:(?:[ ](?:van|de|der|den|ter|ten|el|al|von|in|'t|op|la)){0,3}[ ]\p{Lu}[\p{L}'\u2019-]{2,24})?)(?=: \S)/gmu)){const words=m[1].split(' ').filter(w=>/^\p{Lu}\p{Ll}/u.test(w));if(words.length&&words.every(w=>Lexicon.name(w)||Surnames.has(w.toLowerCase())||!Lexicon.known(w)&&!Terms.strong(w.toLowerCase())&&!Roles.field(w)&&!Products.known(w)&&!/(?:ing|tie|heid|ment|tion|eid|sel|te|er|or|us|al|en)$/.test(w)))value('PERSON',at(m,1),m[1],'Chat sender')}
+  // "mvos (Vos, M.)", "door mvos (Mila Bos)": an account with the name of its owner.
+  for(const m of text.matchAll(/(?<![\w.@\\/-])([A-Za-z][\w.-]{1,24})(?= \((?:\p{Lu}[\p{L}'\u2019-]+(?: \p{Lu}[\p{L}'\u2019-]+){0,2}, (?:\p{Lu}\.){1,4}|\p{Lu}\p{Ll}+ (?:(?:van|de|der|den|ter|ten|el|al) ){0,3}\p{Lu}\p{Ll}+)\))/gu))if(!Lexicon.known(m[1])&&!Roles.field(m[1])&&!Roles.term(m[1])&&/^[a-z\d._-]+$|^[A-Z\d]+$/.test(m[1])&&/\b(?:by|door|from|van|user|account|as|als|for|voor|login|gebruiker)[ ]$/i.test(text.slice(Math.max(0,m.index-12),m.index)))value('USER',m.index,m[1],'Account with a name');
+  // The number of a person behind a word for one: "Medewerker 704188", "badge nr. 004188".
+  for(const m of text.matchAll(/(?<![\p{L}\d_-])(\p{L}{3,24})(?:[ ](?:nummer|number|nr\.?|no\.?|id|code|is|met personeelsnummer|with number)){0,2}(?:[ ]?[:=#][ ]?|[ ])[<([#]?(\d{4,9})(?![\w:%/-]|[.,]\d|[ ](?:ms|sec|seconds|bytes|items|times|keer|x|of|van de|euro|eur|km|kg)\b)/gu)){
+   const w=m[1].toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g,''),long=m[2].length>4||m[2][0]==='0';
+   if(long&&!Numbers.date(m[2])&&!isFact(at(m,2))&&(Roles.user(w)&&!/^(?:uid|account|admin)$/.test(w)||Roles.split(w).some(x=>Roles.user(x)&&x!=='uid')||Roles.about(w)?.guess))value('USER',at(m,2),m[2],'Number of a person');
+  }
+  // Two or three names joined to one firm: "Vlier, Oost & Partners", "Vlier & Oost plc".
+  for(const m of text.matchAll(/(?<![\p{L}\d_.@\\/-])(\p{Lu}[\p{L}'\u2019-]+(?:(?:,[ ]|[ ]&[ ]|[ ]en[ ]|[ ]and[ ]|[ ])\p{Lu}[\p{L}'\u2019-]+){0,4})((?:[ ](?:&|en|and)[ ](?:Partners|Zonen|Zn\.?|Zoon|Sons|Co\.?|Dochters)|,?[ ](?:B\.V\.|N\.V\.|BV|NV|plc|PLC|Ltd\.?|LLC|LLP|Inc\.?|GmbH|ApS|A\/S|S\.A\.|SARL|S\.r\.l\.|U\.A\.|VOF|v\.o\.f\.|Oyj?)))(?![\p{L}\d_])/gu)){
+   const words=m[1].split(/(?<=[ ])/);let skip=0;
+   // Words of the sentence in front: "Called Vlier & Oost Ltd".
+   while(skip<words.length-1&&!/[,&]/.test(words[skip])&&!/^(?:&|en|and)[ ]$/.test(words[skip+1]||'')&&(Lexicon.known(words[skip].trim())||Roles.field(words[skip].trim())||Terms.strong(words[skip].trim().toLowerCase())))skip++;
+   const cutoff=words.slice(0,skip).join('').length;if(!/^(?:&|en|and)[ ]/.test(m[0].slice(cutoff)))value('ORG',m.index+cutoff,m[0].slice(cutoff),'Organization form');
+  }
   // Forms of organizations that are always followed by their own name.
   run('ORG',new RegExp("\\b((?:Gemeente|Provincie|Stichting|Vereniging|Waterschap|Ministerie van|Universiteit(?: van)?|University of|Hogeschool|Ziekenhuis|Zorggroep|Drukkerij|Notariskantoor|Basisschool|Co[öo]peratie|\\p{Lu}\\p{Ll}+(?:bedrijf|groep|kantoor|handel|centrum|stichting|school|kwekerij|makelaardij|transport|advies|techniek|bouw))[ ]"+name.replace('){1,3}','){0,3}')+')','gu'),'Organization form');
   // Two to four words with a capital of which the last one names a kind of organization.
@@ -7160,7 +7657,7 @@ const SourceLayouts=(()=>{
   // The same places for names that are ordinary words, such as "server maple-12". A rule,
   // a job or a release has a last word that says so.
   const token='["\'`(<\\[\u2018\u201c]?([A-Za-z][\\w-]*(?:\\.[\\w-]+)*[\\w$])(?![\\w\\\\]|\\.\\w|\\s*=)',follows=/^["'`)\u2019\u201d]?(?:\s*(?:[.,;:!?)\]|\r\n\u2028]|$)|\s+(?:is|was|has|had|does|did|can|cannot|could|will|would|from|logged|failed|went|got|keeps?|heeft|had|kan|kon|werd|wordt|gaat|blijft|geeft|vanaf|sinds|staat|draait|meldt|reageert|using|tried|tries|opened|changed|reports?|stopped|started|disconnected|connected|rejected|denied|expired|expires|verloopt|geweigerd|geblokkeerd)\b)/;
-  const places=(type,cue,test,field,weak)=>{for(const m of text.matchAll(new RegExp('(?<![\\w-])'+cue+'(?:[ ]?[:(][ ]*|[ ](?:(?:named|called|genaamd|met naam|the|de|het)[ ])?)'+token,'g'))){
+  const places=(type,cue,test,field,weak)=>{for(const m of text.matchAll(new RegExp('(?<![\\w-])'+cue+'(?:[ ]?[:(][ ]*|[ ](?:(?:named|called|genaamd|met naam|heet(?: nu)?|is called|is named|the|de|het)[ ])?)'+token,'g'))){
    const start=at(m,1),v=m[1];if(!label(v)&&!/^[A-Z\d]+_(?:IP)?\d{3,}$/.test(v)&&!isFact(start)&&!(weak&&!DeviceNames.strong(v)&&Roles.labelled(text.slice(Math.max(0,start-48),start),text.slice(start+v.length,start+v.length+24)))&&(/\d/.test(v)||!Roles.field(v))&&test(v,text.slice(start+v.length,start+v.length+16)))value(type,start,v,field);
   }};
   const machine=(v,after)=>Roles.theme(v)||Roles.nameLike(v)&&(/[\d-]/.test(v)||/^[A-Z]{4,}$/.test(v)&&!Lexicon.known(v)&&!/VPN|SSL|TLS|LDAP|SAML|RDP|SSH|API|DNS|DHCP|HTTP|SQL|MFA|SSO/.test(v))&&!Roles.settled(v)&&!Roles.port(v)||/^[a-z]+$/.test(v)&&!Lexicon.certain(v)&&(!Lexicon.known(v)||!Roles.thing(v))&&follows.test(after);
@@ -7171,13 +7668,22 @@ const SourceLayouts=(()=>{
   // Any other word for a person or a machine in front of a name: "kassier vos12".
   for(const m of text.matchAll(/(?<![\w-])([A-Za-z]{3,})[ ](?=["'`(<]?([A-Za-z][\w-]*(?:\.[\w-]+)*[\w$])(?![\w\\]|\.\w|\s*=))/g)){
    const type=Roles.identity(m[1].toLowerCase()),v=m[2],start=text.indexOf(v,m.index+m[0].length);
-   if(type&&/\d/.test(v)&&!isFact(start)&&!label(v)&&(type==='USER'?account(v,''):machine(v,'')))value(type,start,v,type==='USER'?'Account in text':'Device in text');
+   if(type&&/\d/.test(v)&&!isFact(start)&&!label(v)&&(type==='USER'?account(v,'')||/^[A-Z]{1,2}\d{4,6}$/.test(v):machine(v,'')))value(type,start,v,type==='USER'?'Account in text':'Device in text');
   }
   // "session for vos12_mira", "sessie m-vos12": the form fits an account only.
   for(const m of text.matchAll(/(?<![\w-])(?:[Bb]y|[Dd]oor|[Ff]or|[Vv]oor|[Vv]an|[Ff]rom|[Aa]s|[Aa]ls|[Ww]ith|[Mm]et|[Tt]o|[Aa]an|[Ss]ession|[Ss]essie|[Oo]f)[ ]["'`(<]?([a-z][a-z\d]*[-_][a-z\d]+)(?![\w\\@-]|\.\w|\s*=)/g))if(Roles.accountLike(m[1])&&!isFact(at(m,1)))value('USER',at(m,1),m[1],'Account in text');
   places('HOST',Roles.accessCue,v=>machine(v,'x')||/^[a-z]{4,}$/.test(v)&&!Lexicon.known(v),'Device in text',true);
   // "on maple-12", "vanaf maple-12": the form has to be that of a name.
   places('HOST','\\b(?:[Oo]n|[Oo]p|[Ff]rom|[Vv]anaf|[Tt]o|[Nn]aar|[Aa]an|[Aa]t|[Vv]an|[Oo]f)',v=>/[\d-]/.test(v)&&(/[a-z]{2}/i.test(v)||Roles.coded(v))&&Roles.nameLike(v)&&(!Roles.object(v)||Roles.coded(v)&&!Roles.fixed(v))&&!Roles.port(v)&&(/\d/.test(v)||!Roles.pieces(v).every(p=>Lexicon.known(p))),'Device in text',true);
+  // The form of a name, or a word that people like to give to machines, behind any word that
+  // points at a place or at someone: "toegang tot otter-31-wilg", "gestart door otter_31".
+  const pair=v=>/^[a-z]{3,}(?:-[a-z]{3,}){1,2}$/.test(v)&&Roles.foreign(v)&&v.split('-').some(w=>NameThemes.has(w))&&!v.split('-').some(w=>Roles.strong(w));
+  const themed=v=>/^[a-z]{4,}$|^[A-Z]{4,}$/.test(v)&&NameThemes.has(v.toLowerCase());
+  places('USER','\\b(?:[Bb]y|[Dd]oor|[Aa]ls?|[Aa]s|[Nn]amens)',v=>Roles.odd(v)&&!DeviceNames.kind(v)||themed(v)||Surnames.account(v),'Account in text',true);
+  places('HOST','\\b(?:[Oo]n|[Oo]p|[Ff]rom|[Vv]anaf|[Tt]o|[Nn]aar|[Vv]ia|[Oo]nto|[Uu]sing|[Uu]sed|[Tt]ot|[Aa]an|[Aa]t|[Vv]an|[Mm]et|[Ww]ith|[Ff]or|[Vv]oor|[Bb]ij|[Bb]ehind|[Aa]chter|[Rr]each(?:ed)?|[Bb]ereikt?)',v=>Roles.odd(v)&&!Roles.accountLike(v)||pair(v)||themed(v),'Device in text',true);
+  places('USER','\\b(?:[Ff]or|[Vv]oor|[Vv]an|[Ff]rom|[Tt]o|[Aa]an|[Nn]aar|[Mm]et|[Ww]ith|[Vv]ia|[Oo]f|[Oo]n|[Oo]p)',v=>Roles.odd(v)&&Roles.accountLike(v)||Surnames.account(v),'Account in text',true);
+  // The number of an employee behind such a word, unless something is counted.
+  for(const m of text.matchAll(/(?<![\w-])(?:door|als|as|namens|by)[ ](\d{5,8})(?=[ ](?:at|on|op|in|bij|from|als|as|via|to|aan|naar|is|was|for|voor|met|with|van|of)\b|[.,;)]?\s*(?:[\r\n\u2028]|$))/g))if(!Numbers.date(m[1])&&!/\b(?:\w*(?:creas|reduc|exceed|grew|grow|drop|fell|rose|divid|multipl)\w*|gestegen|gedaald|verhoogd|verlaagd|gedeeld|same|known|counted|zowel|meer|minder)[ ](?:by|door|as|als)[ ]$/.test(text.slice(Math.max(0,m.index-24),at(m,1))))value('USER',at(m,1),m[1],'Account number');
   for(const m of text.matchAll(new RegExp('(?<![\\w.@\\\\/$%&=:-])([A-Za-z][\\w-]*(?:\\.[\\w-]+)*)(?=[ ]'+Roles.state+'\\b)','g')))if(!isFact(m.index)&&!Roles.object(m[1])&&!Roles.port(m[1])&&(Roles.theme(m[1])||!Lexicon.known(m[1])&&Roles.nameLike(m[1])&&!/^\p{Lu}\p{Ll}+$/u.test(m[1])))value('HOST',m.index,m[1],'Device in text');
   // A copy or a connection between two machines.
   for(const m of text.matchAll(/(?<![\w.@\\/$%&=:-])([A-Za-z][\w-]*(?:\.[\w-]+)*)(\s*(?:-{1,2}>|=>|==>|<->|<-)\s*)([A-Za-z][\w-]*(?:\.[\w-]+)*)(?![\w\\(]|\s*=)/g)){
@@ -7343,16 +7849,25 @@ const SourceRules=(()=>{
   // A field whose name tells the role of its value, without being in the lists above.
   const open=/^(?:path|pad|url|uri|command|cmd|line|message|msg|melding|bericht|description|omschrijving|detail|details|text|tekst|query|note|comment|opmerking|title|titel|onderwerp|reason|reden|raw|body|content|data|arguments|args|statement|output|input|log|value|waarde|file|filename|bestand|document|folder|map|share|link|address|adres)$/;
   function judge(key,start,raw,{loose=false,inner='',number=false}={}){
-   const role=Roles.field(key);
+   const role=Roles.about(key);
    let v=raw.trim();start+=raw.indexOf(v);
    if(!v||empty.test(v)||number&&!role?.type)return;
    // An unknown field with a value that only fits a machine or an account.
-   if(!role){const kind=!inner&&/^[\w$-]+$/.test(v)&&!Roles.object(v)&&!Roles.port(v)&&DeviceNames.kind(v);if(kind)value(kind==='host'?'HOST':'USER',start,v,key);return}
+   if(!role){
+    const kind=!inner&&/^[\w$-]+$/.test(v)&&(!Roles.object(v)||Roles.odd(v))&&!Roles.port(v)&&(DeviceNames.kind(v)||Roles.odd(v)&&(Roles.accountLike(v)||v.includes('_')?'account':'host'));
+    if(kind)value(kind==='host'?'HOST':'USER',start,v,key);return;
+   }
    // An account prefix says more than the name of the field.
    if(role.technical&&/^(?:svc|adm|sa)[_-][a-z][\w.-]+$/i.test(v)&&DeviceNames.kind(v)==='account')return value('USER',start,v,key);
    if(role.technical){if(!/\s/.test(v)&&!open.test(Roles.split(key).at(-1))&&!inner&&v.length<80)technical(start,start+v.length);return}
-   const {type,strong}=role;
+   const {type,strong,soft,guess}=role;
    if(number&&type!=='USER'&&type!=='ORG')return;
+   // The field may be about a person. A long number, an address or the form of a name decides.
+   if(guess){
+    if(/^\d{5,9}$/.test(v)){if(!/^(?:19|20)\d\d(?:[01]\d[0-3]\d)?$/.test(v))value('USER',start,v,key)}
+    else if(!number&&/^[\w.@\\$-]+$/.test(v)&&!/^\p{Lu}\p{Ll}+$/u.test(v)&&Roles.nameLike(v)&&!Roles.file(v)&&!Roles.term(v)&&!Roles.port(v)&&!Products.known(v)&&(!Roles.settled(v)||Roles.foreign(v)&&/\d/.test(v)))people(start,v,key,loose);
+    return;
+   }
    // Accounts can be numbers. A short one needs a field that says it is an account.
    if(type==='USER'&&/^\d{4,12}$/.test(v)){const w=Roles.split(key);if(!w.some(x=>/^(?:uid|gid|count|aantal|total)$/.test(x))&&(v.length>4||w.some(x=>/^(?:account|gebruiker|medewerker|employee|caller|beller|subscriber|abonnee|extension|toestelnummer)$/.test(x)))&&!/^(?:19|20)\d\d(?:[01]\d[0-3]\d)?$/.test(v))value('USER',start,v,key);return}
    if(number)return;
@@ -7362,26 +7877,31 @@ const SourceRules=(()=>{
     const name=m[0].replace(/:\d{1,5}$/,'').replace(/[.:]+$/,'');
     // Without a closing mark the rest may be a sentence or a full name.
     if(loose&&m[0].length<v.length&&!/\d|-/.test(name)&&!/^\s*[([]/.test(v.slice(m[0].length)))return;
-    if(machine(name,strong))value('HOST',start,name,key);return;
+    if(machine(name,strong,soft))value('HOST',start,name,key);return;
    }
    if(type==='DOMAIN'){if(/^[\w.-]{2,253}$/.test(v)&&!/^[\d.]+$/.test(v)&&!Lexicon.certain(v)&&(/^[A-Z][A-Z\d-]+$/.test(v)||DomainNames.real(v)))value('DOMAIN',start,v,key);return}
    if(type==='ORG'&&/\p{L}{2}/u.test(v)&&!/^[\w-]*\d[\w-]*$/.test(v)&&v.length<60&&!v.split(/\s+/).every(w=>Lexicon.certain(w)))value('ORG',start,v,key);
   }
   // The name of a machine: any name in a field for machines, otherwise a form that can
   // only be a name and does not end on a word for a rule, a job or a release.
-  function machine(v,strong){
+  function machine(v,strong,soft){
    if(v.length<2||/^[\d.,:%+-]+$/.test(v)||/[\/\\=<>{}"]/.test(v)||/^[\da-f-]{24,}$/i.test(v)||Lexicon.certain(v)||/^(?:localhost|any|all|self|other|yes|no|mobile|tablet|phone|browser|unmanaged|managed|multiple|various)$/i.test(v))return false;
    if(Roles.port(v)||Products.certain(v)||strong&&Products.known(v)&&/^[A-Z]+-?\d+$/.test(v)&&/^(?:ORA|MSB|NU|AADSTS|ERR|KB|CVE|CRC)/.test(v))return false;
+   // No machine is called import-stage.log. A collector or a sensor can be a program, which
+   // has a name of technical words.
+   if(Roles.file(v)&&!DomainNames.real(v)||soft&&(Roles.term(v)||Roles.fixed(v)&&!Roles.foreign(v)))return false;
+   if(!strong&&v.includes('_')&&DeviceNames.kind(v)!=='host'&&!/^[A-Z][A-Z\d]*(?:_[A-Z\d]+)*[-_]\d{1,3}$/.test(v))return false;
    return strong?!/^\d+$/.test(v):Roles.nameLike(v)&&!Roles.settled(v);
   }
   // A field for a person holds an account, a full name, or both: "Mila Bos (mbos)".
   function people(start,v,key,loose){
    const both=/^(\p{Lu}[^()<>\[\]]{2,60}?)\s*[(<\[]([\w.\\$-]{2,64})[)>\]]$/u.exec(v);
    if(both){value('PERSON',start,both[1],key);value('USER',start+v.lastIndexOf(both[2]),both[2],key);return}
-   if(/^\p{Lu}[\p{L}'’.-]*(?: (?:(?:van|de|der|den|het|ter|ten|te|el|al|von|la|le|di|da) ){0,3}\p{Lu}[\p{L}'’.-]*){1,3}$/u.test(v)){if(!v.split(' ').some(w=>/^(?:team|afdeling|department|group|groep|desk|support|helpdesk|servicedesk|service|system|systeem)$/i.test(w)))value('PERSON',start,v,key);return}
+   if(/^\p{Lu}[\p{L}'’.-]*(?: (?:(?:van|de|der|den|het|ter|ten|te|el|al|von|la|le|di|da) ){0,3}\p{Lu}[\p{L}'’.-]*){1,3}$/u.test(v)){if(!v.split(' ').some(w=>/^(?:team|afdeling|department|group|groep|desk|support|helpdesk|servicedesk|service|system|systeem|corporation|foundation|software|authority)$/i.test(w)||Products.certain(w)))value('PERSON',start,v,key);return}
    let name=v;if(/\s/.test(v)){if(!loose)return;name=/^\S+/.exec(v)[0].replace(/[,.:]$/,'');if(!Roles.nameLike(name)||/^\p{Lu}\p{Ll}+$/u.test(name))return}
    // A job or a rule can start something too: triggered_by=nightly-sync.
-   if(Roles.settled(name)&&/[-_.]/.test(name))return;
+   // With a word that belongs to no vocabulary and a number it is an account: job-osprey-25.
+   if(Roles.settled(name)&&/[-_.]/.test(name)&&!(Roles.foreign(name)&&/\d/.test(name)&&!Products.known(name))||Roles.file(name)||Roles.term(name)&&/[-_.]/.test(name)&&!/^(?:svc|sa|adm|admin|srv)[-_.]/i.test(name))return;
    if(name.length<2||/^[\d.,:%+-]+$/.test(name)||/[\/=<>{}"]/.test(name)||Lexicon.certain(name)&&!Lexicon.name(name)||/^[\da-f-]{24,}$/i.test(name)||/^(?:cron|scheduler|automatic|automatisch|manual|handmatig|auto|self|any|all|yes|no|ja|nee)$/i.test(name))return;
    value('USER',start,name,key);
   }
@@ -7512,6 +8032,15 @@ const SourceRules=(()=>{
    const row=split(line,sep);
    return sep==='|'&&/^\s*\|.*\|\s*$/.test(line)?row.slice(1,-1):row;
   };
+  // A cell that spans lines: the table is read as a whole, and such a cell is a message.
+  if(/"[^"]*[\r\n]/.test(text)){
+   let names=[],types=[],lines=false;const cells=[];
+   if(LogFormats.table(text,(r,c,a,b)=>{const v=text.slice(a,b);if(!r){names.push(v.trim());protect(a,b)}else if(/[\r\n]/.test(v))lines=true;else if(names[c]&&v)cells.push([c,a,v])})&&lines&&names.every(n=>/^[\p{L}_][\p{L}\d_ ./()#-]{0,47}$/u.test(n))){
+    types=names.map(n=>typeFor(n)||extra[plain(n)]||null);
+    for(const [c,a,v] of cells)if(types[c])value(types[c],a,v,names[c]);else judge(names[c],a,v);
+    return;
+   }
+  }
   let header=null;
   for(const m of text.matchAll(/[^\r\n\u2028]+/g)){
    const line=m[0].replace(/^\uFEFF/,''),base=m.index+m[0].length-line.length;
@@ -7534,7 +8063,7 @@ const SourceRules=(()=>{
     if(sep==='  '&&(row.length<3&&!names.every(n=>n===n.toUpperCase())||names.some(n=>n.split(' ').length>3)))continue;
     const kinds=names.map(n=>typeFor(n)||extra[plain(n)]||(Roles.field(n)?.type?'ROLE':null));
     // PAN-OS and Cortex exports have their own parsers with stricter checks.
-    if(!kinds.some(Boolean)||(kinds.filter(Boolean).length<2&&names.length<3)||/(?:device|firewall)[ _]name|serial|initiat(?:ed|or) |behaviou?r|(?:^|,)"?(?:event_id|description)/i.test(line))continue;
+    if(!kinds.some(Boolean)||(kinds.filter(Boolean).length<2&&names.length<3&&!names.every(n=>Roles.field(n)))||/(?:device|firewall)[ _]name|serial|initiat(?:ed|or) |behaviou?r|(?:^|,)"?(?:event_id|description)/i.test(line))continue;
     // A header repeats no value that looks like data.
     if(names.some(n=>/\d{3}|@/.test(n)))continue;
     header={sep,line:line.trim(),types:kinds.map(k=>k==='ROLE'?null:k),names};protect(base,base+line.length);break;
@@ -7697,7 +8226,15 @@ const LogMasker = (() => {
     // The rules read text, in which letters with a diacritic are plain letters.
     const source=LogFormats.flat(original),text=LogFormats.fold(source),escapes=LogFormats.escapes(original);
     const matches = [];
+    // Packed messages that only their own decoded text may judge, as sorted ranges.
+    let own=[];
+    const foreign=m=>{
+      if(!own.length||m.inner||m.type==='CUSTOM'||m.type==='CLIENT')return false;
+      let l=0,h=own.length;while(l<h){const k=(l+h)>>1;if(own[k][1]<=m.start)l=k+1;else h=k}
+      return l<own.length&&own[l][0]<m.end;
+    };
     function record(match) {
+      if(foreign(match))return;
       if (matches.length >= (policy.workspace ? 2000000 : 40000)) throw RangeError('Too many matches. Split the input.');
       if (match.type!=='CUSTOM' && match.type!=='CLIENT') {
         // A value never runs past the JSON string that holds it.
@@ -7819,17 +8356,23 @@ const LogMasker = (() => {
     }
     // Messages in another notation, read as the original text by the rules and the models.
     // Planning and processing both take this path, so both see the same pieces.
-    const inner=policy.depth>4?null:LogFormats.unpack(original),gaps=[],predicted=[];
+    const inner=policy.depth>4?null:LogFormats.unpack(original),gaps=[],predicted=[],walls=LogFormats.walls(original);
     if(inner){
-      const missed=[];
-      for(const s of scan(inner.text,[],{...policy,additional:null,coverage:null,templates:policy.templates||policy.coverage?.templates,gaps:missed,depth:(policy.depth||0)+1,reportML:null})){
+      const missed=[],deeper=[];
+      own=inner.own;
+      if(own.length)for(let i=matches.length-1;i>=0;i--)if(foreign(matches[i]))matches.splice(i,1);
+      for(const s of scan(inner.text,[],{...policy,additional:null,coverage:null,templates:policy.templates||policy.coverage?.templates,gaps:missed,walls:deeper,depth:(policy.depth||0)+1,reportML:null})){
         const p=inner.place(s.start,s.end);if(!p)continue;
         // Predictions may not change the pieces that the outer text is divided into.
-        if(s.detector==='ner')predicted.push({...s,start:p[0],end:p[1]});else record({...s,start:p[0],end:p[1]});
+        if(s.detector==='ner')predicted.push({...s,start:p[0],end:p[1],inner:true});else record({...s,start:p[0],end:p[1],inner:true});
       }
       for(const [at,kind,state] of missed){const p=inner.place(at,at+1);if(p)gaps.push([p[0],kind,state])}
       gaps.sort((a,b)=>a[0]-b[0]);
+      // The quotes and separators of a table inside a message are walls out here as well.
+      for(const [a,b] of deeper){const p=inner.place(a,b);if(p)walls.push(p)}
+      if(deeper.length)walls.sort((a,b)=>a[0]-b[0]);
     }
+    if(policy.walls)for(const w of walls)policy.walls.push(w);
     // Keep existing secrets, IP addresses, aliases and parsed fields authoritative.
     const existing=matches.slice().sort((a,b)=>a.start-b.start);
     let ei=0;
@@ -7837,6 +8380,8 @@ const LogMasker = (() => {
       while(ei<existing.length&&existing[ei].end<=h.start)ei++;
       // A partial match inside a longer name must not leave the rest readable.
       const near=existing[ei];
+      // mail.retry.high is the name of a queue or a metric, not of a domain.
+      if(h.type==='DOMAIN'&&/^[a-z\d_.-]+$/.test(source.slice(h.start,h.end))&&Roles.term(source.slice(h.start,h.end))&&!DomainNames.real(source.slice(h.start,h.end)))continue;
       if(near?.start<h.end&&(near.type==='SECRET'||near.hex||near.start<=h.start&&near.end>=h.end||h.type!=='DOMAIN'))continue;
       const v=source.slice(h.start,h.end);
       // "user_agent" and "host_group" hold no user and no host.
@@ -7923,7 +8468,9 @@ const LogMasker = (() => {
           if(Products.known(v)||one&&(Roles.port(v)||(placeOf(before)?Roles.fixed(v):Roles.object(v)||Roles.labelled(before,after))))return false;
           // A compound with a word that only a log uses: DiskReadTotal, Afdruk-Profiel. And the
           // groups that every Windows domain has.
-          if(['PERSON','ORG','LOCATION','IDENTIFIER'].includes(c.type)&&!placeOf(before)&&(/^\p{Lu}[\p{L}-]+$/u.test(v)&&/\p{L}-\p{L}|\p{Ll}\p{Lu}|\p{Lu}{2}\p{Ll}/u.test(v)&&v.split(/-|(?<=\p{Ll})(?=\p{Lu})|(?<=\p{Lu})(?=\p{Lu}\p{Ll})/u).some(p=>Roles.technical(p.toLowerCase()))||/^(?:(?:Print|Backup|Account|Server) )?Operators$|^(?:Domain|Enterprise|Schema) Admins$|^Remote Desktop Users$/.test(v)))return false;
+          if(!/^(?:WIN|DESKTOP|LAPTOP|PC|WS|SRV)-/i.test(v)&&['PERSON','ORG','LOCATION','IDENTIFIER'].includes(c.type)&&!placeOf(before)&&(/^\p{Lu}[\p{L}-]+$/u.test(v)&&/\p{L}-\p{L}|\p{Ll}\p{Lu}|\p{Lu}{2}\p{Ll}/u.test(v)&&(v.split(/-|(?<=\p{Ll})(?=\p{Lu})|(?<=\p{Lu})(?=\p{Lu}\p{Ll})/u).some(p=>Roles.technical(p.toLowerCase()))||Roles.strong(v.split(/-|(?<=\p{Ll})(?=\p{Lu})/u).at(-1).toLowerCase())||v.includes('-')&&Roles.strong(v.split('-')[0].toLowerCase()))||Terms.strong(v.toLowerCase())&&!Lexicon.name(v)||/^(?:(?:Print|Backup|Account|Server) )?Operators$|^(?:Domain|Enterprise|Schema) Admins$|^Remote Desktop Users$/.test(v)))return false;
+          // Pitot-buis, Kalman filter, Merkle tree: a method or an instrument with the name of its inventor.
+          if(['PERSON','ORG','LOCATION','IDENTIFIER','HOST'].includes(c.type)&&!placeOf(before)&&Terms.invention(v,after))return false;
           // Capitals and field names in a log are words of the log.
           if(['PERSON','ORG','LOCATION'].includes(c.type)&&words.length===1&&(/^[A-Z]{4,}$/.test(v)&&(Lexicon.certain(v)||/VPN|SSL|LDAP|SAML|DHCP|HTTP/.test(v))||/^(?:CET|CEST|UTC|GMT|EST|PST|MET)$/.test(v)||Roles.field(v)&&!placeOf(before)))return false;
           if(words.every(w=>w.length===1||/^\d+$/.test(w)||Lexicon.strict(w))){
@@ -8052,7 +8599,7 @@ const LogMasker = (() => {
     }
     else if (policy.coverage) for (const row of source.matchAll(/[^\r\n]+/g)) if (row[0].trim()) policy.coverage.lines++;
     // The legal form belongs to the name in front of it: "[ORG] b.v.".
-    for(const m of matches)if(m.type==='ORG'){const form=/^,?[ ](?:[bBnN]\.[vV]\.|[BN]V|Inc\.?|Ltd\.?|LLC|LLP|PLC|GmbH|S\.A\.|SARL|U\.A\.|AG|AB|Oyj?|Sp\. z o\.o\.|(?:& |en )(?:Zn\.|Zonen|Zoon|Co\.?|Sons))(?![\p{L}\d])/u.exec(source.slice(m.end,m.end+16));if(form)m.end+=form[0].length}
+    for(const m of matches)if(m.type==='ORG'){const form=/^(?:[ ]\p{Lu}[\p{L}'\u2019&-]+){0,3},?[ ](?:[bBnN]\.[vV]\.|[BN]V|Inc\.?|Ltd\.?|LLC|LLP|PLC|GmbH|S\.A\.|SARL|U\.A\.|AG|AB|Oyj?|Sp\. z o\.o\.|(?:& |en )(?:Zn\.|Zonen|Zoon|Co\.?|Sons))(?![\p{L}\d])/u.exec(source.slice(m.end,m.end+64));if(form)m.end+=form[0].length}
     if(policy.hybrid)complete(source,matches);
     const spans = [];
     const protectedFields = schema.protectedSpans.sort((a,b) => a.start-b.start);
@@ -8075,12 +8622,32 @@ const LogMasker = (() => {
       } else spans.push(match);
     }
     let end=0;
-    return spans.filter(s=>{
+    return apart(spans,walls,original).filter(s=>{
       if(source!==original){while(s.start<s.end&&/\s/.test(source[s.start]))s.start++;while(s.end>s.start&&/\s/.test(source[s.end-1]))s.end--}
+      // The sign behind a name is no part of it: C:\\Users\\mbos> dir, (mbos).
+      if(['USER','HOST','FIREWALL','DOMAIN'].includes(s.type)&&!s.hex)while(s.end-s.start>1&&/[>)\]},;]/.test(original[s.end-1])&&!/[<([{]/.test(original.slice(s.start,s.end)))s.end--;
       const ok=escapes.fit(s);s.start=Math.max(s.start,end);if(!ok||s.start>=s.end)return false;
       // What is left of a value may be nothing but quotes and brackets.
       if(s.type!=='SECRET'&&s.type!=='CUSTOM'&&!s.hex&&!/[\p{L}\d]/u.test(original.slice(s.start,s.end)))return false;
       end=s.end;return true});
+  }
+
+  // Cuts a value at the borders of the cells of a table. Each cell keeps its own part.
+  function apart(spans,walls,text) {
+    if(!walls.length)return spans;
+    const out=[];let w=0;
+    for(const s of spans){
+      while(w<walls.length&&walls[w][1]<=s.start)w++;
+      if(w>=walls.length||walls[w][0]>=s.end){out.push(s);continue}
+      let at=s.start;
+      const part=(a,b)=>{
+        while(a<b&&/\s/.test(text[a]))a++;while(b>a&&/\s/.test(text[b-1]))b--;
+        if(b>a){const p={...s,start:a,end:b};if(p.hex)delete p.hex;out.push(p)}
+      };
+      for(let k=w;k<walls.length&&walls[k][0]<s.end;k++){part(at,walls[k][0]);at=Math.max(at,walls[k][1])}
+      part(at,s.end);
+    }
+    return out;
   }
 
   // A cell that holds nothing but one name belongs to that name as a whole. Models and
@@ -8102,15 +8669,34 @@ const LogMasker = (() => {
       if(order.some(x=>x!==m&&x.start<end&&x.end>start&&!kinds.has(x.type)))continue;
       m.start=start;m.end=end;
     }
+    // "Zijlstra, Stijn": a model often finds one half. The other half belongs to it when it
+    // reads as a family name in front, or as a given name or initials behind.
+    const taken=(a,b,own)=>matches.some(x=>x!==own&&x.start<b&&x.end>a);
+    const family=/(?:^|[^\p{L}\d_.,;-])((?:(?:[Vv]an|[Dd]e|[Dd]er|[Dd]en|[Tt]en|[Tt]er|[Dd]i|[Dd]os|[Dd]a|[Ee]l|[Vv]on|Mac|[Uu]it) ){0,3}\p{Lu}[\p{L}'\u2019]{2,}(?:-\p{Lu}[\p{L}'\u2019]+)?), $/u;
+    for(const m of matches){
+     if(m.type!=='PERSON')continue;
+     const v=source.slice(m.start,m.end);
+     if(/^\p{Lu}[\p{L}'\u2019.-]*(?: \p{Lu}\.?)?(?: (?:van|de|der|den|ten|ter|uit|el|al|von|in|'t|la|dos|di))*$/u.test(v)){
+      const left=family.exec(source.slice(Math.max(0,m.start-48),m.start));
+      if(left&&!(Lexicon.known(left[1].split(' ').at(-1))&&!Surnames.has(left[1].split(' ').at(-1).toLowerCase()))&&!Roles.thing(left[1].toLowerCase())){const start=m.start-left[1].length-2;if(!taken(start,m.start,m))m.start=start}
+     }
+     if(/^(?:(?:[Vv]an|[Dd]e|[Dd]er|[Dd]en|[Tt]en|[Tt]er|[Dd]i|[Dd]os|[Dd]a|[Ee]l|[Vv]on|[Uu]it) ){0,3}\p{Lu}[\p{L}'\u2019-]+$/u.test(v)){
+      const right=/^, ((?:\p{Lu}\.){1,4}|\p{Lu}\p{Ll}{1,14})(?: (?:van|de|der|den|ten|ter|uit|el|al|von|in|'t|la|dos|di)){0,3}(?=[\s"'<>)\]\\;|,.:]|$)/u.exec(source.slice(m.end,m.end+32));
+      if(right&&(/\./.test(right[1])||Lexicon.name(right[1])||!Lexicon.known(right[1]))&&!Roles.field(right[1])&&!taken(m.end,m.end+right[0].length,m))m.end+=right[0].length;
+     }
+    }
     matches.sort((a,b)=>a.start-b.start||b.end-a.end);
   }
 
-  // An unquoted scalar after a JSON key needs a label with quotes to stay valid. Inside a
-  // JSON string these quotes are escaped once per level.
-  const jsonNumber=(source,start,escapes)=>{
+  // An unquoted scalar after a JSON key needs a label with quotes to stay valid. They are
+  // written like the quotes of the key: \" inside a JSON string, "" inside a cell of a table.
+  const jsonNumber=(source,start)=>{
     if (!/^-?\d/.test(source.slice(start,start+2))) return '';
-    const m=/(\\*)"\s*:\s*$/.exec(source.slice(Math.max(0,start-48),start));
-    return !m?'':!m[1]?'"':2**escapes.depth(start)-1===m[1].length?m[1]+'"':'';
+    const m=/(?:^|[{,\s])(\\*"{1,8})[^"\\\r\n]{1,64}(\\*"{1,8})\s*:\s*$/.exec(source.slice(Math.max(0,start-96),start));
+    if (m) return m[1]===m[2]?m[1]:'';
+    // A number in a list takes the quotes of the name of the list.
+    const list=/(\\*"{1,8})[^"\\\r\n]{1,64}(\\*"{1,8})\s*:\s*\[[\d\s,."\\-]*$/.exec(source.slice(Math.max(0,start-2000),start));
+    return list&&list[1]===list[2]&&/[[,]\s*$/.test(source.slice(Math.max(0,start-20),start))?list[1]:'';
   };
 
   // Detection only. The caller can combine spans across files before masking.
@@ -8131,10 +8717,10 @@ const LogMasker = (() => {
     const reserved = state.reserved || new Set(source.match(token));
     const counters = state.counters || new Map();
     const labels = state.labels || new Map();
-    const networks = state.networks || new Map(), escapes = LogFormats.escapes(source);
+    const networks = state.networks || new Map();
     for (const span of spans) {
       const { type, start, end, hex } = span;
-      span.quoted = jsonNumber(source, start, escapes);
+      span.quoted = jsonNumber(source, start);
       if (type === 'SECRET') { span.label = '[REDACTED]'; continue; }
       const value = source.slice(start, end);
       const canonical = span.client || hex || span.canon || (type==='MAC' ? value.toLowerCase().replace(/[^\da-f]/g,'') : ['USER','HOST','FIREWALL','DOMAIN','EMAIL','GUID','SID'].includes(type) ? value.toLowerCase() : value);
@@ -8165,7 +8751,8 @@ const LogMasker = (() => {
   function restore(text, mapping) {
     if (mapping.quoted?.size) {
       let i=0;
-      text=text.replace(/(?:\\*")?(\[[A-Z0-9]+_(?:IP)?\d{3,}\])(?:\\*")?/g,(all,k)=>mapping.has(k)&&mapping.quoted.has(i++) ? k : all);
+      // The quotes that were added stand on both sides and are equal.
+      text=text.replace(/(\\*"{1,8})(\[[A-Z0-9]+_(?:IP)?\d{3,}\])\1|\[[A-Z0-9]+_(?:IP)?\d{3,}\]/g,(all,q,k)=>mapping.has(k||all)&&mapping.quoted.has(i++)&&k ? k : all);
     }
     const positions = new Map();
     return text.replace(token, label => {
@@ -8471,7 +9058,77 @@ const Entities=(()=>{
  return {link};
 })();
 </script>
-  <script data-engine>
+  <script data-engine>// Was every part of a finished text understood? A line is explained when only labels,
+// numbers, times and classified fields are left. Running text and unknown fields are
+// never explained, so such a source always goes to a reviewer. This is no warning about
+// a place in the text. It says that the check cannot vouch for this kind of log.
+const Numbers={
+ // A day, a time or a moment in seconds or milliseconds since 1970.
+ date:v=>/^(?:19|20)\d\d(?:(?:0[1-9]|1[0-2])(?:0[1-9]|[12]\d|3[01])(?:\d{2,6})?)?$/.test(v)||/^1[5-9]\d{8}(?:\d{3})?$/.test(v)
+};
+const KnownSource=(()=>{
+ // Numbers of a system account or a count: uid=1001, user_count=12.
+ const counted=key=>Roles.split(key).some(w=>/^(?:uid|gid|count|aantal|total|totaal)$/.test(w));
+ const time=/\d{4}[-/.]\d{1,2}[-/.]\d{1,2}(?:[T ]\d{1,2}:\d\d(?::\d\d)?(?:[.,]\d+)?)?(?:\s?(?:Z|UTC|GMT|CES?T|[+-]\d\d:?\d\d))?|\b\d{1,2}[-/.]\d{1,2}[-/.]\d{2,4}\b|\b(?:Mon|Tue|Wed|Thu|Fri|Sat|Sun),?\s|\b(?:Jan|Feb|Mar|Apr|May|Jun|Jul|Aug|Sep|Oct|Nov|Dec)[a-z]*\.? {1,2}\d{1,2}(?:,? \d{4})?|\b\d{1,2}:\d\d(?::\d\d)?(?:[.,]\d+)?(?:\s?[AP]M|Z)?/g;
+ const label=/\[(?:[A-Z0-9]+_(?:IP)?\d{3,}|REDACTED)\]/g;
+ const literal=/^(?:|true|false|null|none|yes|no|ok|ja|nee|on|off|up|n\/a|-|unknown|onbekend)$/i;
+ // Text that cannot be a name: every word belongs to the vocabulary of logs.
+ const plain=v=>v.replace(label,' ').split(/[^\p{L}\d]+/u).every(w=>!w||/^\d/.test(w)||w.length<2||Lexicon.certain(w)||Products.certain(w));
+ // What may stand between the name of a field and its value.
+ const joined=/^s?["'\s:=>[({<]*(?:(?:value|val|content)\s*=\s*["'])?$/i;
+ // A label that holds only a part of a name: [HOST_001]-78, j[USER_002].
+ const torn=/\[(?:HOST|FIREWALL|USER|PERSON|ORG|CLIENT|EMAIL|DOMAIN)_\d{3,}\][-_]?[\p{L}\d]|(?<!\\|[\p{L}\d])(?:[\p{L}\d]{2,}|(?!\\)[\p{L}\d])\[(?:HOST|FIREWALL|USER|PERSON|ORG|CLIENT|EMAIL|DOMAIN)_\d{3,}\]/u;
+ function field(f){
+  const v=f.value.replace(label,'').trim();
+  const role=Roles.about(f.key);
+  // A number can stand for a person. It only explains itself in a field for facts, or when it
+  // is too short, or a date.
+  if(/^\d{3,12}$/.test(v)&&!Numbers.date(v)){if(role?.type==='USER')return counted(f.key);if(!role&&v.length>4&&!Roles.measure(f.key))return false}
+  if(!/\p{L}/u.test(v)||literal.test(v))return true;
+  if(role&&!role.technical)return false;
+  // A text with a field of its own, such as "host: port-3", is judged by that field.
+  if(/[\p{L}_]["']?\s*[:=]\s*\S/u.test(v)&&!/^\w+:\/\//.test(v))return false;
+  if(plain(v))return !!role;
+  // The name of a rule or a job is only explained in a field for rules and jobs.
+  return !!role&&/^[\w.:+-]+$/.test(v)&&(Roles.port(v)||Products.known(v)||Roles.fixed(v)&&Roles.kindOfThing(f.key));
+ }
+ // The first line that is not explained, or 0.
+ function firstUnknown(text,depth=0){
+  const done=[],open=[];
+  const put=(a,b)=>{if(b>a)done.push([a,b])};
+  // The name of a field belongs to the value right behind it: key="x", <key>x, "key":["x".
+  // A name further away belongs to another value, and what lies between is not explained.
+  const accept=f=>{
+   if(!field(f)){if(/^\s*\d+\s*$/.test(f.value))open.push(f.start);return}
+   const start=f.start,before=text.slice(Math.max(0,start-80),start),name=f.inner||f.key,key=before.toLowerCase().lastIndexOf(name.toLowerCase());
+   put(key>=0&&joined.test(before.slice(key+name.length))?start-before.length+key:start,start+f.value.length);
+  };
+  Fields.each(text,accept);
+  // A cell only explains itself. The name of a column is judged on its own.
+  Fields.table(text,f=>{if(field(f))put(f.start,f.start+f.value.length);else if(/^\d+$/.test(f.value))open.push(f.start)},c=>{if(Roles.field(c.key)||plain(c.key))put(c.start,c.start+c.key.length)});
+  const inner=depth<5&&LogFormats.unpack(text);
+  if(inner&&!firstUnknown(inner.text,depth+1))for(const [a,b] of inner.ranges)put(a,b);
+  // A field that holds nothing but a label.
+  for(const m of text.matchAll(/[A-Za-z][\w.-]{0,60}["']?\s*[:=]\s*["'(<]?(?=\[(?:[A-Z0-9]+_(?:IP)?\d{3,}|REDACTED)\])/g))put(m.index,m.index+m[0].length);
+  // Keys of numbers, literals, lists and objects in JSON.
+  for(const m of text.matchAll(/"[^"\\\r\n]{1,64}"\s*:\s*(?=[[{\d-]|true\b|false\b|null\b)/g))put(m.index,m.index+m[0].length);
+  done.sort((a,b)=>a[0]-b[0]);
+  let k=0,number=0;
+  for(const row of text.matchAll(/[^\n]*\n?/g)){
+   if(!row[0])break;
+   number++;
+   const from=row.index,to=from+row[0].length;let rest='',at=from;
+   while(k<done.length&&done[k][1]<=from)k++;
+   for(let i=k;i<done.length&&done[i][0]<to;i++){if(done[i][0]>at)rest+=text.slice(at,done[i][0]);rest+=' ';at=Math.max(at,Math.min(to,done[i][1]))}
+   rest=(rest+text.slice(at,to)).replace(label,' ').replace(time,' ').replace(/<\/?[A-Za-z][\w:.-]*(?:\s+(?:[Nn]ame|[Kk]ey|[Ff]ield|[Ii][Dd])(?=\s*=))?|\\[nrt"]/g,' ');
+   if(open.some(p=>p>=from&&p<to))return number;
+   if((rest.match(/[\p{L}][\p{L}\d_.-]*/gu)||[]).some(w=>w.length>1&&!literal.test(w))||torn.test(row[0]))return number;
+  }
+  return 0;
+ }
+ return {firstUnknown,counted};
+})();
+
 // Second opinion on the finished output. Reads only the output text and shares no
 // pattern or result with the detectors. It looks for what an identity looks like, so a
 // format the detectors do not know can still raise a warning.
@@ -8504,7 +9161,7 @@ const OutputVerifier=(()=>{
   return /^(?:[a-z]+)$/.test(m[1])&&m[2].length>=3?'account':'host';
  }
  // Two letters that start no Dutch or English word, and the ones that do.
- const initial=/^(?:[bcdfghjklmnpqrstvwxz]{2}|[aeiou]{2})/,begin=/^(?:b[lr]|c[hlr]|d[rw]|f[lr]|g[hlnr]|k[hlnr]|p[flhrs]|qu|r[h]|s[chjklmnpqtw]|t[hrsw]|v[lr]|w[hr]|zw|a[aeiu]|e[aeiu]|i[eo]|o[aeiou]|u[i])/;
+ const initial=/^(?:[bcdfghjklmnpqrstvwxz]{2}|[aeiou]{2})/,begin=/^(?:b[lr]|c[hlr]|d[rw]|f[lr]|g[hlnr]|k[hlnrw]|p[flhrs]|qu|r[h]|s[chjklmnpqtw]|t[hrsw]|v[lr]|w[hr]|zw|a[aeiu]|e[aeiu]|i[eo]|o[aeiou]|u[i])/;
  // Is this built from everyday words, without one that a log or a program would use?
  const loose=/^(?:well|read|write|follow|sign|built|third|end|non|pre|post|self|full|half|high|low|long|short|real|run|multi|single|cross|semi|anti|auto|back|front|left|right|top|bottom|hard|soft|cold|hot|warm|stand|check|time|party|only|wide|side|based|free|less|like|proof|friendly|known|aware|safe|new|old|big|small|one|two|three|first|second|last|next|near|far|deep|fast|slow|early|late|same|day|night|work|home|life|way|man|out|off|over|under|down|through|away|hand|eye|face|head|foot|step|line|point|part|round|robin|fair|least|most|best|other|every|some|any|where|when|ever|more|with|without|how|not|and|the|for|per|all|good|bad|hide|show|hold|keep|make|take|give|call|come|goes|break|out|in|up|on|to|van|het|een|der|den|dag|jaar|uur)$/;
  const usual=w=>Lexicon.certain(w)&&!Roles.everyday(w)||Roles.technical(w)||loose.test(w)||Products.known(w)||/(?:ed|ing|(?:al|e|i|t|ed|us|ar|nt)ly|tion|ment|ness|able|ible|ful|less|ity|ous|ive|ize|ise)$/.test(w);
@@ -8529,9 +9186,21 @@ const OutputVerifier=(()=>{
   Fields.table(text,f=>{named.push(f);if(Roles.field(f.key)?.technical&&!/\s/.test(f.value))facts.push([f.start,f.start+f.value.length])});
   facts.sort((a,b)=>a[0]-b[0]);
   const fact=at=>{let l=0,h=facts.length;while(l<h){const m=(l+h)>>1;if(facts[m][0]<=at)l=m+1;else h=m}for(let i=l-1;i>=0&&i>l-8;i--)if(facts[i][1]>at)return true;return false};
+  // The names of the columns of a table: a row without numbers, above a row with as many cells.
+  const heads=[];{
+   const rows=[...text.matchAll(/[^\r\n\u2028]+/g)].slice(0,4000);
+   for(let i=0;i+1<rows.length;i++){
+    const a=rows[i][0],b=rows[i+1][0];if(a.length>2000||/[\d@=[\]{}:]/.test(a)||/^[\s|:+-]*$/.test(a))continue;
+    const n=x=>/[;\t|]/.test(a)?x.split(/[;\t|]/).length:a.includes(',')?x.split(',').length:x.trim().split(/ {2,}/).length;
+    if(n(a)>2&&(n(a)===n(b)||/^[\s|:+=-]*[=-]{3}[\s|:+=-]*$/.test(b))&&!(i&&heads.length&&heads.at(-1)[1]===rows[i].index-1))heads.push([rows[i].index,rows[i].index+a.length]);
+   }
+  }
+  const inHead=at=>heads.length>0&&heads.some(h=>h[0]<=at&&at<h[1]);
   const add=(level,type,start,end)=>{
    const v=text.slice(start,end).replace(/^["'(<[{]+|["')>\]},;]+$/g,'');
    if(!v||label.test(text.slice(start,end))||label.test(v)||/^(?:REDACTED|[A-Z0-9]+_(?:IP)?\d{3,})/.test(v))return;
+   // A name that is built from words of computing names a rule, a job, a metric or a file.
+   if(level==='medium'&&(/^[\w.-]+$/.test(v)&&Roles.term(v)||inHead(start)&&!/\d/.test(v)))return;
    out.push({level,type,start,end});
   };
   const each=(level,type,re,test)=>{for(const m of text.matchAll(re)){const v=m[1]??m[0],end=m.index+m[0].length;if(!test||test(v,m))add(level,type,end-v.length,end)}};
@@ -8570,16 +9239,54 @@ const OutputVerifier=(()=>{
    if(!kind||!/^(?:svc|adm|sa|ext)[-_.][a-z]/i.test(m[0])&&(Roles.object(m[0])||Roles.port(m[0])||fact(m.index))||/^\s*(?:=|"\s*:)/.test(text.slice(end,end+8))||Roles.labelled(text.slice(Math.max(0,m.index-48),m.index),text.slice(end,end+24)))continue;
    add('medium',kind==='host'?'Possible device name':'Possible account name',m.index,end);
   }
+  // A machine keeps the form of its name, also in a field about something else.
+  for(const m of text.matchAll(/(?<![\w.@\\/$%&?-])[A-Za-z][\w-]*\d?[A-Za-z\d](?![\w@\\(-]|\.\w|\s?=(?!=)|["']\s*:)/g))if(fact(m.index)&&DeviceNames.kind(m[0])==='host'&&(DeviceNames.strong(m[0])||DeviceNames.formal(m[0])||Roles.theme(m[0].replace(/[-_]?(?:\d{1,3}|[a-z])$/,'')))&&!Roles.term(m[0])&&!Products.known(m[0])&&!Roles.port(m[0]))add('medium','Possible device name',m.index,m.index+m[0].length);
+  // The same forms anywhere else, also in a path or in a field about something else: a role
+  // with a place, a theme with a number, the name of a person, a letter with a long number.
+  for(const m of text.matchAll(/(?<![\w@%&?-]|[A-Za-z]\.)[A-Za-z][\w-]*(?:\.[a-z][\w-]*)*(?![\w@-]|\.\w|\s?=(?!=)|["']\s*:)/g)){
+   const v=m[0];if(v.length<4||v.length>40||!/[\d._-]/.test(v)||/^[A-Z\d]+_(?:IP)?\d{3,}$/.test(v)||Roles.port(v)||Roles.term(v)||Products.known(v)&&!/^E\d{5}$/.test(v)&&!DeviceNames.formal(v)||v.includes('.')&&DomainNames.real(v))continue;
+   const theme=/^([a-z]{4,})(?:[-_]?\d{1,4}|-[a-z])$/.exec(v),number=/^[A-Za-z]\d{5,7}$/.test(v)&&!/^[a-f][\da-f]+$/.test(v)&&!Roles.labelled(text.slice(Math.max(0,m.index-48),m.index),'');
+   if(DeviceNames.formal(v)||DeviceNames.strong(v)||theme&&Roles.theme(theme[1]))add('medium','Possible device name',m.index,m.index+v.length);
+   else if(Surnames.personal(v)||number&&!fact(m.index))add('medium','Possible account name',m.index,m.index+v.length);
+  }
+  // An ordinary English word where a Dutch sentence names a machine or an account: "op larch
+  // als". A Dutch sentence has no other use for it, unless computing uses the word itself.
+  const ordinary=v=>IC.isWord(v)&&!Lexicon.certain(v)&&!Terms.strong(v)&&!Terms.weak(v)&&!Roles.thing(v)&&!Roles.technical(v)&&!Roles.everyday(v)&&!Roles.field(v)&&!Products.known(v)&&!Roles.port(v)&&!/(?:ed|ing|ly|en|er|el|t|d|ion|ie|ment|ity|ous|ive|al)$/.test(v);
+  for(const m of text.matchAll(/(?<![\w-])(?:op|aan|tot|vanaf|naar|via|bij|door|als|van) ([a-z]{4,15})(?= (?:als|voor|op|in|bij|van|is|was|en|met|aan|heeft|staat|gaat|kan|naar|om|sinds|niet|weer)\b|[.,;:)]|\s*$)/gm))if(ordinary(m[1]))add('medium',/^(?:door|als)/.test(m[0])?'Possible account name':'Possible device name',m.index+m[0].length-m[1].length,m.index+m[0].length);
+  // A word for a machine right in front, also when the name behind it reads like a list or a panel.
+  for(const m of text.matchAll(/(?<![\w-])(?:[Ww]erkplek|[Ww]orkstation|[Ww]erkstation|[Tt]erminal|[Ll]aptop|[Cc]omputer|[Tt]oestel|[Aa]pparaat|[Pp]rinter|[Hh]ost|[Mm]achine|[Kk]assa|[Kk]iosk|[Tt]ablet) ([a-z]{3,}(?:-[a-z]{3,}){0,2}[-_]?\d{1,4}|[a-z]{3,}-[a-z]{3,})(?![\w@\\(=:-]|\.\w)/g))if(!Roles.port(m[1])&&!Products.known(m[1])&&(!Roles.fixed(m[1])||/\d$/.test(m[1])&&Roles.pieces(m[1]).filter(w=>/[a-z]/.test(w)).every(w=>Roles.weak(w)&&!/^(?:error|version|versie|type|model|line|page|part|step|level|stage)$/.test(w))))add('medium','Possible device name',m.index+m[0].length-m[1].length,m.index+m[0].length);
+  // The number of an employee between two of such words: "geplaatst via 704188 op".
+  for(const m of text.matchAll(/(?<![\w-])(?:via|voor|door|by|for|namens) (\d{5,8})(?= (?:op|on|bij|at|from|vanaf)\b)/g))if(!Numbers.date(m[1]))add('medium','Possible account number',m.index+m[0].length-m[1].length,m.index+m[0].length);
   // The form of a name in a place that says nothing about it, while its words do not belong
   // to the vocabulary of logs. Nobody but the reader can decide what it is.
   for(const m of text.matchAll(/(?<![\w.@\\/$%&=?-])[A-Za-z]\w*(?:[-_]\w+)*(?![\w@\\(-]|\.\w|\s?=(?!=)|["']\s*:)/g))
-   if(!/^[A-Z\d]+_(?:IP)?\d{3,}$/.test(m[0])&&Roles.doubtful(m[0])&&!fact(m.index)&&!Roles.labelled(text.slice(Math.max(0,m.index-48),m.index),text.slice(m.index+m[0].length,m.index+m[0].length+24)))add('medium',Roles.accountLike(m[0])?'Possible account name':'Possible device name',m.index,m.index+m[0].length);
+   if(!/^[A-Z\d]+_(?:IP)?\d{3,}$/.test(m[0])&&(Roles.doubtful(m[0])||Roles.odd(m[0]))&&!fact(m.index)&&!Roles.labelled(text.slice(Math.max(0,m.index-48),m.index),text.slice(m.index+m[0].length,m.index+m[0].length+24)))add('medium',Roles.accountLike(m[0])?'Possible account name':'Possible device name',m.index,m.index+m[0].length);
+  // A word that people like to give to machines, or an account made from a family name. A log
+  // has no other use for them. Behind an article it is an ordinary word.
+  for(const m of text.matchAll(/(?<![\w.@\\/$%&-])(?:[a-z]{4,16}|[A-Z]{4,16})(?![\w@\\(-]|\.\w|\s?=(?!=)|["']\s*:)/g)){
+   const own=Surnames.account(m[0])||/^[a-z]/.test(m[0])&&Lexicon.name(m[0])&&!IC.isWord(m[0]);if(!own&&!Roles.theme(m[0])||fact(m.index)&&!(/[a-z]/.test(m[0])&&NameThemes.has(m[0]))||Roles.field(m[0])||Products.certain(m[0]))continue;
+   const before=text.slice(Math.max(0,m.index-48),m.index);
+   if(own||!/(?:^|[^\p{L}])(?:a|an|the|de|het|een|this|that|these|those|dit|dat|deze|die|my|your|our|his|her|their|its|mijn|uw|jouw|onze|ons|zijn|haar|hun|no|some|every|each|geen|elke?|een) $/iu.test(before)&&!Roles.labelled(before,text.slice(m.index+m[0].length,m.index+m[0].length+24)))add('medium',own?'Possible account name':'Possible device name',m.index,m.index+m[0].length);
+  }
+  // A number that starts with a zero is no amount. In a slot of its own it numbers someone.
+  for(const m of text.matchAll(/(?<=^|[\s;|,(<>[="'#])0\d{4,8}(?=[\s;|,)>\]<"'?!]|\.(?:\s|$)|:\s|$)/gm))if(!fact(m.index)&&/[1-9]/.test(m[0])&&!/(?:code|error|err|fout|status|0x|hex|zip|postcode|tel\w*|phone|mobiel|case|order|ticket|zaak|logid|serial|serie|sn|version|versie|build)["']?\s*[:=#]?\s*["'(]?$/i.test(text.slice(Math.max(0,m.index-16),m.index)))add('medium','Possible account number',m.index,m.index+m[0].length);
+  // Two or three letters with a number is the way many employers number their staff: kl11464.
+  for(const m of text.matchAll(/(?<![\w.@\\/$%&=:#-])([a-z]{2,3})\d{3,6}(?![\w@\\-]|\.\w)/g))if(!codes.test(m[1])&&!Terms.strong(m[1])&&!Roles.port(m[0])&&!Products.known(m[0])&&!Roles.thing(m[1])&&!fact(m.index)&&!Roles.labelled(text.slice(Math.max(0,m.index-48),m.index),text.slice(m.index+m[0].length,m.index+m[0].length+24)))add('medium','Possible account name',m.index,m.index+m[0].length);
+  // Someone who is addressed or who says something in a chat: "@mbos kun je", "<mbos> ok".
+  for(const m of text.matchAll(/(?<![\w.@\/])@([a-z][a-z\d._-]{2,30})(?=[ ,:!?]|\.(?:\s|$)|$)|(?<=^|[\]\d] )<([A-Za-z][\w.-]{2,30})>(?= \S)/gm)){const v=(m[1]||m[2]).replace(/\.$/,'');if(!Lexicon.certain(v)&&!Roles.field(v)&&!/^(?:here|channel|everyone|all|iedereen|media|import|param|return|override|deprecated|see|since)$/.test(v))add('medium','Possible account name',m.index+m[0].indexOf(v),m.index+m[0].indexOf(v)+v.length)}
+  // A folder or a part of a path that carries the name of its owner.
+  for(const m of text.matchAll(/(?<=[\w:.][\\/]{1,16})([A-Za-z][\w.-]{3,30})(?=[\\/])/g))if(!Roles.file(m[0])&&!Roles.term(m[0])&&(Surnames.account(m[0])||Surnames.personal(m[0])||Roles.odd(m[0])||NameThemes.has(m[0])||Lexicon.name(m[0])&&/^[a-z]/.test(m[0])))add('medium','Possible account name',m.index,m.index+m[0].length);
+  // Someone who speaks: "Karim: hi", "[08:50] Lotte: hello", "comment from Karim:".
+  for(const m of text.matchAll(/(?:^|[\u2028])[ \t]*(?:[[(<]?[\d:.T -]{4,24}[\])>]?[ ]{1,3})?(\p{Lu}\p{Ll}{2,14})(?=: \p{L})/gmu)){const v=m[1];if(Lexicon.name(v)||Surnames.has(v.toLowerCase())&&!Lexicon.known(v))add('medium','Possible person name',m.index+m[0].length-v.length,m.index+m[0].length)}
+  for(const m of text.matchAll(/(?<![\p{L}\d_.@\\/-])\p{Lu}\p{Ll}{2,14}(?![\p{L}\d_@\\/-]|\.\w|\s?=|["']\s*:)/gu))if(Lexicon.name(m[0])&&!IC.isWord(m[0].toLowerCase())&&!fact(m.index))add('medium','Possible person name',m.index,m.index+m[0].length);
+  // Twelve hexadecimal digits in a slot of their own can be a hardware address.
+  for(const m of text.matchAll(/(?<=^|[\s;|,(<[])(?=[\da-f]*\d[\da-f]*\d)(?=[\da-f]*[a-f][\da-f]*[a-f])[\da-f]{12}(?=[\s;|,)>\]]|$)/gim))if(!/(?:commit|hash|digest|sha\d*|rev|revision|build|image|layer|id|token|key|serial|container)["']?\s*[:=#]?\s*["'(]?$/i.test(text.slice(Math.max(0,m.index-20),m.index)))add('medium','Possible hardware address',m.index,m.index+12);
   // An initial in front of a surname makes a beginning that no word has: mvos, tvermond.
   for(const row of text.matchAll(/[^\r\n\u2028]+/g)){
    if(row[0].length>2000)continue;
    for(const m of row[0].matchAll(/(?<![\w[\].@\\/$%&=:"'-])([a-z])([a-z]{3,13})\d{0,3}(?![\w=(@\\/-]|\.\w|["']?\s*[:=])/g)){
     const v=m[1]+m[2];
-    if(!initial.test(v)||begin.test(v)||!/^(?:[aeiou]|(?:sch|[bcdfgkpt][lr]|s[cklmnptw]|[bcdfghjklmnprstvwz]|ch|gh|kn|ph|qu|sh|th|tw|zw|vl|vr|wr|wh)[aeiouy])/.test(m[2])||!/[aeiouy][a-z]*[bcdfghjklmnpqrstvwxz]/.test(m[2])||Lexicon.known(v)||Lexicon.certain(m[2])||Products.known(v)||Roles.thing(v)||Roles.field(v))continue;
+    if(!initial.test(v)||begin.test(v)||!/^(?:[aeiou]|(?:sch|[bcdfgkpt][lr]|s[cklmnptw]|[bcdfghjklmnprstvwz]|ch|gh|kn|ph|qu|sh|th|tw|zw|vl|vr|wr|wh)[aeiouy])/.test(m[2])||!/[aeiouy][a-z]*[bcdfghjklmnpqrstvwxz]/.test(m[2])||Lexicon.known(v)||Lexicon.certain(m[2])||Products.known(v)||Roles.port(m[0])||Terms.strong(v)||Roles.thing(v)||Roles.field(v))continue;
     if((row[0].match(/(?<![\w=])[a-z]{2,}(?![\w=])/gi)||[]).length>3||/\b(?:by|door|for|voor|as|als|user|account|session|sessie|login) $/i.test(row[0].slice(0,m.index)))add('medium','Possible account name',row.index+m.index,row.index+m.index+m[0].length);
    }
   }
@@ -8605,7 +9312,7 @@ const OutputVerifier=(()=>{
   // "rietgors: load 81 percent": what a line is about.
   for(const m of text.matchAll(/^(?:\[[\d:]{4,8}\] )?([a-z]{4,15})(?=: [a-z]|: \[)/gm)){const v=m[1];if(!Lexicon.certain(v)&&!Roles.thing(v)&&!Roles.field(v)&&!Products.known(v)&&!Roles.port(v)&&!Lexicon.small(v)&&!/(?:ed|ing|ly|en|t)$/.test(v))add('medium','Possible device name',m.index+m[0].length-v.length,m.index+m[0].length)}
   // Two capitalised words with a number, such as CopperDesk7, and a role with a number.
-  for(const m of text.matchAll(/(?<![\w.@\\/$%&=:#-])(?:(?:[A-Z][a-z]{2,}){2,3}\d{1,3}|(?:bkp|backup|mail|web|db|app|term|vpn|srv|file|print|prn|rds|sql|mon|ldap|cache|proxy|kiosk|kassa|balie|cam|nas|host|server)-?\d{1,3})(?![\w@\\-]|\.\w)/g))if(!fact(m.index)&&!Products.known(m[0])&&(!Roles.object(m[0])||/\d\d$/.test(m[0]))&&!Roles.labelled(text.slice(Math.max(0,m.index-48),m.index),text.slice(m.index+m[0].length,m.index+m[0].length+24)))add('medium','Possible device name',m.index,m.index+m[0].length);
+  for(const m of text.matchAll(/(?<![\w.@\\/$%&=:#-])(?:(?:[A-Z][a-z]{2,}){2,3}\d{1,3}|(?:bkp|backup|mail|web|db|app|term|vpn|srv|file|print|prn|rds|sql|mon|ldap|cache|proxy|kiosk|kassa|balie|cam|nas|host|server)-?\d{1,3})(?![\w@\\-]|\.\w)/g))if(!fact(m.index)&&!Roles.port(m[0])&&!Products.known(m[0])&&(!Roles.object(m[0])||/\d\d$/.test(m[0]))&&!Roles.labelled(text.slice(Math.max(0,m.index-48),m.index),text.slice(m.index+m[0].length,m.index+m[0].length+24)))add('medium','Possible device name',m.index,m.index+m[0].length);
   // "* mbos: account re-enabled": who or what a line of a list is about.
   for(const m of text.matchAll(/^[ \t]*(?:[-*\u2022][ ]+)?([A-Za-z][\w.-]{2,40})(?=: [^\s\d[])/gm)){const v=m[1];if(!Lexicon.certain(v)&&!Roles.field(v)&&!Roles.object(v)&&!Products.known(v)&&!Roles.port(v)&&(Lexicon.name(v)&&/^[a-z]/.test(v)||/\d/.test(v)&&/[a-z]{2}/i.test(v)||/^[a-z]{5,}$/.test(v)&&!Lexicon.known(v)))add('medium',/\d/.test(v)?'Possible device name':'Possible account name',m.index+m[0].length-v.length,m.index+m[0].length)}
   // An ordinary word right after "op" or "on" with nothing behind it: "staat klaar op juniper."
@@ -8632,16 +9339,25 @@ const OutputVerifier=(()=>{
    const words=[...row[0].matchAll(/(?<![\w[\]=:"'./\\@-])[A-Za-z][a-z]*(?:['\u2019][a-z]+)?(?![\w\]=:"/\\@-]|\.\w)/g)];
    // Only English has a word list that is large enough.
    if(words.length<6||words.filter(w=>/^(?:the|is|was|to|and|of|on|for|has|that|with|from|not|in|by|are|will)$/i.test(w[0])).length<2||words.some(w=>/^(?:de|het|een|van|niet|wordt|en|op|voor|bij|naar|met)$/i.test(w[0])))continue;
-   const odd=words.filter(w=>/^[a-z]{5,}$/.test(w[0])&&!Lexicon.known(w[0])&&!Products.known(w[0])&&!Roles.thing(w[0])&&!/(?:ing|ed|ate|ates|ion|ions|ize|ise|able|ible|ment|ness|ly|ous|ive|ism|stream|ware|name|time|word|down|less|ful|ity|ance|ence|ers?|ors?|links?|sets?|points?|keys?|files?|logs?)$/.test(w[0]));
+   const odd=words.filter(w=>/^[a-z]{5,}$/.test(w[0])&&!Lexicon.known(w[0])&&!Lexicon.known(w[0].replace(/s$/,''))&&!Terms.strong(w[0])&&!Products.known(w[0])&&!Roles.thing(w[0])&&!/(?:ing|ed|ate|ates|ion|ions|ize|ise|able|ible|ment|ness|ly|ous|ive|ism|stream|ware|name|time|word|down|less|ful|ity|ance|ence|ers?|ors?|links?|sets?|points?|keys?|files?|logs?)$/.test(w[0]));
    if(odd.length&&odd.length<=words.length/8)for(const w of odd)add('medium','Possible account name',row.index+w.index,row.index+w.index+w[0].length);
   }
   // Places that ask for a name. An ordinary word may be one there, so only the words that
   // every log uses are left out, and names that say they are a rule, a job or a release.
   const readable=v=>v.length>1&&!Products.known(v)&&!/\.(?:exe|dll|sys|service|socket|sh|ps1|py|js)$/i.test(v)&&!Lexicon.certain(v)&&!Roles.fixed(v)&&!Roles.port(v)&&!/^[\d.,:%+-]+$/.test(v)&&!/^(?:localhost|any|all|self|other|yes|no|none|null|unknown|n\/a|mobile|tablet|phone|browser)$/i.test(v);
   for(const f of named){
-   const role=Roles.field(f.key),v=f.value.trim(),first=(/^[^\s,;()[\]]+/.exec(v)||[''])[0].replace(/[.:]+$/,''),start=f.start+f.value.indexOf(v);
+   // A number in a field for a person, or a long one in a field that nobody knows.
+   const digits=f.value.trim(),about=Roles.about(f.key);
+   if(/^\d{3,12}$/.test(digits)&&!Numbers.date(digits)&&(about?.type==='USER'?!KnownSource.counted(f.key):!about&&digits.length>4&&digits.length<10&&!Roles.amount(f.key)&&!f.inner)){const at=f.start+f.value.indexOf(digits);add('medium','Possible account number',at,at+digits.length);continue}
+   const role=about,v=f.value.trim(),first=(/^[^\s,;()[\]]+/.exec(v)||[''])[0].replace(/[.:]+$/,''),start=f.start+f.value.indexOf(v);
    if(!first||v[0]==='['||/[\\/=<>{}]/.test(first)||/^[\da-f-]{24,}$/i.test(first)||f.loose&&first.length<v.length&&!/[\d-]/.test(first))continue;
-   if(role?.type&&['USER','HOST'].includes(role.type)){if(readable(first)&&(role.strong||Roles.nameLike(first)))add('high','Readable identity field',start,start+first.length)}
+   if(role?.type&&['USER','HOST'].includes(role.type)){
+    // The source of a record can be a table. A machine has no underscore in its name.
+    if(role.type==='HOST'&&!role.strong&&first.includes('_')&&DeviceNames.kind(first)!=='host')continue;
+    // A collector can be a program, and a subject a text. Their value has to look like a name.
+    if(role.soft&&(Roles.term(first)||Roles.file(first))||role.guess&&(first!==v||!Roles.nameLike(first)||Roles.term(first)||Roles.settled(first)&&!Roles.foreign(first)))continue;
+    if(role.type==='HOST'&&!role.strong&&first===v&&/^[a-z]{4,15}$/.test(v)&&ordinary(v))add('medium','Possible device name',start,start+v.length);
+    if(readable(first)&&(role.strong||Roles.nameLike(first)))add(role.guess?'medium':'high','Readable identity field',start,start+first.length)}
    // An unknown field with one value that has the form of a name.
    else if(!role&&/^\p{Lu}\p{Ll}{2,}$/u.test(v)&&Lexicon.name(v))add('medium','Possible name in an unknown field',start,start+v.length);
    else if(!role&&!f.inner&&first===v&&!Roles.settled(v)&&f.key.length>1&&v.length<40&&/^[A-Za-z]/.test(v)&&!/[:]|\..*\./.test(v)&&!/^(?:sha\d*|md5|fingerprint|hash|hmac|serial|sn|version|v|ver)$/i.test(f.key)&&readable(v)&&Roles.nameLike(v)&&(/[A-Za-z]{2}.*\d/.test(v)||/^[a-z]{4,}$|^[A-Z]{5,}$/.test(v)&&!Lexicon.known(v)||/[a-z][._-][a-z]/.test(v)&&!Roles.pieces(v).every(p=>Lexicon.known(p)))&&!Roles.labelled('',text.slice(start+v.length,start+v.length+24)))add('medium','Possible name in an unknown field',start,start+v.length);
@@ -8654,7 +9370,7 @@ const OutputVerifier=(()=>{
 
   // A cue word followed by something that is not an ordinary word.
   const unknown=v=>v.length>2&&!Products.known(v)&&!Roles.fixed(v)&&!Roles.port(v)&&!/\.(?:exe|dll|sys|service|socket|sh|ps1|py|js)$/i.test(v)&&/[a-z]/i.test(v)&&!Lexicon.known(v)&&!v.split(/[-_.]/).every(p=>!p||/^\d+$/.test(p)||codes.test(p)||Lexicon.known(p));
-  each('high','Account after a cue word',/\b(?:account|gebruiker|user(?:name)?|login|inlog|owner|eigenaar|sudo:|for user|logname)[ \t]*[:=]?[ \t]+["']?([A-Za-z][\w.-]*[\w$])(?!\S*[=(\\\[])/gi,unknown);
+  each('high','Account after a cue word',/\b(?:account|gebruiker|user(?:name)?|login|inlog|owner|eigenaar|sudo:|for user|logname)[ \t]*[:=]?[ \t]+["']?([A-Za-z][\w.-]*[\w$])(?!\S*[=(\\\[])/gi,(v,m)=>unknown(v)&&!(/^[A-Z_]{3,}$/.test(v)&&/^[A-Z]{3}/.test(m[0])));
   each('medium','Device after a cue word',/\b(?:host|server|laptop|werkstation|workstation|computer|machine|toestel|systeem|device|vm|processing|towards|richting|isolated|ge[ïi]soleerd)[ \t]*[:=(]{0,2}[ \t]*["']?([A-Za-z][\w.-]*\w)(?!\S*[=(\\\[])/gi,unknown);
   // Identity fields in JSON and key=value text whose value is still readable.
   each('high','Readable identity field',/["']?\b(?!(?:file|process|event|rule|policy|service|app|application|product|module|method|function|operation|task|schema|field|param|class|image|alert|signature|template|log|feature|resource_?group|display|activity|region|zone|workload|provider|os|agent_?type|user_?agent|user_?type|client_?app|device_?type|host_?type)\w*["']?[ \t]*[:=])(?:\w*(?:user|account|owner|caller|hostname|host|computer|machine|devicename|customer|klant|tenant|company|bedrijf|person|bucket|dnsdomain|upnsuffix|ntdomain|city|stad)(?:_?name)?|vm|creds?|contact|melder|aanvrager)["']?[ \t]*[:=][ \t]*["']?([A-Za-z\u00c0-\u024f][^"',;|\r\n\t{}\[\]=]{1,60})(?=["',;|\r\n\t}]|$|\s+\w+=)/gi,v=>!/^(?:true|false|null|none|unknown|n\/a|success\w*|failed|failure|local\w*|remote\w*)$/i.test(v.trim())&&v.trim().split(/\s+/).some(unknown));
@@ -8669,6 +9385,10 @@ const OutputVerifier=(()=>{
    for(const m of row[0].matchAll(/(?<![\p{L}\d_[\\/.@'-])\p{Lu}\p{Ll}[\p{L}'-]*(?:[ ](?:(?:van|de|der|den|ter|ten|el|al|von|la|le)[ ]){0,2}\p{Lu}[\p{L}'.-]+){0,3}(?![\p{L}\d_\\/@]|\.\w)/gu)){
     const list=m[0].split(' ').filter(w=>/^\p{Lu}/u.test(w)),odd=list.filter(w=>!w.replace(/\.$/,'').split(/-|(?<=[a-z])(?=[A-Z])/).every(p=>Lexicon.known(p)||/^[A-Z]{2,4}$/.test(p)));
     if(!odd.length||odd.every(w=>Products.known(w)||Roles.identity(w.toLowerCase()))||/^(?:Jan|Feb|Mar|Apr|May|Jun|Jul|Aug|Sep|Oct|Nov|Dec)$/.test(m[0])&&/^ {1,2}\d/.test(row[0].slice(m.index+m[0].length))||Roles.object(m[0]))continue;
+    // "policy HiFi-Stereo", "map Offerte-Standaard loaded": the word in front says what it is.
+    if(!/ /.test(m[0])&&Roles.labelled(row[0].slice(Math.max(0,m.index-48),m.index),row[0].slice(m.index+m[0].length,m.index+m[0].length+24)))continue;
+    // BriefhoofdBlauw, Pitot tube: templates and methods are written like this, people are not.
+    if(Terms.invention(m[0].split(' ')[0],row[0].slice(m.index+m[0].split(' ')[0].length,m.index+m[0].length+24))||/^\p{Lu}\p{Ll}+(?:-?\p{Lu}\p{Ll}+)+$/u.test(m[0])&&!/^(?:Mc|Mac|De|Van|Le|La|Di)\p{Lu}/u.test(m[0])&&!m[0].split(/-|(?<=\p{Ll})(?=\p{Lu})/u).some(p=>Lexicon.name(p)||Surnames.has(p.toLowerCase())))continue;
     const before=row[0].slice(0,m.index),opening=!before.trim()||/[.!?:\])-]\s*$/.test(before);
     // One unknown word at the start of a sentence is usually just a verb or noun.
     if(list.length===1&&opening&&!Lexicon.name(list[0]))continue;
@@ -8686,66 +9406,6 @@ const OutputVerifier=(()=>{
   return final.sort((a,b)=>a.start-b.start);
  }
  return {scan,shaped};
-})();
-// Was every part of a finished text understood? A line is explained when only labels,
-// numbers, times and classified fields are left. Running text and unknown fields are
-// never explained, so such a source always goes to a reviewer. This is no warning about
-// a place in the text. It says that the check cannot vouch for this kind of log.
-const KnownSource=(()=>{
- const time=/\d{4}[-/.]\d{1,2}[-/.]\d{1,2}(?:[T ]\d{1,2}:\d\d(?::\d\d)?(?:[.,]\d+)?)?(?:\s?(?:Z|UTC|GMT|CES?T|[+-]\d\d:?\d\d))?|\b\d{1,2}[-/.]\d{1,2}[-/.]\d{2,4}\b|\b(?:Mon|Tue|Wed|Thu|Fri|Sat|Sun),?\s|\b(?:Jan|Feb|Mar|Apr|May|Jun|Jul|Aug|Sep|Oct|Nov|Dec)[a-z]*\.? {1,2}\d{1,2}(?:,? \d{4})?|\b\d{1,2}:\d\d(?::\d\d)?(?:[.,]\d+)?(?:\s?[AP]M|Z)?/g;
- const label=/\[(?:[A-Z0-9]+_(?:IP)?\d{3,}|REDACTED)\]/g;
- const literal=/^(?:|true|false|null|none|yes|no|ok|ja|nee|on|off|up|n\/a|-|unknown|onbekend)$/i;
- // Text that cannot be a name: every word belongs to the vocabulary of logs.
- const plain=v=>v.replace(label,' ').split(/[^\p{L}\d]+/u).every(w=>!w||/^\d/.test(w)||w.length<2||Lexicon.certain(w)||Products.certain(w));
- // What may stand between the name of a field and its value.
- const joined=/^s?["'\s:=>[({<]*(?:(?:value|val|content)\s*=\s*["'])?$/i;
- // A label that holds only a part of a name: [HOST_001]-78, j[USER_002].
- const torn=/\[(?:HOST|FIREWALL|USER|PERSON|ORG|CLIENT|EMAIL|DOMAIN)_\d{3,}\][-_]?[\p{L}\d]|(?<!\\|[\p{L}\d])(?:[\p{L}\d]{2,}|(?!\\)[\p{L}\d])\[(?:HOST|FIREWALL|USER|PERSON|ORG|CLIENT|EMAIL|DOMAIN)_\d{3,}\]/u;
- function field(f){
-  const v=f.value.replace(label,'').trim();
-  const role=Roles.field(f.key);
-  if(!/\p{L}/u.test(v)||literal.test(v))return !(role?.type==='USER'&&/^\d{5,}$/.test(v));
-  if(role&&!role.technical)return false;
-  // A text with a field of its own, such as "host: port-3", is judged by that field.
-  if(/[\p{L}_]["']?\s*[:=]\s*\S/u.test(v)&&!/^\w+:\/\//.test(v))return false;
-  if(plain(v))return !!role;
-  // The name of a rule or a job is only explained in a field for rules and jobs.
-  return !!role&&/^[\w.:+-]+$/.test(v)&&(Roles.port(v)||Products.known(v)||Roles.fixed(v)&&Roles.kindOfThing(f.key));
- }
- // The first line that is not explained, or 0.
- function firstUnknown(text,depth=0){
-  const done=[];
-  const put=(a,b)=>{if(b>a)done.push([a,b])};
-  // The name of a field belongs to the value right behind it: key="x", <key>x, "key":["x".
-  // A name further away belongs to another value, and what lies between is not explained.
-  const accept=f=>{
-   if(!field(f))return;
-   const start=f.start,before=text.slice(Math.max(0,start-80),start),name=f.inner||f.key,key=before.toLowerCase().lastIndexOf(name.toLowerCase());
-   put(key>=0&&joined.test(before.slice(key+name.length))?start-before.length+key:start,start+f.value.length);
-  };
-  Fields.each(text,accept);
-  // A cell only explains itself. The name of a column is judged on its own.
-  Fields.table(text,f=>{if(field(f))put(f.start,f.start+f.value.length)},c=>{if(Roles.field(c.key)||plain(c.key))put(c.start,c.start+c.key.length)});
-  const inner=depth<5&&LogFormats.unpack(text);
-  if(inner&&!firstUnknown(inner.text,depth+1))for(const [a,b] of inner.ranges)put(a,b);
-  // A field that holds nothing but a label.
-  for(const m of text.matchAll(/[A-Za-z][\w.-]{0,60}["']?\s*[:=]\s*["'(<]?(?=\[(?:[A-Z0-9]+_(?:IP)?\d{3,}|REDACTED)\])/g))put(m.index,m.index+m[0].length);
-  // Keys of numbers, literals, lists and objects in JSON.
-  for(const m of text.matchAll(/"[^"\\\r\n]{1,64}"\s*:\s*(?=[[{\d-]|true\b|false\b|null\b)/g))put(m.index,m.index+m[0].length);
-  done.sort((a,b)=>a[0]-b[0]);
-  let k=0,number=0;
-  for(const row of text.matchAll(/[^\n]*\n?/g)){
-   if(!row[0])break;
-   number++;
-   const from=row.index,to=from+row[0].length;let rest='',at=from;
-   while(k<done.length&&done[k][1]<=from)k++;
-   for(let i=k;i<done.length&&done[i][0]<to;i++){if(done[i][0]>at)rest+=text.slice(at,done[i][0]);rest+=' ';at=Math.max(at,Math.min(to,done[i][1]))}
-   rest=(rest+text.slice(at,to)).replace(label,' ').replace(time,' ').replace(/<\/?[A-Za-z][\w:.-]*(?:\s+(?:[Nn]ame|[Kk]ey|[Ff]ield|[Ii][Dd])(?=\s*=))?|\\[nrt"]/g,' ');
-   if((rest.match(/[\p{L}][\p{L}\d_.-]*/gu)||[]).some(w=>w.length>1&&!literal.test(w))||torn.test(row[0]))return number;
-  }
-  return 0;
- }
- return {firstUnknown};
 })();
 
 // The one place that decides what a run is worth. The app and the command line show
@@ -9111,7 +9771,9 @@ const CaseTools = (() => {
     const secrets=new Set(snapshot.secrets),dictionary=new Map(),off=type=>options[type]===false;
     const results=docs.map((text,i)=>{
       progress(60+Math.floor(10*i/docs.length),'Masking file '+(i+1)+' / '+docs.length);
-      return Review.render(text,snapshot.spans[i],skip[i]?.length?new Set(skip[i]):null);
+      // An output that lost its structure stops the whole project, so nothing of it can be used.
+      try{return Review.render(text,snapshot.spans[i],skip[i]?.length?new Set(skip[i]):null)}
+      catch(e){if(e instanceof RangeError&&docs.length>1)throw RangeError('Document '+(i+1)+': '+e.message);throw e}
     });
     results.forEach((r,i)=>{for(const s of r.reviewSpans)if(s.type!=='SECRET'&&!['IP','IPV6','DATE','MONEY','LICENSE','INCIDENT'].includes(s.type)){
       const v=docs[i].slice(s.start,s.end),k=v.toLowerCase();if(v.length>=4&&v.length<=80&&(!s.ml||!dictionary.has(k)))dictionary.set(k,{type:s.type,exact:s.ml?v:null});
@@ -9200,7 +9862,7 @@ const Language=(()=>{
   [/^(\d+) remaining warnings?\. /,'$1 resterende waarschuwing(en). '],[/^Scanning file (\d+) \/ (\d+)$/,'Bestand $1 / $2 scannen'],
   [/^Masking file (\d+) \/ (\d+)$/,'Bestand $1 / $2 maskeren'],[/^Verifying file (\d+) \/ (\d+)$/,'Bestand $1 / $2 controleren'],
   [/^(\d+) of (\d+) text patterns$/,'$1 van $2 tekstpatronen'],[/^(\d[\d.,]*) of (\d[\d.,]*) lines \((.+)%\)$/,'$1 van $2 regels ($3%)'],[/^(\d+) of (\d+) files approved$/,'$1 van $2 bestanden goedgekeurd'],[/^(\d+) warnings$/,'$1 waarschuwingen'],[/^(\d+) model hits$/,'$1 modeltreffers'],[/^Checking file (\d+) \/ (\d+)$/,'Bestand $1 / $2 controleren'],[/^Line (\d+)$/,'Regel $1'],[/^(\d+) occurrences?$/,'$1 keer'],[/^(\d+) aliases loaded\. Run Analyze to apply\.$/,'$1 aliassen geladen. Kies Analyseren om ze toe te passen.'],
-  [/^Masking would break the JSON on line (\d+)\. .*$/,'Maskeren zou de JSON op regel $1 breken. Controleer eigen termen die in de JSON-opmaak voorkomen.']
+  [/^(?:Document (\d+): )?Masking would break the (JSON|CSV|XML) on line (\d+)\. .*$/,(_,d,k,n)=>(d?'Document '+d+': ':'')+'Maskeren zou de '+k+' op regel '+n+' breken. Er is geen uitvoer gemaakt. Controleer eigen termen die in de '+k+'-opmaak voorkomen.']
  ];
  const skip='#source,#result,#maprows .maprow span,#maprows code,.chip span,#context mark,#context .raw,#privateText,textarea,script,style,#docs';
  const attributes=['aria-label','title','placeholder'];

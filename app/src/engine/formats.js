@@ -166,7 +166,9 @@ const LogFormats = (() => {
       if (names) { const now=xml(b);return now&&now.join('\n')===names.join('\n')?null:{kind:'XML',line:1}; }
     }
     if (depth) return null;
-    const x=a.split('\n'),y=b.split('\n'),i=x.findIndex((s,i)=>json(s)&&(!json(y[i]||'')||inside(JSON.parse(s),JSON.parse(y[i]),depth)));
+    // A value can hold a line break, so the lines of the two texts are matched by their JSON.
+    const x=a.split('\n'),y=b.split('\n'),lines=y.length===x.length?y:y.filter(json);let k=0;
+    const i=x.findIndex((s,i)=>{if (!json(s)) return false;const t=lines===y?y[i]:lines[k++];return !json(t||'')||inside(JSON.parse(s),JSON.parse(t),depth)});
     return i<0?null:{kind:'JSON',line:i+1};
   }
   // Two JSON values: the same members, and texts in them that kept their structure.
@@ -196,6 +198,15 @@ const LogFormats = (() => {
   // a cell. No mask may cover one. Outside a strict table only quoted cells count.
   function walls(source) {
     const list=[];
+    // The elements of an XML text, without the values of their attributes.
+    if (/^\uFEFF?\s*</.test(source)&&xml(source)) {
+      for (const m of source.matchAll(/<(?:\?[\s\S]*?\?>|!--|!\[CDATA\[|!DOCTYPE[^<>]*>|\/?[A-Za-z_][\w:.-]*(?:\s+[\w:.-]+\s*=\s*(?:"[^"<]*"|'[^'<]*'))*\s*\/?>)|-->|\]\]>/g)) {
+        let at=m.index;
+        for (const v of m[0].matchAll(/=\s*(?:"([^"<]*)"|'([^'<]*)')/g)) { const n=(v[1]??v[2]).length,end=m.index+v.index+v[0].length-1;list.push([at,end-n]);at=end; }
+        list.push([at,m.index+m[0].length]);
+      }
+      return list;
+    }
     if (!/[,;\t|]/.test(source)) return list;
     let end=0;
     if (table(source,(r,c,a,b)=>{if (a>end) list.push([end,a]);end=b})) { if (end<source.length) list.push([end,source.length]);return list; }
@@ -297,10 +308,10 @@ const LogFormats = (() => {
       }
     }
     if (!pieces.length) return null;
-    const at=new Int32Array(pieces.reduce((n,p)=>n+p[1]-p[0]+1,1)),parts=[],ends=[];let k=0;
+    const at=new Int32Array(pieces.reduce((n,p)=>n+p[1]-p[0]+1,1)),parts=[],ends=[],own=[];let k=0;
     const add=(text,from,size)=>{parts.push(text);for (let i=0;i<text.length;i++) at[k++]=from+Math.floor(i*size/text.length)};
     for (const [from,to,kind] of pieces) {
-      const text=source.slice(from,to);let last=0;
+      const text=source.slice(from,to);let last=0;const first=parts.length;
       const copy=n=>{if (n>last) { parts.push(text.slice(last,n));for (let i=last;i<n;i++) at[k++]=from+i; }last=n};
       for (const m of text.matchAll(kind===1?/""/g:notation)) {
         const t=m[0];let value='';
@@ -321,10 +332,14 @@ const LogFormats = (() => {
         add(value,from+m.index,t.length);
       }
       copy(text.length);
+      // JSON in a cell and a table in a JSON string have escapes that only make sense in
+      // the decoded text, so nothing outside may decide about their parts.
+      if (kind===1&&/^\s*[{[]/.test(text)||kind===0&&text.length<4e6&&/[\r\n]|\\n/.test(text)&&text.includes('\\"')&&table(parts.slice(first).join(''))) own.push([from,to]);
       // The line end between two pieces stands for the end of the piece.
       ends.push(k);at[k++]=to;parts.push('\n');
     }
-    return {text:parts.join(''),ranges:pieces.map(p=>[p[0],p[1]]).sort((a,b)=>a[0]-b[0]),place(a,b) {
+    own.sort((a,b)=>a[0]-b[0]);
+    return {text:parts.join(''),own,ranges:pieces.map(p=>[p[0],p[1]]).sort((a,b)=>a[0]-b[0]),place(a,b) {
       let l=0,h=ends.length;while (l<h) { const m=(l+h)>>1;if (ends[m]<a) l=m+1;else h=m; }
       const end=Math.min(b,ends[l]??a);
       return a<end?[at[a],at[end]]:null;
