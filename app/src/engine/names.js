@@ -2,7 +2,22 @@
 // animals, plants, stones, food, landscapes, weather, objects. English and Dutch. A log
 // hardly uses them for anything else. Words with a meaning in computing are left out.
 const NameThemes=(()=>{
- const words=new Set(`aap aardappel aardbei aardvark abrikoos abyss acacia accordion acorn afterglow agate alabaster albatross alder alligator almond almonds alpaca amaranth amaryllis amethyst anaconda ananas anemone angelfish anise ansjovis
+ const words=new Set(`aansteker aardbol abacus achtbaan almanac amazonite anorak apatite apron aventurine bakfiets bakje balaclava balkon ballon barometer basilisk beanie bezemkast bifrost binoculars bloempot bluebonnet bobbin boekenkast
+  boemerang bonnet bookend boomhut bootje borstel bowtie bril broodplank broodrooster brug buidel bungalow calliope candelabra carafe cardigan carnelian castanet censer cerberus chaise chalcedony charon chessboard chimera
+  chrysoprase cinnabar cistern clog coaster colander corkboard cornflower corset crocus crucible cufflink cyclops dakpan decanter deken delphinium deurbel deurmat diorama dobbelsteen dobber doedelzak dolomite doormat
+  draaimolen draak dreidel dryad dustpan dwarf dweil earmuff edelweiss eetkamer eierdop emmertje epidote etui eyeglass fietsbel figurine flask flintlock fluitketel fluorite footstool forsythia foxtail frisbee galena
+  galoshes gavel gladiolus glijbaan goblet goldenrod golem gordijn gown grammofoon grinder gyroscope hairpin hangmat harpoen hatbox heirloom hellebore hengel hoed hollyhock honeydew hooiberg hooivork hookah houtblok
+  howlite huginn hypnos ijspegel inkpot inkwell jojo jonquil jumper kachel kaleidoscope kapstok karaf kazoo keyhole kiepkar kiln kilt kist klapstoel kleed knocker koffer koffiekan koffiemolen kompasroos kookpot koord kraal
+  krijtbord kroon kruk kunzite kurk kussen kyanite laars labradorite lampion lampshade lantaarnpaal lappendeken larimar larkspur lazuli lectern legging legpuzzel leunstoel lobelia loep lozenge luifel lunchbox mand mantel
+  marimba masker matchbox medaille metronome midgard milkweed minotaurus mjolnir moccasin molensteen morpheus muninn muts muziekdoos naaimachine nachtkastje nasturtium nutcracker nymph ocarina ogre oilcan olielamp oorbel
+  overcoat oxalis padlock pantoffel paraplubak parchment parka pavilion pebbles peddel pegboard pendule pennyroyal pepermolen pepperpot percolator periwinkle picnic pijl pipette pitcher pixie placemat plank poncho
+  poppenkast porselein postcard potholder potlood pottery proteus puppet quiver ragnarok raincoat ramekin rammelaar ranunculus rattle rekenraam ringband rolstoel rugzak rutile sambabal sandals satyr saucer sawhorse
+  scabbard schaakbord schaar schatkist schemerlamp schilderij schoen schort scythe seesaw selenite servet shawl sieve sjaal skelter sleipnir sleutelbos sleutelgat slinger snapdragon sneaker sneeuwpop sneeuwschuiver
+  snowglobe sodalite soeplepel sombrero spaarpot speeldoos spijkerbroek spinel springtouw spyglass stapler stoeptegel stoomboot stopwatch strijkijzer strik stuiter suitcase sweater tafelkleed tamboerijn tambourine tankard
+  tansy teaspoon tektite theedoek theekan theelepel theemuts thermos tiara tigereye toboggan tondel toolbelt toverstaf trechter tribune trillium trinket trivet trophy trui tulband tureen tuxedo tweezers vaandel valkyrie
+  vergiet verrekijker vingerhoed vishaak vlag vlaggenmast vliegtuig vogelhuis vouwfiets vulpen waaier waistcoat wandelstok wardrobe washboard wasknijper watchtower waterkan waterrad waterwheel weathervane wekker wieg
+  wielklem wigwam windchime wreath yarrow yggdrasil zaklamp zandloper zeepbel zeepkist zeolite zonnebril zonnewijzer zweefvliegtuig zwemband
+  aap aardappel aardbei aardvark abrikoos abyss acacia accordion acorn afterglow agate alabaster albatross alder alligator almond almonds alpaca amaranth amaryllis amethyst anaconda ananas anemone angelfish anise ansjovis
   anteater antelope anvil appel apricot aquamarine archipelago armadillo armchair arroyo artichoke asparagus aspen aster asteroid atoll augurk avalanche avocado axe azalea azurite baai baars backpack badger badlands bagel
   balloon bamboo banaan banana bandana banjo banshee banyan baobab barley barracuda basalt basil bassoon bathtub bayou beach beaver beer beetle begonia beret beryl beuk bever bezem birch biscuit bison blackbird blanket
   blossom bluebell blueberry bluebird bluff boar bobcat boeg boei bog bonfire boomerang boomgaard boomklever  bosbes bosuil boterbloem boterham boulder boxwood braam bracelet bramble branding brandnetel breeze briar
@@ -90,6 +105,10 @@ const Surnames=(()=>{
  // imane_novak, a.dijkgraaf.admin. An address or a file has another ending.
  const tail=/^(?:ext|extern|adm|admin|beheer|svc|priv|da|sa|test|old|tmp|temp|nl|be|van|de|der|den|ten|ter|el|al|von|di|la|le|\d+)$/;
  function personal(v){
+  if(/^\p{Lu}\p{Ll}+_\p{Lu}\p{Ll}+$/u.test(v))v=v.toLowerCase();
+  // A kind of account in front of a name that is no word of computing: ext.rpostma, gmsa_crm01.
+  const kind=/^(?:ext|extern|inhuur|hr|ict|adm|admin|beheer|t[0-2]|usr|gmsa|bot)[._-]([a-z]{3,})\d{0,3}$/.exec(v);
+  if(kind&&(/^gmsa/.test(v)||account(kind[1])||words.has(kind[1])||Lexicon.name(kind[1])||!Lexicon.known(kind[1])&&!Roles.strong(kind[1])&&!Roles.weak(kind[1])&&!Roles.seam(kind[1])))return true;
   if(!/^[a-z]+(?:[._-][a-z]+){1,4}\d{0,3}$/.test(v)||v.length<6||v.length>40)return false;
   const parts=v.replace(/\d+$/,'').split(/[._-]/),core=parts.filter(p=>!tail.test(p)&&p.length>1);
   if(!core.length||core.length<parts.length-3||!core.some(p=>Lexicon.name(p)&&!Roles.strong(p)&&!Roles.weak(p)||words.has(p)&&!Lexicon.known(p)||account(p)))return false;
@@ -138,7 +157,7 @@ const DeviceNames=(()=>{
   const site=/^([a-z]{2,5})-([a-z]{2,5})-\d{1,3}$/i.exec(t);if(site&&inner.test(site[2])&&!Roles.thing(site[1])&&!Products.known(site[1])&&!inner.test(site[1]))return 'host';
   // A service with a number, a site or an environment in between: mongo-w22, ap-k8-dmz-17,
   // dns034. And a kind of device with a hexadecimal code: hmi-be65b3.
-  if(service(t)||staged.test(t)||roomed.test(t)||combined.test(t)||owned.test(t)&&!/^(?:shared|spare|loan|test|demo|company|new|old|gast|leen|reserve)/i.test(t)||/^[a-z]{3,6}-(?=[\da-f-]*\d)[\da-f]{4}-[\da-f]{2}$/.test(t)||/^(?:thin|zero|vdi|kiosk|node|edge|term)(?=[\da-f]*\d)[\da-f]{4}$/.test(t)||numbered.test(t)||/^(?:hmi|plc|cam|sensor|node|srv|vm|gw|ap|sw|prn|prt|nas|term|kiosk|pc|ws|host|iot|esp\d*)-(?=[\da-f]*\d)(?=[\da-f]*[a-f])[\da-f]{6}$/.test(t)||/^(?:NB|WS|PC|LT|TAB|DT|TC|LAP|WKS)[-_]?(?=[A-Z\d]*\d{4})[A-Z\d]{5,8}$/.test(t)||/^(?:PRN|PRT|LBL|SRV|SW|FW|AP|TERM|CAM|APP|DB|WEB|SCAN|KIOSK|HMI|PLC|MR|TV)_[A-Z\d]{2,8}[-_]\d{1,3}$/i.test(t)&&/\d$/.test(t))return 'host';
+  if(service(t)||staged.test(t)||roomed.test(t)||combined.test(t)||owned.test(t)&&!/^(?:shared|spare|loan|test|demo|company|new|old|gast|leen|reserve)/i.test(t)||/^[a-z]{3,6}-(?=[\da-f-]*\d)[\da-f]{4}-[\da-f]{2}$/.test(t)||/^(?:thin|zero|vdi|kiosk|node|edge|term)(?=[\da-f]*\d)[\da-f]{4}$/.test(t)||numbered.test(t)||/^(?:hmi|plc|cam|sensor|node|srv|vm|gw|ap|sw|prn|prt|nas|term|kiosk|pc|ws|host|iot|esp\d*)-(?=[\da-f]*\d)(?=[\da-f]*[a-f])[\da-f]{6}$/.test(t)||/^(?:NB|WS|PC|LT|TAB|DT|TC|LAP|WKS)[-_]?(?=[A-Z\d]*\d{4})[A-Z\d]{5,8}$/.test(t)||/^(?:PRN|PRT|LBL|SRV|SW|FW|AP|TERM|CAM|SCAN|KIOSK|HMI|PLC|MR|TV)_[A-Z\d]{2,8}[-_]\d{1,3}$/i.test(t)||/^(?:APP|DB|WEB|VM|NAS|SAN|DC|HV|ESX|FILE|MAIL|SQL|WS|PC|NB|LT|TAB|GW|RTR|UPS|KVM)_[A-Z\d]{2,14}[-_]\d{1,3}$/.test(t)||pool.test(t)||coordinate.test(t)||compact.test(t)&&!Lexicon.known(t.replace(/\d.*/,'')))return 'host';
   if(/^svc[-_.][a-z]/.test(t)||/^[a-z]{3,}[-_]svc\d{0,2}$/.test(t)||Surnames.personal(t))return 'account';
   // surname_initial, and host-90417.
   // A place and a number in one word: werkplaats14, receptie-pc24. A first name with a number: anna58.
@@ -199,13 +218,19 @@ const DeviceNames=(()=>{
  const room=/^(?:[a-z]*(?:ward|zaal|room|kamer|lokaal|hal|balie|kantoor|gebouw|ruimte|studio|office)|lok|gang|poort|etage|floor|desk|bay|dock|gate|lane|kassa|loket|receptie|reception|magazijn|werkplaats|loods|expeditie|archief|kantine|keuken|lounge|lobby|lab|labo|atelier|garage|kelder|zolder|vleugel|warehouse|store|shop|canteen|kitchen|archive|building|wing)-?[A-Z]?\d+(?:\.\d+)?-[A-Z]{2,}\d*$/i;
  const personal=/^(?:[A-Z]\p{L}+s?-(?:iPhone|iPad|MacBook|MBP|iMac|Laptop|PC)|(?:iPhone|iPad|MacBook|MBP|iMac|MAC|Laptop|LAPTOP|DESKTOP|PC)-(?:(?:van|of|von|de)-)?\p{Lu}\p{L}{2,})$/u;
  // Machines that a pool creates by itself: runner-4f1b0c. And NODE_FILE_09.
+ // node-gpu-7-f80f59-8, gke-main-3-59a7d3-10: a pool names its machines like this.
+ const pool=/^(?:node|vmss|aks|gke|eks|worker|pool|runner|instance|ip|vm)(?:-[a-z\d]+){1,3}-(?=[\da-f]*\d)[\da-f]{5,8}(?:-\d{1,3})?$/;
+ // 54atelier-pc8, 3westws3: a floor or a room, a place and a kind of machine.
+ const coordinate=/^\d{1,3}[a-z]{3,14}-?(?:pc|ws|tc|lt|nb|prt|prn|ap|cam|tv|kiosk|tab|laptop|desktop)\d{1,3}$/i;
+ // plvw277p: country, system, service, a number and the environment.
+ const compact=/^[a-z]{4}\d{3}[ptado]$/;
  const pooled=/^(?:runner|worker|pool|agent|edge|node|builder|vm|host|srv|instance|gke|aks|eks|vmss)-(?=[\da-f-]*\d)(?:[\da-f]{6,12}|[\da-f]{4}-[\da-f]{4})$/,coded=/^(?:NODE|VM|APPL|APP|SRV|SERVER|HOST|SITE|LOC)_(?:[A-Z]{2,3}|FILE|MAIL|PRINT|DATA|CORE|EDGE|PROXY|BACKUP|TERM|LDAP|DHCP)_\d{1,3}$/;
  // PrintServerCentral: a machine word inside, a place or an order behind it.
  const joinedName=/^(?:[A-Z][a-z]{2,}){1,2}(?:Server|Host|Hub|Node|Box|Gate|Gateway|Store|Relay|Proxy|Router|Switch|Station|Terminal|Scanner|Printer|Machine|Desk|Core|Edge)(?:[A-Z][a-z]{2,}|\d{1,3})$/;
  // Phones with their hardware address and serial numbers of Apple, Lenovo and HP.
- const serial=/^(?:SEP|ATA|NPI|BRN|BRW|VGC|AN)[\dA-F]{8,12}$|^(?:C02|FVF|C1M|PF|MXL|CZC|5CG|5CD|2UA|R9)(?=[A-Z\d]*\d)(?=[A-Z\d]*[A-Z])[A-Z\d]{6,9}$/;
+ const serial=/^(?:SEP|ATA|NPI|BRN|BRW|VGC|AN)[\dA-F]{8,12}$|^(?:C02|FVF|C1M|PF|MXL|CZC|5CG|5CD|2UA|R9|MJ0)(?=[A-Z\d]*\d)(?=[A-Z\d]*[A-Z])[A-Z\d]{5,9}$/;
  // A role, a place or an owner in the name itself.
- const formal=t=>service(t)||staged.test(t)||roomed.test(t)||combined.test(t)||owned.test(t);
+ const formal=t=>service(t)||staged.test(t)||roomed.test(t)||combined.test(t)||owned.test(t)||pool.test(t)||coordinate.test(t);
  return {kind,formal,strong:t=>kind(t)==='host'&&(serial.test(t)||personal.test(t)||room.test(t)||line.test(t)||pooled.test(t)||coded.test(t)||joinedName.test(t)||Roles.environment(t)||/^(?:WIN|DESKTOP|LAPTOP)-[A-Z\d]{6,11}$/.test(t)||/^(?:NB|WS|LT|PC)\d{4,6}$/i.test(t))};
 })();
 

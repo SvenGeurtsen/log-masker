@@ -111,7 +111,7 @@ const Fields=(()=>{
     if(row.length===header.names.length){row.forEach(([i,v],k)=>{const t=v.trim();if(t)visit({key:header.names[k],value:t,start:m.index+i+v.indexOf(t),cell:true})});continue}
     header=null;
    }
-   for(const sep of ['\t','|',';',',','  ']){
+   for(const sep of ['\t','|',';','~','^',',','  ']){
     if(!line.includes(sep))continue;
     const cells=cut(line,sep),names=cells.map(c=>c[1].trim());
     if(names.length<2||names.length<3&&!names.every(n=>Roles.field(n))||!names.every(n=>/^[\p{L}_][\p{L}\d_ ./()#-]{0,47}$/u.test(n))||new Set(names).size!==names.length||names.filter(n=>Roles.field(n)).length<Math.min(2,names.length/2))continue;

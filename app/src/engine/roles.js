@@ -14,6 +14,7 @@ const Roles=(()=>{
   staff personnel personeel personeelslid badge pas mdw mdwr emp empl pers collega agentid student pupil leerling cursist deelnemer bewoner huurder bezoeker chauffeur koerier inpakker magazijnmedewerker baliemedewerker telefonist planner roosteraar controleur keurmeester invoerder indiener opsteller verwerker afhandelaar goedkeurder wijziger aanmaker opvoerder registrator ontvanger afzender verzender besteller inkoper verkoper verhuurder uitgever ondertekenaar gemachtigde bevoegde dienstdoende begeleider coach mentor trainer arts dokter verzorger zuster portier bewaker conducteur bestuurder piloot machinist operateur bedienaar`);
  // Kinds of machines that are programs at least as often. Their field holds either one.
  const softly=set('collector sensor scanner controller broker runner agentnode');
+ const neutral=set('label tag item object resource entity value waarde entry record kenmerk reference referentie ref asset');
  // One who does something, by the ending of the word: executor, uitlener, tekenaar. A word
  // that computing uses itself, such as counter or loader, is no person.
  const doer=w=>w.length>5&&/(?:[^e]er|[^aeo]or|eur|aar|ist|ante?|ee)$/.test(w)&&!Terms.strong(w)&&!Terms.weak(w)&&!Lexicon.certain(w)&&!/(?:meter|teller|nummer|number|filter|buffer|folder|header|timer|order|server|layer|cluster|kamer|karakter|venster|register|letter|cijfer|papier|motor|sensor|vector|sector|factor|kantoor|error|jaar|voorraad|water|power|center|centrum|fier|tector|nector|lector|jector|ductor|ulier|ister|meister|cylinder|cursor|raster|poster|banner|toner|liter|meter|adapter|charter|quarter|chapter|cover|driver|river|tier|carrier)$/.test(w);
@@ -48,7 +49,7 @@ const Roles=(()=>{
  const number=set('id nr no num number nummer uuid guid key');
  const done=/^(?:.{3,}ed|made|run|sent|taken|written|built|begun|ge\w{3,}[dt]|ge\w{2,}en|\w{2,}(?:ge\w{2,}[dt]|ge\w{2,}en)|(?:ver|be|ont)\w{2,}[dtn]|beheerd|uitgevoerd|aangemaakt|behandeld)$/;
  // "Blocked by" and "sorted by" name a rule or a column.
- const technicalAct=/^(?:blocked|denied|allowed|caused|detected|matched|ordered|sorted|grouped|powered|filtered|limited|signed|encrypted|replaced|superseded|indexed|partitioned|veroorzaakt|geblokkeerd|gedetecteerd|gesorteerd|gegroepeerd|vervangen)$/;
+ const technicalAct=/^(?:blocked|denied|allowed|caused|detected|matched|sorted|grouped|powered|filtered|limited|signed|encrypted|replaced|superseded|indexed|partitioned|veroorzaakt|geblokkeerd|gedetecteerd|gesorteerd|gegroepeerd|vervangen)$/;
  const nouns=['gebruikersaccount','accountnaam','account','username','gebruikersnaam','gebruiker','medewerker','beheerder','eigenaar','computer','machine','workstation','werkstation','werkplek','server','controller','gateway','router','switch','camera','scanner','sensor','terminal','regelaar','lezer','handset','systeem','system','apparaat','toestel','laptop','printer','host','node','device','user','login'];
  const any=x=>user.has(x)||host.has(x)||side.has(x)||person.has(x)||org.has(x)||thing.has(x)||shape.has(x)&&x.length>2||number.has(x);
  function split(key){
@@ -82,7 +83,7 @@ const Roles=(()=>{
   // Keep the last word that says what the value is.
   while(w.length>1&&(shape.has(w.at(-1))||number.has(w.at(-1)))){if(number.has(w.at(-1)))numbered=true;w=w.slice(0,-1)}
   const head=w.at(-1),before=w.at(-2)||'';
-  if(/^(?:by|door)$/.test(head))return !before||done.test(before)?technicalAct.test(before)?technical:is('USER'):null;
+  if(/^(?:by|door)$/.test(head))return !before||done.test(before)?technicalAct.test(before)?technical:before==='ordered'?guess:is('USER'):null;
   if(/^(?:to|aan|for|voor)$/.test(head)&&done.test(before))return is('USER');
   if(/^(?:on|op)$/.test(head)&&/^(?:installed|run|running|deployed|hosted|executed|ran|mounted|seen|geinstalleerd|uitgevoerd|gezien)$/.test(before))return is('HOST');
   // "changed-on" holds a time or a machine. The value decides.
@@ -97,12 +98,14 @@ const Roles=(()=>{
   if(head==='principal'&&numbered)return technical;
   if(numbered&&/^(?:client|agent|source|target|system|session|contact|principal|object)$/.test(head))return technical;
   if(/^(?:domain|domein|netbiosdomain|ntdomain|realm)$/.test(head)&&/^(?:user|account|login|logon|agent|nt|ad|windows|netbios|gebruiker|host|computer|machine|client|source|target|auth|dns|mail)$/.test(before))return is('DOMAIN');
-  if(user.has(head))return is('USER');
+  if(user.has(head)||head.length>4&&head.endsWith('s')&&user.has(head.slice(0,-1))||head==='leden')return is('USER');
   if(host.has(head))return softly.has(head)?{type:'HOST',strong:true,soft:true}:is('HOST');
   if(org.has(head))return is('ORG');
   if(person.has(head)&&head!=='naam')return is('PERSON');
   if(head==='naam'||head==='name')return null;
   if(side.has(head))return is('HOST',false);
+  // What a record is about, without saying what kind of thing that is. The value decides.
+  if(neutral.has(head))return {technical:true,neutral:true};
   if(thing.has(head)||number.has(head)||/^(?:is|has|num|max|min|total|avg)$/.test(w[0])||/^(?:ms|sec|seconds|minutes|mb|kb|gb|pct|percentage|enabled|disabled|allowed|required|supported)$/.test(head))return technical;
   return null;
  }
@@ -118,7 +121,8 @@ const Roles=(()=>{
  // Does the name of a field consist of words that say what is counted or measured? A long
  // number in another field can be the number of a person.
  const counted=set(`odo volg rit ritten tram trein bus vlucht kamer lokaal tafel stoel bed doos rek vak gang baan spoor perron halte tank klep pomp motor pixel digit teller tal reiziger patient bezoek bon beurt slag tik stap ronde blok zone rij kolom cijfer punt klik hit hop page view token byte bit char word file row line cell frame kg mg km cm mm hl ml ltr liter kwh kva mhz ghz dpi fps bpm`);
- const measure=key=>{const w=split(key),last=w.at(-1)||'',one=x=>counted.has(x)||x.endsWith('nen')&&thing.has(x.slice(0,-3))||x.endsWith('s')&&thing.has(x.slice(0,-1))||x.endsWith('id')&&thing.has(x.slice(0,-2));return w.some(one)||!!field(key)?.technical||w.length>0&&(Terms.strong(last)||Terms.weak(last)||thing.has(last)||/^(?:ts|ms|us|ns|kb|mb|gb|b|s|sec|min|max|avg|sum|rss|vsz|qps|rpm|len|off|cnt|idx|seq|ref|crc|inode|jiffies|aantal|bedrag|totaal|duur|omvang|lengte|gewicht|hoogte|breedte|stand|waarde|teller|epoch|stamp|zip|postcode|bon|kaart|order|zaak|dossier|polis|artikel|partij|kavel|pand|unit|lag|threshold|drempel|setpoint|load|speed|temp|volt|amp|watt|puls|pulse|bar|psi|lux|ppm|serial|serienummer|barcode|sku|isbn|ean|lot|charge|colli|pallet|meterstand|odometer|km|mileage)$/.test(last)||w.some(x=>/^(?:num|count|aantal|total|totaal|max|min|avg|size|bytes|time|tijd|date|datum|duration|duur)$/.test(x)))};
+ const suffix=/(?:code|stand|grootte|aantal|duur|tijd|datum|waarde|bedrag|omvang|percentage|temperatuur|snelheid|hoogte|breedte|lengte|diepte|gewicht|druk|verbruik|capaciteit|limiet|drempel|count|size|bytes|length|height|width|depth|weight|rate|speed|total|amount|offset|index)$/;
+ const measure=key=>{if(suffix.test(key.toLowerCase())&&!field(key)?.type)return true;const w=split(key),last=w.at(-1)||'',one=x=>counted.has(x)||x.endsWith('nen')&&thing.has(x.slice(0,-3))||x.endsWith('s')&&thing.has(x.slice(0,-1))||x.endsWith('id')&&thing.has(x.slice(0,-2));return w.some(one)||!!field(key)?.technical||w.length>0&&(Terms.strong(last)||Terms.weak(last)||thing.has(last)||/^(?:ts|ms|us|ns|kb|mb|gb|b|s|sec|min|max|avg|sum|rss|vsz|qps|rpm|len|off|cnt|idx|seq|ref|crc|inode|jiffies|aantal|bedrag|totaal|duur|omvang|lengte|gewicht|hoogte|breedte|stand|waarde|teller|epoch|stamp|up|down|in|out|sent|received|read|written|limiet|limit|quota|poolsize|zip|postcode|bon|kaart|order|zaak|dossier|polis|artikel|partij|kavel|pand|unit|lag|threshold|drempel|setpoint|load|speed|temp|volt|amp|watt|puls|pulse|bar|psi|lux|ppm|serial|serienummer|barcode|sku|isbn|ean|lot|charge|colli|pallet|meterstand|odometer|km|mileage)$/.test(last)||w.some(x=>/^(?:num|count|aantal|total|totaal|max|min|avg|size|bytes|time|tijd|date|datum|duration|duur)$/.test(x)))};
 
  // Less certain: the plural of an unknown word, and the number of something that is no person.
  // Such a field is still not explained, but there is no reason to point at it.
@@ -235,7 +239,7 @@ const Roles=(()=>{
   if(seams.size<50000)seams.set(w,r);return r;
  }
  // The name of a file or a program, and of a metric with its unit: import.log, lag_seconds.
- const file=v=>/\.(?:exe|dll|sys|ps1|psm1|cmd|bat|sh|py|js|ts|rb|pl|log|txt|xml|json|jsonl|yaml|yml|toml|csv|tsv|conf|cfg|ini|dat|db|bak|tmp|lock|pid|sock|zip|gz|tgz|tar|7z|iso|img|msi|cab|jar|war|pdf|docx?|xlsx?|pptx?|html?|php|aspx?|jsp|css|sql|service|socket|timer|target|mount)$/i.test(v);
+ const file=v=>/\.(?:exe|dll|sys|ps1|psm1|cmd|bat|sh|py|js|ts|rb|pl|log|txt|xml|json|jsonl|yaml|yml|toml|csv|tsv|conf|cfg|ini|dat|db|bak|tmp|lock|pid|sock|zip|gz|tgz|tar|7z|iso|img|msi|cab|jar|war|pdf|docx?|xlsx?|pptx?|odt|ods|odp|rtf|md|svg|png|jpe?g|gif|bmp|webp|mp[34]|wav|pcap|pcapng|evtx|dmp|eml|msg|wim|ova|ovf|vhdx?|vmdk|html?|php|aspx?|jsp|css|sql|service|socket|timer|target|mount)$/i.test(v);
  const unit=/^[a-z][a-z\d]*(?:[_.][a-z\d]+)*[_.](?:ms|msec|sec|secs|seconds|minutes|hours|bytes|kb|mb|gb|kbps|mbps|pct|percent|ppm|rpm|rms|kwh|kw|bar|mbar|psi|celsius|volt|volts|amps|watt|watts|hz|khz|mhz|ghz|db|dbm|lufs|min|max|avg|sum|cnt|count|total|ratio|rate|p\d\d)$/;
  const place=/^(?:station|terminal|printer|scanner|server|client|router|switch|camera|sensor|kiosk|laptop|desktop|workstation|host|node|room|desk|hall|line|balie|kassa|loket|kamer|zaal|hal|lijn|gate|dock)$/;
  const termed=new Map();
@@ -248,6 +252,8 @@ const Roles=(()=>{
   if(file(v))return true;
   // Objects of a database, identifiers with a kind in front, and names of ciphers.
   if(/^(?:tbl|vw|mv|idx|pk|fk|stg|dim|fct|fact|usp|sp|fn|seq|trg)_[a-z\d_]{3,}$/i.test(v)||/^[a-z]{2,5}_(?=[\da-f]*\d)[\da-f]{8,}$/.test(v)||/(?:sha[125]|nistp|25519|aes\d|gcm|cbc|hellman)/i.test(v)&&/-/.test(v))return true;
+  // Fletcher-32, ARIA-128, TLSV1_ALERT_UNKNOWN_CA, pg_toast_16412, R81.20-JHF53.
+  if(/^[A-Z][A-Za-z]{2,}-(?:8|16|26|32|64|128|160|192|224|256|384|512)$/.test(v)||/^pg_[a-z_]+\d*$/.test(v)||/^[A-Z]*\d[A-Z\d]*[-_.]?(?:\d+\.)+\d+[\w.-]*$/.test(v)||/^[A-Z][A-Z\d]*(?:_[A-Z\d]+){2,}$/.test(v)&&!DeviceNames.kind(v)&&!/_\d{1,3}$/.test(v))return true;
   if(DeviceNames.kind(v)||environment.test(v)||/^(?:svc|sa|adm|admin|srv|beh|ext|usr)[-_.][a-z]/i.test(v)||/^[a-z]{1,4}-?(?=[\da-f]*\d)(?=[\da-f]*[a-f])[\da-f]{5,}$/i.test(v))return false;
   if(unit.test(v))return true;
   const words=pieces(v).filter(p=>/^\p{L}{2,}$/u.test(p)).map(p=>p.toLowerCase()).flatMap(w=>seam(w)||[w]),last=words.at(-1);

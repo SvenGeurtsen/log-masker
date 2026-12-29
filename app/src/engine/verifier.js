@@ -52,8 +52,9 @@ const OutputVerifier=(()=>{
  }
  function scan(text){
   const out=[],named=[],facts=[];
-  Fields.each(text,f=>{named.push(f);if(Roles.field(f.key)?.technical&&!/\s/.test(f.value.trim()))facts.push([f.start,f.start+f.value.length])});
-  Fields.table(text,f=>{named.push(f);if(Roles.field(f.key)?.technical&&!/\s/.test(f.value))facts.push([f.start,f.start+f.value.length])});
+  const known=k=>{const r=Roles.field(k);return !!r?.technical&&!r.neutral};
+  Fields.each(text,f=>{named.push(f);if(known(f.key)&&!/\s/.test(f.value.trim()))facts.push([f.start,f.start+f.value.length])});
+  Fields.table(text,f=>{named.push(f);if(known(f.key)&&!/\s/.test(f.value))facts.push([f.start,f.start+f.value.length])});
   facts.sort((a,b)=>a[0]-b[0]);
   const fact=at=>{let l=0,h=facts.length;while(l<h){const m=(l+h)>>1;if(facts[m][0]<=at)l=m+1;else h=m}for(let i=l-1;i>=0&&i>l-8;i--)if(facts[i][1]>at)return true;return false};
   // The names of the columns of a table: a row without numbers, above a row with as many cells.
@@ -81,7 +82,7 @@ const OutputVerifier=(()=>{
    if(body)add('critical','Private key',at+11+body.index,at+11+body.index+body[0].length);
   }
   each('critical','Token prefix',/\b(?:A[KS]IA[0-9A-Z]{12,}|gh[a-z]_\w{16,}|github_pat_\w{10,}|glpat-[\w-]{10,}|xox[a-z]-[\w-]{8,}|eyJ[\w-]{6,}\.[\w-]{6,}|AIza[\w-]{20,}|sk[-_](?:live|test|ant|proj)?[\w-]{16,})/g);
-  each('high','Possible password',/\b(?:password|passwd|passphrase|pwd|wachtwoord|secret)\b["']?[ \t]*(?:[:=]|is|was)[ \t]*["']?((?![\/~])[^\s"',;\[]{4,})/gi,v=>/\d|[^\w.-]/.test(v)&&!Lexicon.known(v));
+  each('high','Possible password',/\b(?:password|passwd|passphrase|pwd|wachtwoord|secret)\b["']?[ \t]*(?:[:=]|is|was)[ \t]*["']?((?![\/~])[^\s"',;\[]{4,})/gi,v=>/\d|[^\w.-]/.test(v)&&!Lexicon.known(v)&&!(/^[A-Z\d_]+$/.test(v)&&Roles.term(v)));
   each('high','Possible command-line password',/\s-(?:p|pw)[ =]?([^\s"'-][^\s"']*[\d!@#$%^&*][^\s"']*)/g,(v,m)=>!/^\d{1,5}(?::\d+)?$/.test(v));
   each('high','Possible password',/(?<=\s)[/:|] ((?=[^\s"']*[A-Za-z])(?=[^\s"']*\d)(?=[^\s"']*[!@#$%^&*_?])[^\s"',;]{8,})/g,v=>!/^%[A-Z][A-Z\d_]*-|\[[A-Z0-9]+_\d+\]?|\[REDACTED|^[\w.-]+=/.test(v)&&!Roles.object(v)&&!Roles.port(v));
   // Encoded PowerShell is not decoded by the detectors.
@@ -142,10 +143,15 @@ const OutputVerifier=(()=>{
   for(const m of text.matchAll(/(?<=^|[\s;|,(<>[="'#])0\d{4,8}(?=[\s;|,)>\]<"'?!]|\.(?:\s|$)|:\s|$)/gm))if(!fact(m.index)&&/[1-9]/.test(m[0])&&!/(?:code|error|err|fout|status|0x|hex|zip|postcode|tel\w*|phone|mobiel|case|order|ticket|zaak|logid|serial|serie|sn|version|versie|build)["']?\s*[:=#]?\s*["'(]?$/i.test(text.slice(Math.max(0,m.index-16),m.index)))add('medium','Possible account number',m.index,m.index+m[0].length);
   // Two or three letters with a number is the way many employers number their staff: kl11464.
   for(const m of text.matchAll(/(?<![\w.@\\/$%&=:#-])([a-z]{2,3})\d{3,6}(?![\w@\\-]|\.\w)/g))if(!codes.test(m[1])&&!Terms.strong(m[1])&&!Roles.port(m[0])&&!Products.known(m[0])&&!Roles.thing(m[1])&&!fact(m.index)&&!Roles.labelled(text.slice(Math.max(0,m.index-48),m.index),text.slice(m.index+m[0].length,m.index+m[0].length+24)))add('medium','Possible account name',m.index,m.index+m[0].length);
+  // Four or five consonants in a row are no word: an account of three or four letters often
+  // looks like that. Computing has its own list of such codes.
+  for(const m of text.matchAll(/(?<![\w.@\\/$%&=:#'-])[bcdfghjklmnpqrstvwxz]{4,5}(?![\w@\\(.:=-]|\s?=)/g))if(!Lexicon.known(m[0])&&!Terms.strong(m[0])&&!Terms.weak(m[0])&&!Roles.weak(m[0])&&!Products.known(m[0])&&!Roles.port(m[0])&&!fact(m.index)&&!/^(?:mgmt|bldg|strt|wght|lngth|cntr|cntrl|ctrl|pwrd|psswd|xfrm|smtp|smtps|dhcp|https?|ftps|ldaps?|pptp|lltd|snmp|mdns|rtsp|rtmp|wlan|vlan|vxlan|svchst|bgnd|dbms|rdbms|cfgs|msgs|pkts|pckts|grps|rsyslg|ntfs|zstd|bzip|gzip|html|xhtml|yml|rwxr|drwx|wmic|wbem|nvme|vrrp|hsrp|lldp|glbp|mbps|kbps|gbps|kwh|rpms|dpkg|mdlz|tmpl|smbd|nmbd|sshd|ntpd|httpd|vsftpd)$/.test(m[0])&&!Roles.labelled(text.slice(Math.max(0,m.index-48),m.index),''))add('medium','Possible account name',m.index,m.index+m[0].length);
   // Someone who is addressed or who says something in a chat: "@mbos kun je", "<mbos> ok".
   for(const m of text.matchAll(/(?<![\w.@\/])@([a-z][a-z\d._-]{2,30})(?=[ ,:!?]|\.(?:\s|$)|$)|(?<=^|[\]\d] )<([A-Za-z][\w.-]{2,30})>(?= \S)/gm)){const v=(m[1]||m[2]).replace(/\.$/,'');if(!Lexicon.certain(v)&&!Roles.field(v)&&!/^(?:here|channel|everyone|all|iedereen|media|import|param|return|override|deprecated|see|since)$/.test(v))add('medium','Possible account name',m.index+m[0].indexOf(v),m.index+m[0].indexOf(v)+v.length)}
   // A folder or a part of a path that carries the name of its owner.
   for(const m of text.matchAll(/(?<=[\w:.][\\/]{1,16})([A-Za-z][\w.-]{3,30})(?=[\\/])/g))if(!Roles.file(m[0])&&!Roles.term(m[0])&&(Surnames.account(m[0])||Surnames.personal(m[0])||Roles.odd(m[0])||NameThemes.has(m[0])||Lexicon.name(m[0])&&/^[a-z]/.test(m[0])))add('medium','Possible account name',m.index,m.index+m[0].length);
+  // Letters without a vowel and three digits: nlxr711.
+  for(const m of text.matchAll(/(?<![\w.@\\/$%&=:#-])(?:[bcdfghjklmnpqrstvwxz]{4}|[a-z]\d[a-z]{3})\d{3}[a-z]?(?![\w@\\-]|\.\w)/g))if(!fact(m.index)&&!Products.known(m[0])&&!Roles.term(m[0])&&!Roles.port(m[0]))add('medium','Possible device name',m.index,m.index+m[0].length);
   // Someone who speaks: "Karim: hi", "[08:50] Lotte: hello", "comment from Karim:".
   for(const m of text.matchAll(/(?:^|[\u2028])[ \t]*(?:[[(<]?[\d:.T -]{4,24}[\])>]?[ ]{1,3})?(\p{Lu}\p{Ll}{2,14})(?=: \p{L})/gmu)){const v=m[1];if(Lexicon.name(v)||Surnames.has(v.toLowerCase())&&!Lexicon.known(v))add('medium','Possible person name',m.index+m[0].length-v.length,m.index+m[0].length)}
   for(const m of text.matchAll(/(?<![\p{L}\d_.@\\/-])\p{Lu}\p{Ll}{2,14}(?![\p{L}\d_@\\/-]|\.\w|\s?=|["']\s*:)/gu))if(Lexicon.name(m[0])&&!IC.isWord(m[0].toLowerCase())&&!fact(m.index))add('medium','Possible person name',m.index,m.index+m[0].length);
@@ -214,10 +220,10 @@ const OutputVerifier=(()=>{
   }
   // Places that ask for a name. An ordinary word may be one there, so only the words that
   // every log uses are left out, and names that say they are a rule, a job or a release.
-  const readable=v=>v.length>1&&!Products.known(v)&&!/\.(?:exe|dll|sys|service|socket|sh|ps1|py|js)$/i.test(v)&&!Lexicon.certain(v)&&!Roles.fixed(v)&&!Roles.port(v)&&!/^[\d.,:%+-]+$/.test(v)&&!/^(?:localhost|any|all|self|other|yes|no|none|null|unknown|n\/a|mobile|tablet|phone|browser)$/i.test(v);
+  const readable=v=>v.length>1&&!/^0x/i.test(v)&&!Roles.file(v)&&!Products.known(v)&&!/\.(?:exe|dll|sys|service|socket|sh|ps1|py|js)$/i.test(v)&&!Lexicon.certain(v)&&!Roles.fixed(v)&&!Roles.port(v)&&!/^[\d.,:%+-]+$/.test(v)&&!/^(?:localhost|any|all|self|other|yes|no|none|null|unknown|n\/a|mobile|tablet|phone|browser)$/i.test(v);
   for(const f of named){
    // A number in a field for a person, or a long one in a field that nobody knows.
-   const digits=f.value.trim(),about=Roles.about(f.key);
+   const digits=f.value.trim(),about=(r=>r?.neutral?null:r)(Roles.about(f.key));
    if(/^\d{3,12}$/.test(digits)&&!Numbers.date(digits)&&(about?.type==='USER'?!KnownSource.counted(f.key):!about&&digits.length>4&&digits.length<10&&!Roles.amount(f.key)&&!f.inner)){const at=f.start+f.value.indexOf(digits);add('medium','Possible account number',at,at+digits.length);continue}
    const role=about,v=f.value.trim(),first=(/^[^\s,;()[\]]+/.exec(v)||[''])[0].replace(/[.:]+$/,''),start=f.start+f.value.indexOf(v);
    if(!first||v[0]==='['||/[\\/=<>{}]/.test(first)||/^[\da-f-]{24,}$/i.test(first)||f.loose&&first.length<v.length&&!/[\d-]/.test(first))continue;

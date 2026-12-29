@@ -79,8 +79,7 @@ const SourceRules=(()=>{
   // A field whose name tells the role of its value, without being in the lists above.
   const open=/^(?:path|pad|url|uri|command|cmd|line|message|msg|melding|bericht|description|omschrijving|detail|details|text|tekst|query|note|comment|opmerking|title|titel|onderwerp|reason|reden|raw|body|content|data|arguments|args|statement|output|input|log|value|waarde|file|filename|bestand|document|folder|map|share|link|address|adres)$/;
   function judge(key,start,raw,{loose=false,inner='',number=false}={}){
-   const role=Roles.about(key);
-   let v=raw.trim();start+=raw.indexOf(v);
+   let role=Roles.about(key),v=raw.trim();if(role?.neutral)role=null;start+=raw.indexOf(v);
    if(!v||empty.test(v)||number&&!role?.type)return;
    // An unknown field with a value that only fits a machine or an account.
    if(!role){
@@ -181,6 +180,7 @@ const SourceRules=(()=>{
    if(known&&!f.number){if(!f.loose||plausible(known,f.value)||/^s ?a ?m ?account|^user ?principal/i.test(f.key))value(known,f.start,f.loose&&known==='HOST'?/^\s*\S+/.exec(f.value)[0]:f.value,f.key);return}
    judge(f.key,f.start,f.value,f);
   });
+  for(const m of text.matchAll(/\buid=([^,;"\\+<>=\r\n|\s]{2,40})(?=,\s*(?:ou|cn|dc|o)=)/gi))value('USER',at(m,1),m[1],'Directory name');
   // Directory names. The last DC part is usually a public suffix or "local".
   if(/\bDC=/i.test(text))for(const row of text.matchAll(/[^\r\n\u2028]+/g)){
    const line=row[0];
@@ -285,7 +285,7 @@ const SourceRules=(()=>{
     }
     header=null;
    }
-   for(const sep of [';','\t','|',',','  ']){
+   for(const sep of [';','\t','|','~','^',',','  ']){
     if(!line.includes(sep))continue;
     const row=cut(line,sep),names=row.map(c=>c[1].trim());
     if(row.length<2||!names.every(n=>/^[\p{L}_][\p{L}\d_ ./()#-]{0,47}$/u.test(n))||new Set(names).size!==names.length)continue;

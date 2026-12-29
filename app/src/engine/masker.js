@@ -269,6 +269,12 @@ const LogMasker = (() => {
           // A compound with a word that only a log uses: DiskReadTotal, Afdruk-Profiel. And the
           // groups that every Windows domain has.
           if(!/^(?:WIN|DESKTOP|LAPTOP|PC|WS|SRV)-/i.test(v)&&['PERSON','ORG','LOCATION','IDENTIFIER'].includes(c.type)&&!placeOf(before)&&(/^\p{Lu}[\p{L}-]+$/u.test(v)&&/\p{L}-\p{L}|\p{Ll}\p{Lu}|\p{Lu}{2}\p{Ll}/u.test(v)&&(v.split(/-|(?<=\p{Ll})(?=\p{Lu})|(?<=\p{Lu})(?=\p{Lu}\p{Ll})/u).some(p=>Roles.technical(p.toLowerCase()))||Roles.strong(v.split(/-|(?<=\p{Ll})(?=\p{Lu})/u).at(-1).toLowerCase())||v.includes('-')&&Roles.strong(v.split('-')[0].toLowerCase()))||Terms.strong(v.toLowerCase())&&!Lexicon.name(v)||/^(?:(?:Print|Backup|Account|Server) )?Operators$|^(?:Domain|Enterprise|Schema) Admins$|^Remote Desktop Users$/.test(v)))return false;
+          // Bewaar-90-Dagen, Geo-Fence-West: a title of ordinary words. The parts of a double name
+          // are names themselves. The same goes for words in lower case: warm-cache-eu.
+          if(['PERSON','ORG','LOCATION','IDENTIFIER'].includes(c.type)&&!placeOf(before)&&/^\p{L}[\p{L}\d]*(?:[-_]\p{L}?[\p{L}\d]+)+$/u.test(v)&&!/^(?:WIN|DESKTOP|LAPTOP)-/.test(v)){
+            const parts=v.split(/[-_]/).filter(p=>/\p{L}{3}/u.test(p)),named=p=>Lexicon.name(p)||Surnames.has(p.toLowerCase());
+            if(parts.length&&!parts.some(named)&&(/^\p{Lu}/u.test(v)?parts.some(p=>Lexicon.known(p)||Roles.strong(p.toLowerCase())||Roles.weak(p.toLowerCase())):parts.every(p=>Lexicon.known(p)||Roles.strong(p)||Roles.weak(p)||!!Roles.seam(p))&&!Roles.odd(v)&&!parts.some(p=>NameThemes.has(p))))return false;
+          }
           // Pitot-buis, Kalman filter, Merkle tree: a method or an instrument with the name of its inventor.
           if(['PERSON','ORG','LOCATION','IDENTIFIER','HOST'].includes(c.type)&&!placeOf(before)&&Terms.invention(v,after))return false;
           // Capitals and field names in a log are words of the log.
@@ -290,6 +296,7 @@ const LogMasker = (() => {
           if(words.length===1&&opening&&c.engine==='v10'&&Lexicon.known(words[0]))return false;
           if(['INCIDENT','IDENTIFIER'].includes(c.type)&&!/\d/.test(v)&&(c.type==='INCIDENT'||words.every(w=>Lexicon.known(w))))return false;
         }
+        if(c.type==='DOMAIN'&&/^[a-z\d_.-]+$/.test(v)&&Roles.term(v)&&!DomainNames.real(v))return false;
         if(c.type==='MONEY'&&!/(?:\p{Sc}|\b(?:EUR|USD|GBP|CAD|CHF|AUD|JPY)\b)/iu.test(v)&&!/(?:amount|price|totaal|total|bedrag|cost)[\s"':=]*$/i.test(before))return false;
         if(c.type==='LICENSE'&&!/(?:licen[cs]e|registration|kenteken|plate|zaaknummer|case[ _-]?(?:id|number))[\s"':=#]*$/i.test(before)&&!(/^(?=.*[A-Z])(?=.*\d)[A-Z\d]{1,3}-[A-Z\d]{2,3}-[A-Z\d]{1,2}$/.test(v)&&!Roles.object(v)))return false;
         if(!/[\p{L}\d]/u.test(v))return false;
@@ -426,6 +433,8 @@ const LogMasker = (() => {
       if(source!==original){while(s.start<s.end&&/\s/.test(source[s.start]))s.start++;while(s.end>s.start&&/\s/.test(source[s.end-1]))s.end--}
       // The sign behind a name is no part of it: C:\\Users\\mbos> dir, (mbos).
       if(['USER','HOST','FIREWALL','DOMAIN'].includes(s.type)&&!s.hex)while(s.end-s.start>1&&/[>)\]},;]/.test(original[s.end-1])&&!/[<([{]/.test(original.slice(s.start,s.end)))s.end--;
+      // svc_ldapbind$: the sign belongs to the name of a machine or a service account.
+      if(s.type==='USER'&&original[s.end]==='$'&&!/[\w({$]/.test(original[s.end+1]||''))s.end++;
       const ok=escapes.fit(s);s.start=Math.max(s.start,end);if(!ok||s.start>=s.end)return false;
       // What is left of a value may be nothing but quotes and brackets.
       if(s.type!=='SECRET'&&s.type!=='CUSTOM'&&!s.hex&&!/[\p{L}\d]/u.test(original.slice(s.start,s.end)))return false;
