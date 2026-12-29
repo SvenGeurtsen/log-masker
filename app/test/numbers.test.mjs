@@ -2,7 +2,11 @@
 // next to them: files, counters, ports, times and measurements.
 import test from 'node:test'
 import assert from 'node:assert/strict'
+import fs from 'node:fs'
+import os from 'node:os'
+import path from 'node:path'
 import {engine,run} from './engine.mjs'
+import {maskFiles} from '../cli.mjs'
 const {RunStatus}=engine
 const exit=b=>RunStatus.exitCode(b.status,{unattended:true,modelRequired:false})
 const at=(text,options)=>{const r=run(text,options).results[0];return {r,flags:r.findings.filter(f=>f.severity!=='info').flatMap(f=>f.items.map(i=>r.text.slice(i.start,i.end)))}}
@@ -55,4 +59,21 @@ test('a warning points at the exact characters behind labels, letters outside AS
     const items=r.findings.filter(f=>f.severity!=='info').flatMap(f=>f.items),hit=items.find(i=>r.text.slice(i.start,i.end)===value)
     assert.ok(hit,'depth '+depth+' '+r.text);assert.equal(hit.start,r.text.indexOf(value));assert.equal(hit.line,depth?1:2)
   }
+})
+test('the report of the command line gives the file, the line and the column of a warning',async()=>{
+  const dir=fs.mkdtempSync(path.join(os.tmpdir(),'log masker places '))
+  try{
+    const value='704188',text='time;host;zorvel;note\r\n'+Array.from({length:60},(_,i)=>'10:'+(10+i%50)+';velvet-harp-61;'+(i===37?value:'12')+';"\u{1F4E6} Zoë\nregel twee"').join('\r\n'),files=['a','b'].map(n=>path.join(dir,n+'.csv'))
+    for(const f of files)fs.writeFileSync(f,text)
+    for(const options of [{},{whole:0,size:600}]){
+      const out=path.join(dir,'out'),report=await maskFiles(files,out,{...options,force:true,unattended:true})
+      assert.equal(report.exitCode,2)
+      for(const d of report.documents){
+        const lines=fs.readFileSync(path.join(out,d.output),'utf8').split('\n'),places=d.findings.filter(f=>f.severity!=='info').flatMap(f=>f.places.map(p=>({...p,severity:f.severity})))
+        const hit=places.find(p=>lines[p.line-1].slice(p.column-1,p.column-1+p.length)===value)
+        assert.ok(hit,JSON.stringify(places));assert.equal(hit.severity,'medium')
+      }
+      assert.ok(!JSON.stringify(report).includes(value))
+    }
+  }finally{fs.rmSync(dir,{recursive:true,force:true})}
 })

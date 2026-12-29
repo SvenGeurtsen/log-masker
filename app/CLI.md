@@ -34,11 +34,20 @@ De wachtzin voor mappings komt uit de omgevingsvariabele `LOG_MASKER_PASSPHRASE`
 
 ## Dekking en rapport
 
-Het rapport noemt status, dekking per model, aantallen en waarschuwingen met document, regel en soort. Het bevat geen originele waarden en geen bestandsnamen.
+Het rapport noemt status, dekking per model, aantallen en waarschuwingen met document, ernst en soort. `places` geeft per waarschuwing de regel, de kolom en de lengte in het gemaskeerde bestand, tot 20 per soort. Kolommen tellen vanaf 1 in UTF-16-eenheden. Het rapport bevat geen originele waarden en geen bestandsnamen.
 
 `--model auto` werkt zonder GLiNER door en meldt dat als `model-unavailable`. Met `--model off` vraag je het niet aan. `--model-minutes 0` heft de tijdslimiet op.
 
 Projecten tot 16 MiB en 64 bestanden worden in één keer verwerkt, precies zoals in de app. Grotere projecten gaan in delen. Gevonden identiteiten worden tussen de delen gedeeld. De uitkomst kan dan toch op enkele waarden afwijken van de app.
+
+## Gewijzigd sinds v14.2.1
+
+| Was | Is nu |
+| --- | --- |
+| Een account van alleen cijfers in een onbekend veld kon met code 0 eindigen | Een lang nummer in een onbekend veld geeft een waarschuwing en code 2 |
+| Een CSV met cellen van meer regels kon na het maskeren onleesbaar zijn | Maskers blijven binnen de cel. JSON, CSV en XML worden na het maskeren gecontroleerd. Zou de structuur breken, dan stopt de verwerking met code 1. De melding noemt het document en de regel en geen inhoud |
+| Grote bestanden konden midden in een cel worden geknipt | Een deel eindigt tussen twee rijen, zolang een cel korter is dan 256 KiB |
+| `lines` per waarschuwing | Ook `places` met regel, kolom en lengte |
 
 ## Gewijzigd sinds v14.2
 

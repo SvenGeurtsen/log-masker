@@ -147,8 +147,9 @@ export async function maskFiles(files,out,options={}){
     for(const [k,n] of Object.entries(r.counts))entry.masked[k]=(entry.masked[k]||0)+n
     entry.spans+=r.reviewSpans.length;entry.unknown||=r.unknownLine>0
     for(const g of r.findings){
-      const key=g.severity+'/'+g.type,x=entry.findings.get(key)||{severity:g.severity,category:g.type,count:0,lines:[]};entry.findings.set(key,x);x.count+=g.count
-      for(const i of g.items)if(x.lines.length<20)x.lines.push(i.line+entry.offset)
+      const key=g.severity+'/'+g.type,x=entry.findings.get(key)||{severity:g.severity,category:g.type,count:0,lines:[],places:[]};entry.findings.set(key,x);x.count+=g.count
+      // The place in the masked file: line, column and length. Columns count UTF-16 units from 1.
+      for(const i of g.items)if(x.lines.length<20){x.lines.push(i.line+entry.offset);x.places.push({line:i.line+entry.offset,column:i.start-r.text.lastIndexOf('\n',i.start-1),length:i.end-i.start})}
     }
   }
   const open=t=>{const p=path.join(out,'.log-masker-'+process.pid+'-'+temporary.length+'.part');temporary.push(p);return {part:p,fd:fs.openSync(p,'w'),entry:{target:t,masked:{},findings:new Map(),spans:0,offset:0,lines:0},text:[],pairs:new Map(),quoted:[],labels:0}}

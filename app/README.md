@@ -1,4 +1,4 @@
-# Log Masker v14.2.1
+# Log Masker v14.2.2
 
 Maskeert gevoelige waarden in logs op je eigen computer. **Lees elke uitvoer na voordat je hem deelt.** De uitvoer is gepseudonimiseerd en niet gegarandeerd anoniem.
 
@@ -34,6 +34,15 @@ Je keuzes worden toegepast op de analyse die je hebt bekeken. Er wordt niet opni
 | Door jou goedgekeurd | Jij hebt dit bestand gecontroleerd. |
 
 Onder **Wat is verwerkt** staat hoeveel regels elk model heeft gelezen.
+
+## Nieuw in v14.2.2
+
+- **Accounts die alleen een nummer zijn:** worden herkend in velden als `executor`, `afgehandeld_door` en `medewerkernr`, in lijsten en achter woorden als "medewerker". Een lang nummer in een veld dat Log Masker niet kent, krijgt een melding en maakt de status nooit "klaar".
+- **CSV, JSON en XML blijven heel:** een masker stopt bij de rand van een cel, ook als een cel meer regels heeft of JSON bevat. De uitvoer wordt op elke laag gecontroleerd. Zou er iets breken, dan krijg je een foutmelding met de plek en geen uitvoer.
+- **Technische termen:** woordparen als `patch_group_736` en `packetloss246` worden herkend aan hun woorden en krijgen geen melding meer. Bestandsnamen zoals `import.log` blijven leesbaar.
+- **Eindcontrole:** let ook op dieren, planten en stenen als systeemnaam, accounts die uit een achternaam bestaan, sprekers in een chat en namen in paden.
+- **Rapport van de opdrachtregel:** geeft per melding ook de kolom en de lengte.
+- **Lokale server:** een geweigerd verzoek krijgt altijd antwoord. Op Windows viel de verbinding soms weg met fout 10053.
 
 ## Nieuw in v14.2.1
 
