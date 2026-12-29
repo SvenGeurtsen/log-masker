@@ -2,9 +2,67 @@
 
 **Lees dit eerst.** Alle documenten zijn synthetisch en gemaakt door dezelfde ontwikkelaar als de regels. De cijfers zijn dus geen voorspelling voor echte klantlogs. Per document staan er meerdere vergelijkbare regels in, daarom is per document herbemonsterd voor het 95%-interval.
 
+## v14.2.2 op onbekende bronnen
+
+**Dit is het cijfer om op te sturen.** 720 korte logs uit 72 verzonnen bronnen, waarvan 600 met gevoelige waarden, samen 3.846 waarden en 2.027 onschuldige termen. Eén keer gemeten met GLiNER op commit `f16c265`, gewone tekst. Na deze meting is de detectie niet meer gewijzigd. Tussen haakjes staat het 95%-interval, met hele bronnen als eenheid.
+
+| Maat | v14.1 | v14.2 | v14.2.1 | v14.2.2 | Doel tegenover v14.1 | Gehaald |
+| --- | --- | --- | --- | --- | --- | --- |
+| Waarden volledig verborgen | 70,5% | 84,7% | 90,4% | **94,3%** (92,1 - 96,0) | Per type niet lager | Ja |
+| Logs waarin iets leesbaar bleef | 67,3% | 48,8% | 34,5% | **25,7%** (20,5 - 30,8) | | |
+| Logs met een rest zonder waarschuwing | 41,7% | 29,3% | 15,5% | **10,0%** (7,4 - 13,1) | Hooguit de helft | Ja |
+| Gemiste waarden met een gerichte melding | 15,9% | 27,6% | 44,7% | **54,8%** (43,5 - 63,5) | Minstens 60% | **Nee** |
+| Status "klaar" met een rest | 237 van 420 | 5 van 19 | 1 van 10 | **0 van 11** | Hooguit 5% | Ja, op weinig logs |
+| Technische context behouden | 71,4% | 85,0% | 85,0% | **91,5%** | Hooguit 0,5 punt lager | Ja |
+| Valse meldingen per 100 regels | 2,3 | 4,6 | 6,9 | **4,9** (2,9 - 7,2) | Niet meer dan v14.1 | **Nee** |
+| Onschuldige termen gemaskeerd | 30,1% | 16,4% | 16,3% | **9,1%** (6,5 - 11,7) | Hooguit 6% | **Nee** |
+| Onschuldige termen gemeld | 2,0% | 4,4% | 6,3% | **4,6%** | Hooguit 10% | Ja |
+
+In aantallen: v14.2.1 miste 371 waarden en wees er 166 aan, v14.2.2 mist er 219 en wijst er 120 aan. Zonder gerichte melding bleven er 205 en nu 99. Van de 215 waarden die beide versies missen, wijst v14.2.1 er 87 aan en v14.2.2 116. De controle is dus zelf beter geworden, niet alleen de noemer kleiner. Tegenover v14.2.1 zijn 156 waarden extra verborgen en 4 niet meer. Het aantal valse meldingen daalde van 160 naar 113 op 2.328 regels.
+
+| Type | v14.1 | v14.2 | v14.2.1 | v14.2.2 |
+| --- | --- | --- | --- | --- |
+| Systemen | 61,9% | 87,3% | 87,9% | 90,9% |
+| Accounts | 46,6% | 73,9% | 80,4% | 89,5% |
+| Personen | 74,3% | 75,3% | 94,1% | 97,3% |
+| Organisaties | 92,3% | 95,3% | 97,7% | 99,1% |
+| IP, MAC, e-mail en domein | 98,9% tot 100% | 98,9% tot 100% | 100% | 100% |
+
+Zonder GLiNER, op dezelfde logs: 92,4% verborgen, 68 logs met een stille rest, 56,8% aangewezen en 6,2 valse meldingen per 100 regels. v14.2.1 haalde 85,6%, 109, 44,9% en 8,5.
+
+Verpakt in JSON, JSON in JSON en CSV, zonder GLiNER gemeten, ligt het aandeel verborgen waarden op 91,7% tot 92,3%. v14.2.2 beschadigde geen enkel bestand. v14.2.1 beschadigde er 4 van de 720 in JSON.
+
+### Twee eerdere sets
+
+Voor deze meting zijn twee andere nieuwe sets elk één keer gemeten en daarna geopend om van te leren. Ze tellen nu als regressieset.
+
+| Set | Commit | Verborgen, v14.2.1 en v14.2.2 | Stille logs | Gericht gemeld | Vals per 100 regels |
+| --- | --- | --- | --- | --- | --- |
+| I, 640 logs, veel accounts van alleen cijfers | `af055d6` | 84,6% en 88,8% | 132 en 98 | 24,2% en 31,7% | 7,0 en 8,2 |
+| J, 864 logs | `4e8ce62` | 85,6% en 87,4% | 144 en 115 | 32,6% en 42,8% | 7,1 en 6,6 |
+
+De sets zijn gemaakt door losse Claude-agenten die de broncode, rapporten en andere sets niet mochten lezen. Dat is geen onafhankelijke partij. De sets verschillen in moeilijkheid, dus vergelijk alleen versies op dezelfde set.
+
+## v14.2.2 op de set van Codex
+
+Dit is bekend materiaal: de 864 oorspronkelijke logs van de eindmeting op v14.2.1, nagerekend met het ongewijzigde scorescript van Codex en verse antwoorden van GLiNER. De cijfers bewaken alleen regressies en voorspellen niets over nieuwe logs.
+
+| Maat | v14.1 | v14.2 | v14.2.1 | v14.2.2 |
+| --- | --- | --- | --- | --- |
+| Waarden volledig verborgen, van 2.280 | 77,3% | 92,6% | 95,4% | 99,2% |
+| Logs met een rest zonder waarschuwing, van 720 | 277 | 116 | 57 | 4 |
+| Gericht gemeld, van de gemiste waarden | 80 van 517 | 38 van 169 | 42 van 106 | 14 van 18 |
+| Status "klaar" met een rest | 275 van 626 | 12 van 211 | 1 van 122 | 0 van 129 |
+| Valse meldingen op 1.368 regels | 77 | 35 | 62 | 2 |
+| Onschuldige termen gemaskeerd, van 1.008 | 83 | 39 | 39 | 4 |
+| Onschuldige termen gemeld | 77 | 35 | 62 | 2 |
+| Bestanden met een beschadigde structuur, in 648 verpakkingen | 15 | 18 | 3 | 0 |
+
+Alle acht gegevenstypen zijn gelijk aan of hoger dan in v14.1. Tegenover v14.2.1 zijn 88 waarden extra verborgen en geen enkele verloren.
+
 ## v14.2.1 op onbekende bronnen
 
-**Dit is het cijfer om op te sturen.** 720 korte logs uit 72 verzonnen bronnen, waarvan 620 met gevoelige waarden, samen 3.155 waarden en 1.395 onschuldige termen. Eén keer gemeten met GLiNER op commit `bbf1a55`, gewone tekst. Tussen haakjes staat het 95%-interval, met hele bronnen als eenheid.
+720 korte logs uit 72 verzonnen bronnen, waarvan 620 met gevoelige waarden, samen 3.155 waarden en 1.395 onschuldige termen. Eén keer gemeten met GLiNER op commit `bbf1a55`, gewone tekst. Tussen haakjes staat het 95%-interval, met hele bronnen als eenheid.
 
 | Maat | v14.1 | v14.2 | v14.2.1 | Doel tegenover v14.1 | Gehaald |
 | --- | --- | --- | --- | --- | --- |
@@ -185,6 +243,22 @@ De gevonden gaten zijn daarna gedicht. Op dezelfde soorten documenten is de reca
 spaCy en GLiNER samen gaven in een eerdere vergelijking geen hogere recall dan GLiNER alleen. De int8-variant vond niets extra's en was niet sneller.
 
 ## Snelheid
+
+v14.2.2 tegenover v14.2.1, met de opdrachtregel, na elkaar op dezelfde computer. Eén meting per bestand, totale tijd inclusief laden.
+
+| Invoer | v14.2.1 | v14.2.2 |
+| --- | --- | --- |
+| 30.000 regels syslog, herhalend, 2,9 MB | 6,4 s | 7,4 s |
+| 1.200 regels, elke regel anders | 16,0 s | 16,2 s |
+| Eén regel JSON met 6.000 records, 586 KB | 2,2 s | 2,6 s |
+| 6.000 regels met JSON in JSON, 1 MB | 4,1 s | 4,9 s |
+| CSV met 4.000 cellen van drie regels | 1,6 s | 2,0 s |
+| Met GLiNER: 300 regels, elke regel anders | 38,6 s | 38,9 s |
+| Met GLiNER: 1.500 regels met JSON in JSON | 15,9 s | 16,0 s |
+
+Bij GLiNER gaat ongeveer 13 seconden naar het laden van het model. In alle metingen is 100% van de regels gelezen.
+
+### v14.2.1 tegenover v14.2
 
 v14.2.1 tegenover v14.2, zonder GLiNER, analyse en eindcontrole samen, om en om gemeten:
 

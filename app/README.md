@@ -2,7 +2,7 @@
 
 Maskeert gevoelige waarden in logs op je eigen computer. **Lees elke uitvoer na voordat je hem deelt.** De uitvoer is gepseudonimiseerd en niet gegarandeerd anoniem.
 
-Op logs uit bronnen die Log Masker nog niet had gezien, bleef in onze laatste meting in 43% van de documenten minstens één gevoelige waarde staan. In 19% gebeurde dat zonder enige waarschuwing. Op dezelfde logs was dat bij v14.2 53% en 32%. Alle logs zijn verzonnen. Zie [de resultaten](eval/RESULTS.md).
+Op logs uit bronnen die Log Masker nog niet had gezien, bleef in onze laatste meting in 26% van de logs minstens één gevoelige waarde staan. In 10% gebeurde dat zonder enige waarschuwing. Op dezelfde logs was dat bij v14.2.1 35% en 16%. Alle logs zijn verzonnen. Zie [de resultaten](eval/RESULTS.md).
 
 ## Starten
 
@@ -78,7 +78,7 @@ Onder **Wat is verwerkt** staat hoeveel regels elk model heeft gelezen.
 - Organisaties in technische namen, zoals `bedrijf-prod` in een project of namespace, blijven vaak staan. Je krijgt dan meestal een waarschuwing.
 - Een regel, taak of product met een ongebruikelijke naam kan als systeem worden gemaskeerd.
 - Projecten boven 16 MiB of 64 bestanden gaan op de opdrachtregel in delen. Daarbij kan een waarde blijven staan die de app wel maskeert.
-- De eindcontrole mist een groot deel van wat de detectie ook mist. Op ongeziene logs wees ze 31% van de gemiste waarden aan. Geen waarschuwing betekent niet dat alles is gevonden.
+- De eindcontrole mist een groot deel van wat de detectie ook mist. Op ongeziene logs wees ze 55% van de gemiste waarden aan. Geen waarschuwing betekent niet dat alles is gevonden.
 - Namen van programma's, meetwaarden en tabellen krijgen soms onnodig een waarschuwing, vooral in het Nederlands.
 - De meeste teksten krijgen de status "controle nodig", omdat bijna elke log een veld of zin bevat die Log Masker niet volledig kent.
 - GLiNER is traag op een gewone laptop. Bij veel verschillende tekst is de dekking na de tijdslimiet gedeeltelijk. De app toont dat.
