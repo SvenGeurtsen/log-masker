@@ -13,7 +13,7 @@ const Roles=(()=>{
   performer executor executer signatory opener closer changer deleter granter grantor grantee invoker originator registrar claimant applicant attendee participant lender borrower renter buyer seller courier packer picker clerk crew guard porter janitor cleaner librarian receptionist secretary coach
   staff personnel personeel personeelslid badge pas mdw mdwr gebr medew logout logoff signoff signout emp empl pers collega agentid student pupil leerling cursist deelnemer bewoner huurder bezoeker chauffeur koerier inpakker magazijnmedewerker baliemedewerker telefonist planner roosteraar controleur keurmeester invoerder indiener opsteller verwerker afhandelaar goedkeurder wijziger aanmaker opvoerder registrator ontvanger afzender verzender besteller inkoper verkoper verhuurder uitgever ondertekenaar gemachtigde bevoegde dienstdoende begeleider coach mentor trainer whoami authuser xauth ruser luser dialin inbeller delegate gedelegeerde aanlognaam aanlogger tech installateur wachtcommandant leidinggevende afroeper indeler melders patron operative warden curator usher surveillant suppoost planner inlog paraaf initialen bemanning crewlid rijder driver bestelbezorger bezorger invaller vrijwilliger volunteer oppas tolk conrector rector conciergerie concierge schipper stuurman kapitein captain skipper lasser schilder kapper kok chef ober waiter bartender barista huismeester toezichthouder examinator corrector redacteur vertaler fotograaf analytica laborant onderzoeker researcher auditor archivaris boekhouder accountant notulist notaris juriste jurist raadslid wethouder griffier agrarier teler veehouder trader dealer signer cosigner checker countersigner arts dokter verzorger zuster portier bewaker conducteur bestuurder piloot machinist operateur bedienaar`);
  // Kinds of machines that are programs at least as often. Their field holds either one.
- const softly=set('collector sensor scanner controller broker runner agentnode');
+ const softly=set('collector sensor scanner controller broker runner agentnode scherm screen display monitor panel paneel kast box console hub');
  const neutral=set('label tag item object resource entity value waarde entry record kenmerk reference referentie ref asset');
  // One who does something, by the ending of the word: executor, uitlener, tekenaar. A word
  // that computing uses itself, such as counter or loader, is no person.
@@ -115,6 +115,8 @@ const Roles=(()=>{
   if(/^(?:dns|netbios|fqdn|ad|sam|cn)$/.test(head)&&host.has(before))return is('HOST');
   // sessie_van, session_of: whose session it is.
   if(/^(?:van|of|from)$/.test(head)&&/^(?:sessie|session|login|logon|aanmelding)$/.test(before))return is('USER');
+  if(/^(?:van|of)$/.test(head)&&host.has(before)&&w.length<4)return is('USER');
+  if(/^(?:naar|to)$/.test(head)&&/^(?:doorschakelen|doorsturen|doorverbinden|overdragen|toewijzen|forward|delegate|escalate|escaleren)$/.test(before))return is('USER');
   if(/^(?:on|op|in)$/.test(head)&&/^(?:managed|beheerd|staat|draait|actief)$/.test(before))return is('HOST');
   // Login used, gebruikte login.
   if(/^(?:used|gebruikt|involved|betrokken)$/.test(head)&&w.length>1)return field(w.slice(0,-1).join(' '))||(/^(?:identity|identiteit|person|persoon)$/.test(before)?guess:null);
@@ -122,6 +124,8 @@ const Roles=(()=>{
   if(w.length>2&&/^(?:dienst|duty|shift|wacht)$/.test(head)&&/^(?:van|on|op|of|in)$/.test(before))return field(w.slice(0,-2).join(' '));
   // userContext, beheerder_online: the last word says something about the person in front.
   if(/^(?:context|online|offline|present|actief|active|onduty|aanwezig|dienst|nu|now)$/.test(head)&&user.has(before))return is('USER');
+  // A driver sits behind a wheel or in a kernel.
+  if(head==='driver'&&w.length===1)return guess;
   if(user.has(head)||head.length>4&&head.endsWith('s')&&user.has(head.slice(0,-1))||head==='leden')return is('USER');
   if(host.has(head))return softly.has(head)?{type:'HOST',strong:true,soft:true}:is('HOST');
   if(org.has(head))return is('ORG');
@@ -161,7 +165,7 @@ const Roles=(()=>{
  // number a request, a build or another thing do not count.
  const counts=/^(?:req|request|tx|txn|trx|trace|trc|span|evt|ev|event|msg|job|run|task|build|bld|commit|cmt|rev|sha|md|img|image|vol|pkg|doc|inv|ord|order|tkt|inc|chg|prb|ritm|case|ref|seq|batch|lot|ver|rel|fw|hw|sn|uuid|guid|key|tok|token|hash|crc|cve|cwe|kb|etag|nonce|salt|sig|blob|obj|rec|row|tbl|idx|part|disk|snap|bk|tmp|sess|sid|cid|mid|pid|tid|gid|corr|op|err|exc|rule|pol|cfg|tpl|v|x|ox|eth|ens|enp|eno|wlan|wlp|veth|br|tun|tap|utf|iso|rfc|tls|ssl|ip|ipv|mac|rgb|hex|bin|oct|dec|win|kv|http|https|sql|mp|h|ec|ed|page|pag|step|stap|line|regel|art|sku|zaak|dos|week|wk|kw|jan|feb|mrt|mar|apr|mei|may|jun|jul|aug|sep|okt|oct|nov|dec|mon|tue|wed|thu|fri|sat|sun|ma|di|wo|do|vr|za|zo|usd|eur|gbp|max|min|avg|num|nr|no|count|size|len|port|poort|vlan|zone|error|status|code|exit|level|type|mode|cat|class|stage|phase|fase|sha\d+|md\d)$/i;
  const madeUp=v=>{
-  if(v.length<6||v.length>28)return false;
+  if(v.length<6||v.length>28||/^(?:us|eu|ap|sa|ca|me|af|il|uk|cn)-(?:gov-)?(?:north|south|east|west|central)/.test(v))return false;
   let m=/^([a-z]{1,5})[-_](?=[\da-f]*\d)(?=[\da-f]*[a-f])[\da-f]{4,8}$/i.exec(v)||/^([a-z]{2,5})[-_]\d{5,8}$/i.exec(v)||/^([A-Z]{2,5})\d{1,3}-(?=[A-Z\d]*\d)[A-Z\d]{2,5}$/.exec(v);
   if(m)return !counts.test(m[1])&&!Products.known(v);
   // qx_otter41, wmz-larkspur-12: a prefix, a word that nothing technical uses, and a number.
@@ -178,18 +182,20 @@ const Roles=(()=>{
  // apart: depot-achter, balie_scherm_2, gate_oost_4, koelkast12.
  const fixture=set(`printer copier plotter beamer projector scale weegschaal weegbrug gate poort hek slagboom turnstile tourniquet desk counter balie loket kassa till kiosk zuil automaat dispenser locker lockers kluis kast cabinet safe shelf lift lifts elevator camera cam screen scherm beeldscherm display panel paneel wallboard tv trolley cart kar rolstoel bed fridge freezer koelkast vriezer vitrine oven ketel boiler pomp pump crane kraan conveyor sorter lasser robot intercom handheld handscanner tablet laptop pc printerbox clock klok prikklok boiler omvormer inverter turbine lamp lampbord sign signage bord whiteboard speaker mixer steiger dok dock perron spoor halte laadpaal paal charger wagen bus tram truck van heftruck forklift`),
   either=set(`station unit terminal scanner reader lezer monitor sensor controller server node hub router switch gateway recorder relay relais encoder decoder meter device host box`),
-  area=set(`lobby hal hall foyer entree entrance ingang uitgang exit gang corridor atrium depot kelder basement zolder attic magazijn stockroom storeroom warehouse opslag loods kantine canteen restaurant bar keuken kitchen expeditie mediatheek bibliotheek library leeszaal wachtkamer wachtruimte receptie reception apotheek pharmacy triage parking parkeerplaats garage wasserij laundry werkplaats workshop zaal zaaltje kamer room lokaal klas klaslokaal gymzaal sporthal gym studio lab laboratorium office kantoor bureau dak roof terras tuin garden plein ward afdelingspost poli kliniek clinic theater podium stage kleedkamer kapel aula collegezaal archief archive serverruimte technische meterkast pantry toilet portiersloge balie loket kassa gate poort dock dok perron platform pier kade quay terminal hangar stal kas werf yard fabriek plant productie verpakking packing inpak retour ontvangst werkplek werkplekken floor verdieping etage vleugel wing gebouw building site locatie`),
+  area=set(`lobby hal hall foyer entree entrance ingang uitgang gang corridor atrium depot kelder basement zolder attic magazijn stockroom storeroom warehouse opslag loods kantine canteen restaurant bar keuken kitchen expeditie mediatheek bibliotheek library leeszaal wachtkamer wachtruimte receptie reception apotheek pharmacy triage parking parkeerplaats garage wasserij laundry werkplaats workshop zaal zaaltje kamer room lokaal klas klaslokaal gymzaal sporthal gym studio lab laboratorium office kantoor bureau dak roof terras tuin garden plein ward afdelingspost poli kliniek clinic theater podium stage kleedkamer kapel aula collegezaal archief archive serverruimte technische meterkast pantry toilet portiersloge balie loket kassa gate poort dock dok perron platform pier kade quay terminal hangar stal kas werf yard fabriek plant productie verpakking packing inpak retour ontvangst werkplek werkplekken floor verdieping etage vleugel wing gebouw building site locatie`),
   sides=set(`left right links rechts center centre midden mid north south east west noord zuid oost noordoost noordwest zuidoost zuidwest upper lower boven beneden onder top bottom front rear back voor achter main spare reserve backup annex annexe inner outer binnen buiten nieuw oud new old big small groot klein`);
  // larkspur_sw5, larkspur-gw2 and esx_larkspur: a word that no log uses, and a kind of machine.
- const kindOf='(?:pc|lt|ltp|nb|ws|wks|srv|svr|sw|ap|gw|fw|rtr|prt|prn|print|plc|hmi|lab|cam|tv|nas|san|kvm|ups|esx|hv|vm|host|dc|fs|sql|db|web|app|mx|dns|tel|tab|pos|kiosk|nvr|dvr|pbx|wlc|bkp|mon)',paired=new RegExp('^([a-z]{4,})[-_]'+kindOf+'\\d{1,3}$'),roleFirst=new RegExp('^'+kindOf+'[-_]([a-z]{4,})(?:[-_]?\\d{1,3})?$');
+ const kindOf='(?:pc|lt|ltp|nb|ws|wks|srv|svr|sw|ap|gw|fw|rtr|prt|prn|print|plc|hmi|lab|cam|tv|nas|san|kvm|ups|esx|hv|vm|host|dc|fs|sql|db|web|app|mx|dns|tel|tab|pos|kiosk|nvr|dvr|pbx|wlc|bkp|mon)',paired=new RegExp('^([a-z]{4,})[-_]'+kindOf+'\\d{1,3}$'),siteRole=new RegExp('^([a-z]{2,8})\\d{0,3}[-_]'+kindOf+'[-_]?\\d{1,3}$'),roleFirst=new RegExp('^'+kindOf+'[-_]([a-z]{4,})(?:[-_]?\\d{1,3})?$');
  const roled=v=>{const m=paired.exec(v)||roleFirst.exec(v),w=m&&m[1];return !!w&&!strongWord(w)&&!Lexicon.certain(w)&&!Terms.weak(w)&&!thing.has(w)&&!technicalWord(w)&&!seam(w)&&!Products.known(w)&&(!everyday.has(w)||paired.test(v)&&/^(?:river|stone|valley|bridge|tower|harbor|meadow|forest|island|gold|silver|storm)$/.test(w))};
+ const siteWord=v=>{const m=siteRole.exec(v);return !!m&&!counts.test(m[1])&&!strongWord(m[1])&&!technicalWord(m[1])&&!Terms.weak(m[1])&&!thing.has(m[1])&&!Lexicon.small(m[1])&&!Products.known(v)&&!(Lexicon.certain(m[1])&&m[1].length>3)};
  const sited=v=>{
-  if(roled(v))return true;
+  if(roled(v)||siteWord(v))return true;
   if(v.length<4||v.length>32||!/^[a-z]+(?:[-_][a-z]+){0,3}(?:[-_]?\d{1,4}[a-z]?|[-_][a-z])?$/.test(v))return false;
   const m=/^([a-z]+(?:[-_][a-z]+){0,3}?)(?:[-_]?\d{1,4}[a-z]?|[-_][a-z])?$/.exec(v),number=/\d|[-_][a-z]$/.test(v);let parts=m[1].split(/[-_]/),side=false;
   while(parts.length>1&&sides.has(parts.at(-1))){parts=parts.slice(0,-1);side=true}
   if(!number&&!side)return false;
   const last=parts.at(-1),strong=parts.slice(0,-1).some(w=>Terms.strong(w)||Lexicon.certain(w)&&!area.has(w)&&!fixture.has(w)&&!either.has(w)&&!label.has(w));
+  if(/^(?:desk|counter)$/.test(last)&&/^(?:clean|clear|hot|flex|help|service|zero)$/.test(parts.at(-2)||''))return false;
   if(fixture.has(last))return !(strong&&/^(?:shelf|bed|bord|sign|van|bus|scale|gate|panel|clock|lift|desk|counter|cart)$/.test(last))&&!(!side&&parts.length===1&&/^(?:shelf|sign|scale|panel|counter|clock|bus|van|gate|lamp|pump|mixer|speaker|display|screen|box|cart)$/.test(last)&&!/^(?:gate|scale|cart|pump|speaker|display|screen|clock)[-_]?\d{2,}$/.test(v));
   if(either.has(last))return !parts.slice(0,-1).some(w=>Terms.strong(w)||technicalWord(w)&&w!=='label'||acts.has(w)&&w!=='pick')&&(parts.length>1||/\d/.test(v)&&!/^(?:node|unit|box|hub|device|host|server|switch|router|controller|meter|relay)[-_]?\d$/.test(v));
   // A place with a side: depot-achter. With a number only when nothing technical is in it.
@@ -211,7 +217,7 @@ const Roles=(()=>{
  // Could a field with an unknown name hold the number of a person? Not when it is an ordinary
  // word of English, a participle, an abbreviation or a Dutch noun for something that happens.
  const personal=key=>{
-  if(about(key)?.type==='USER')return true;
+  if(about(key)?.type==='USER'||naming.test(split(key).at(-1)||'')&&split(key).length===1)return true;
   if(amount(key))return false;
   const w=split(key),last=w.at(-1)||'';
   return last.length>4&&/[aeiouy]/.test(last)&&w.length<4&&!w.some(x=>IC.isWord(x)||Lexicon.known(x)||Terms.strong(x)||Terms.weak(x))&&!/(?:ed|ing|ion|ment|ness|ity|age|ance|ence|ure|al|ive|ate|heid|tie|teit|schap|sel|getal|slot|tijd|duur|roep|beurt|orde|recht|punt|plaats|soort|vorm|deel|stuk|maat|cijfer|gang|stroom|kracht|last|lading|voorraad|tegoed|korting|prijs|boete|kosten|som|saldo)$/.test(last)&&!/^(?:ge|ver|be|ont|her|uitge|inge|aange|afge|opge|toege|overge|doorge|terugge)\w{2,}(?:[dt]|en)$/.test(last);
@@ -398,7 +404,7 @@ const Roles=(()=>{
  // One word of the vocabulary with a number, and a compound that ends with such a word.
  function plainTag(v){
   const w=v.toLowerCase().split(/[-_.]|(?<=\d)(?=[a-z])/).map(p=>p.replace(/\d+$/,'')).filter(p=>p.length>1);
-  if(!w.length||sited(v)||madeUp(v)||NameThemes.has(w[0]))return false;
+  if(!w.length||sited(v)||madeUp(v)||NameThemes.has(w[0])||/^[a-z]+-\d{3,}$/.test(v))return false;
   return w.length===1&&(Terms.weak(w[0])||everyday.has(w[0])||Terms.strong(w[0]))||w.length>1&&!/\d$/.test(v)&&(strongWord(w.at(-1))||abstract.test(w.at(-1))||/^(?:nl|en|de|fr|be|eu|enabled|disabled|regime|temperature|temperatuur|stroom|druk|speed|snelheid|flow)$/.test(w.at(-1)))&&!NameThemes.has(w.at(-1));
  }
  const machine=/^(?:db|database|web|mail|app|api|proxy|print|printer|file|backup|monitor|storage|log|cache|build|test|dev|prod|office|pos|lab|cam|key|gate|door|box|core|edge|dist|access|sales|finance|hr)$/;
@@ -445,5 +451,5 @@ const Roles=(()=>{
   const a=/^['"\u2019\u201d)]?[ -]([\p{L}]+)/u.exec(after);
   return !!a&&heads.has(a[1].toLowerCase());
  }
- return {about,login,personal,measure,madeUp,sited,room,asset,formed,amount,environment:v=>environment.test(v),kindOfThing:key=>{const w=split(key).filter(x=>!shape.has(x)&&!number.has(x));return w.length>0&&label.has(w.at(-1))},labelled,machineCue,accountCue,actorCue,accessCue,state,port:v=>port.test(v)&&!/^(?:LPT|COM)-?\d{3,}$/.test(v)||/^(?:[shv]d|xvd)[a-z]\d{0,2}$/.test(v),field,object,fixed,settled,term,foreign,odd,file,strong:strongWord,weak:weakWord,seam,technical:technicalWord,everyday:w=>everyday.has(w),coded:v=>/^[a-z]{1,3}[\da-f]{4,8}-\d{1,3}$/i.test(v),accountLike,doubtful,nameLike,theme:v=>theme.has(v.toLowerCase())||NameThemes.has(v.toLowerCase()),split,user:w=>user.has(w),host:w=>host.has(w),identity:w=>user.has(w)?'USER':host.has(w)?'HOST':null,thing:w=>thing.has(w)||acts.has(w),pieces,word,certain};
+ return {fixture:w=>fixture.has(w)||area.has(w)||either.has(w),about,login,personal,measure,madeUp,sited,room,asset,formed,amount,environment:v=>environment.test(v),kindOfThing:key=>{const w=split(key).filter(x=>!shape.has(x)&&!number.has(x));return w.length>0&&label.has(w.at(-1))},labelled,machineCue,accountCue,actorCue,accessCue,state,port:v=>port.test(v)&&!/^(?:LPT|COM)-?\d{3,}$/.test(v)||/^(?:[shv]d|xvd)[a-z]\d{0,2}$/.test(v),field,object,fixed,settled,term,foreign,odd,file,strong:strongWord,weak:weakWord,seam,technical:technicalWord,everyday:w=>everyday.has(w),coded:v=>/^[a-z]{1,3}[\da-f]{4,8}-\d{1,3}$/i.test(v),accountLike,doubtful,nameLike,theme:v=>theme.has(v.toLowerCase())||NameThemes.has(v.toLowerCase()),split,user:w=>user.has(w),host:w=>host.has(w),identity:w=>user.has(w)?'USER':host.has(w)?'HOST':null,thing:w=>thing.has(w)||acts.has(w),pieces,word,certain};
 })();

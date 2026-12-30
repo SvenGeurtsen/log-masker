@@ -5,7 +5,7 @@ const Positions=(()=>{
  const particle=/^(?:van|de|der|den|het|ter|ten|te|el|al|von|la|le|di|da|'t)$/i;
  const token=/(?<![\p{L}\d_.@\\/$%&-])[\p{L}][\p{L}\d_-]*(?:\.[\p{L}\d_-]+)*(?![\p{L}\d_@\\]|\.[\p{L}\d]|\s?=(?!=)|["']\s*:)/gu;
  // Text that may be a name when its place asks for one.
- const fits=v=>v.length>1&&v.length<64&&!Lexicon.certain(v)&&!Roles.fixed(v)&&!Roles.port(v)&&!/^[A-Z]+(?:_[A-Z]+)+$/.test(v)&&!/\.(?:exe|dll|sys|log|txt|xml|json|csv|conf|cfg|sh|ps1|py|js|service|socket|timer)$/i.test(v);
+ const fits=v=>v.length>1&&v.length<64&&!Lexicon.certain(v)&&!Roles.fixed(v)&&!Roles.file(v)&&!Roles.term(v)&&!Roles.port(v)&&!/^[A-Z]+(?:_[A-Z]+)+$/.test(v)&&!/\.(?:exe|dll|sys|log|txt|xml|json|csv|conf|cfg|sh|ps1|py|js|service|socket|timer)$/i.test(v);
  function finder(spans){
   const list=spans.map(s=>[s.start,s.end]).sort((a,b)=>a[0]-b[0]);
   return (a,b)=>{let l=0,h=list.length;while(l<h){const m=(l+h)>>1;if(list[m][1]<=a)l=m+1;else h=m}return l<list.length&&list[l][0]<b};
@@ -45,7 +45,8 @@ const Positions=(()=>{
   return /\p{L}{2}/u.test(key)?key:null;
  }
  // Cells of rows with the same number of cells, per column. busy(a,b) skips known places.
- function columns(text,spans,fits,put){
+ // loose: for the final check one known value in a column is enough to doubt its numbers.
+ function columns(text,spans,fits,put,loose=false){
   const groups=new Map(),busy=finder(spans),types=new Map(spans.map(s=>[s.start,s]));
   for(const row of text.matchAll(/[^\r\n\u2028]+/g)){
    const line=row[0];if(line.length>4000)continue;
@@ -62,13 +63,15 @@ const Positions=(()=>{
     const known={};let filled=0;
     for(const r of rows){const c=r[k],s=c.v&&types.get(c.start);if(c.v)filled++;if(s&&s.end===c.start+c.v.length)known[s.type]=(known[s.type]||0)+1}
     const [type,n]=Object.entries(known).sort((a,b)=>b[1]-a[1])[0]||[];
-    if(!type||n<filled/4)continue;
+    if(!type||n<filled/4&&!(loose&&type==='USER'&&rows.length<200))continue;
+    const few=n<filled/4;
     // A column of rules or jobs with one wrong guess in it.
     if(rows.filter(r=>r[k].v&&Roles.object(r[k].v)&&/[-_.]/.test(r[k].v)).length>=n)continue;
     rows.forEach((r,i)=>{const c=r[k];
      // The first row can hold the names of the columns.
      if(!i&&(Roles.field(c.v)||r.filter(x=>Roles.field(x.v)).length>1))return;
      // Some employers number their accounts: a long number among names is one of them.
+     if(few&&!/^\d+$/.test(c.v))return;
      if(c.v&&(/^[\p{L}][\p{L}\d_.$-]*$/u.test(c.v)&&fits(c.v)||type==='USER'&&/^\d{4,9}$/.test(c.v)&&!Numbers.date(c.v))&&!busy(c.start,c.start+c.v.length))put(type,c.start,c.v)});
    }
   }
@@ -94,7 +97,7 @@ const Positions=(()=>{
   const spans=[...text.matchAll(/\[(HOST|FIREWALL|USER|PERSON)_\d+\]/g)].map(m=>({type:m[1]==='FIREWALL'?'HOST':m[1],start:m.index,end:m.index+m[0].length})),out=[];
   if(!spans.length)return out;
   const put=(type,start,v)=>out.push({type,start,end:start+v.length});
-  columns(text,spans,fits,put);phrases(text,spans,collect(text,spans,new Map()),fits,put);
+  columns(text,spans,fits,put,true);phrases(text,spans,collect(text,spans,new Map()),fits,put);
   return out;
  }
  function learn(docs,all,policy){

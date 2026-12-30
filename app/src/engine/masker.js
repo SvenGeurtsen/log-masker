@@ -275,6 +275,14 @@ const LogMasker = (() => {
             const parts=v.split(/[-_]/).filter(p=>/\p{L}{3}/u.test(p)),named=p=>Lexicon.name(p)||Surnames.has(p.toLowerCase());
             if(parts.length&&!parts.some(named)&&(/^\p{Lu}/u.test(v)?parts.some(p=>Lexicon.known(p)||Roles.strong(p.toLowerCase())||Roles.weak(p.toLowerCase())):parts.every(p=>Lexicon.known(p)||Roles.strong(p)||Roles.weak(p)||!!Roles.seam(p))&&!Roles.odd(v)&&!parts.some(p=>NameThemes.has(p))))return false;
           }
+          // RetourVenster30, TimeTabler: words of the vocabulary written together. And a word in lower
+          // case is no place, and only a person when it is a name.
+          if(!placeOf(before)&&/^[\p{L}\d._-]+$/u.test(v)&&['PERSON','ORG','LOCATION','IDENTIFIER','INCIDENT'].includes(c.type)){
+            const parts=v.split(/[-_.]|(?<=\p{Ll})(?=\p{Lu})|(?<=\p{L})(?=\d)/u).filter(p=>/\p{L}{3}/u.test(p)),named=p=>Lexicon.name(p)||GivenNames.has(p.toLowerCase())||Surnames.has(p.toLowerCase());
+            if(/^\p{Lu}\p{Ll}+\p{Lu}/u.test(v)&&parts.length>1&&!parts.some(named)&&parts.filter(p=>Lexicon.known(p)||Terms.strong(p.toLowerCase())).length>=parts.length/2&&!parts.some(p=>NameThemes.has(p.toLowerCase())))return false;
+            if(c.type==='INCIDENT'&&/[a-z]{4}/.test(v)||Roles.file(v))return false;
+            if(['PERSON','LOCATION'].includes(c.type)&&/^[a-z]{4,}$/.test(v)&&!parts.some(named)&&!Slots.kind(v)&&!(c.type==='PERSON'&&accountPlace.test(before)))return false;
+          }
           // Venturi-buis, Kalman filter, Merkle tree: a method or an instrument with the name of its inventor.
           if(['PERSON','ORG','LOCATION','IDENTIFIER','HOST'].includes(c.type)&&!placeOf(before)&&Terms.invention(v,after))return false;
           // Capitals and field names in a log are words of the log.

@@ -9,6 +9,10 @@ const SourceLayouts=(()=>{
  const word="(?:St\\.|\\p{Lu}\\.|\\p{Lu}[\\p{L}'’-]*)",name=word+"(?:[ ](?:(?:van|de|der|den|het|'t|ter|ten|te|el|al|von|la|le|di|da)[ ]){0,3}"+word+"){1,3}";
  const shape=t=>Roles.object(t)||Roles.port(t)?null:DeviceNames.kind(t);
  const label=text=>/^\[[A-Z0-9]+_/.test(text);
+ // Dutch and English nouns for something that happens or is counted: spoeling, facturatie.
+ const activity=/(?:ing|ingen|atie|aties|ment|heid|teit|schap|tion|ness|ity|aal|sel|getal|maand|week|dag|jaar|uur|lijn|lijst|stand|standen|waarde|waarden|graad|kosten|bedrag|omzet|saldo|totaal)$/;
+ // A given name, also one that English or Dutch uses for nothing else.
+ const given=w=>Lexicon.name(w)||GivenNames.has(w.toLowerCase());
 
  function facts(text,technical){
   for(const m of text.matchAll(new RegExp('"'+factKey+'"\\s*:\\s*(?:\\{\\s*"value"\\s*:\\s*)?"((?:[^"\\\\]|\\\\.)*)(?=")','gi')))technical(at(m,1),m.index+m[0].length);
@@ -131,12 +135,12 @@ const SourceLayouts=(()=>{
   run('PERSON',new RegExp('^\\[?\\d{1,2}[-/.]\\d{1,2}[-/.]\\d{2,4},? \\d{1,2}:\\d\\d(?::\\d\\d)?(?: [AP]M)?\\]?(?: -)? ('+name.replace('){1,3}','){0,3}')+')(?=: \\S)','gmu'),'Chat sender',v=>!Lexicon.certain(v));
   // first.last in running text, when neither part is a word that logs use.
   for(const m of text.matchAll(/(?<=^|[\s("'|;,<[=])([a-z]{3,})\.([a-z]{3,}(?:-[a-z]{3,})?)(?=[\s)"',;:!?|>\]&]|\.(?:\s|$)|$)/gm))
-   if(!isFact(m.index)&&!Roles.object(m[0])&&(!Lexicon.known(m[2])||Lexicon.name(m[1])&&!Lexicon.certain(m[2])&&!Roles.thing(m[2]))&&!Lexicon.certain(m[1])&&!Roles.thing(m[1])&&!DomainNames.real(m[0])&&!/^(?:exe|dll|sys|log|txt|xml|json|csv|conf|cfg|ini|zip|pdf|html?|php|jar|docx?|xlsx?|pptx?|odt|ods|rtf|md|eml|msg|png|jpe?g|gif|svg|bmp|tiff?|socket|timer|sock|yaml|yml|toml|lock|pid|tmp|bak|dat|msi|iso|img|vmdk|vhdx?|pem|crt|cer|pfx)$/.test(m[2]))value('USER',m.index,m[0],'Account name');
+   if(!isFact(m.index)&&!Roles.object(m[0])&&!Roles.file(m[0])&&!activity.test(m[1])&&!activity.test(m[2])&&!Terms.strong(m[2])&&(!Lexicon.known(m[2])||Lexicon.name(m[1])&&!Lexicon.certain(m[2])&&!Roles.thing(m[2]))&&!Lexicon.certain(m[1])&&!Roles.thing(m[1])&&!DomainNames.real(m[0])&&!/^(?:exe|dll|sys|log|txt|xml|json|csv|conf|cfg|ini|zip|pdf|html?|php|jar|docx?|xlsx?|pptx?|odt|ods|rtf|md|eml|msg|png|jpe?g|gif|svg|bmp|tiff?|socket|timer|sock|yaml|yml|toml|lock|pid|tmp|bak|dat|msi|iso|img|vmdk|vhdx?|pem|crt|cer|pfx)$/.test(m[2]))value('USER',m.index,m[0],'Account name');
   // The same with an underscore, when both parts are unknown to every dictionary here.
   for(const m of text.matchAll(/(?<![\w.@\\/$%&-])([a-z]{3,})_([a-z]{3,})(?![\w.@\\(-]|\s?=|["']\s*:)/g))
-   if(!isFact(m.index)&&!/^(?:tbl|stg|idx|dim|fct|fact|tmp|vw|usp|fk|pk|src|dst|raw|trg|seq|col|cfg|pkg)$/.test(m[1])&&[m[1],m[2]].every(w=>!Lexicon.known(w)&&!Roles.thing(w)&&!Roles.field(w)&&!Products.known(w))&&!Roles.object(m[0]))value('USER',m.index,m[0],'Account name');
+   if(!isFact(m.index)&&!/^(?:tbl|stg|idx|dim|fct|fact|tmp|vw|usp|fk|pk|src|dst|raw|trg|seq|col|cfg|pkg)$/.test(m[1])&&[m[1],m[2]].every(w=>!Lexicon.known(w)&&!Terms.strong(w)&&!Terms.weak(w)&&!activity.test(w)&&!Roles.thing(w)&&!Roles.field(w)&&!Products.known(w))&&!Roles.object(m[0]))value('USER',m.index,m[0],'Account name');
   // One letter and a surname: q_vermond.
-  for(const m of text.matchAll(/(?<![\w.@\\/$%&-])([a-z])_([a-z]{4,})(?![\w.@\\(-]|\s?=|["']\s*:)/g))if(!isFact(m.index)&&!Lexicon.known(m[2])&&!Roles.thing(m[2])&&!Roles.field(m[2])&&!Products.known(m[2]))value('USER',m.index,m[0],'Account name');
+  for(const m of text.matchAll(/(?<![\w.@\\/$%&-])([a-z])_([a-z]{4,})(?![\w.@\\(-]|\s?=|["']\s*:)/g))if(!isFact(m.index)&&!Lexicon.known(m[2])&&!Terms.strong(m[2])&&!activity.test(m[2])&&!Roles.thing(m[2])&&!Roles.field(m[2])&&!Products.known(m[2]))value('USER',m.index,m[0],'Account name');
   // A cell with two or three words that no dictionary holds, each with a capital: the name
   // of a person, or of an organization without a form.
   for(const row of text.matchAll(/[^\r\n\u2028]+/g)){
@@ -159,7 +163,7 @@ const SourceLayouts=(()=>{
    // In a sentence a given name that is no word tells the same: "owner Dos Santos, Evelien".
    for(const m of text.matchAll(new RegExp('(?<![\\p{L}\\d_.@\\\\/-]|, )((?:(?:van|de|der|den|ter|ten|Van|De|Der|Den|Ter|Ten|El|Al|Dos|Da|Di|Von|Mac)[ ]){0,3}\\p{Lu}[\\p{L}\'\u2019]{2,}(?:-\\p{Lu}[\\p{L}\'\u2019]+)?),[ ](\\p{Lu}\\p{Ll}+(?:-\\p{Lu}\\p{Ll}+)?)((?:[ ]'+small+'){0,3})(?![\\p{L}\\d]|,)','gu'))){
     const last=m[1].split(' ').at(-1);
-    if(Lexicon.name(m[2].split('-')[0])&&(Surnames.has(last.toLowerCase())||!Lexicon.known(last)&&!Lexicon.name(last))&&!Products.known(last)&&!Roles.field(last)&&!isFact(m.index)&&!/\p{Lu}[\p{L}'\u2019.-]*[ ]$/u.test(text.slice(Math.max(0,m.index-24),m.index))&&!/^[ ]\p{Lu}/u.test(text.slice(m.index+m[0].length,m.index+m[0].length+2)))value('PERSON',m.index,m[0],'Surname first');
+    if(given(m[2].split('-')[0])&&(Surnames.has(last.toLowerCase())||!Lexicon.known(last)&&!Lexicon.name(last))&&!Products.known(last)&&!Roles.field(last)&&!isFact(m.index)&&!/\p{Lu}[\p{L}'\u2019.-]*[ ]$/u.test(text.slice(Math.max(0,m.index-24),m.index))&&!/^[ ]\p{Lu}/u.test(text.slice(m.index+m[0].length,m.index+m[0].length+2)))value('PERSON',m.index,m[0],'Surname first');
    }
    // With initials the form is clear enough anywhere: "volgens Berg, M.J. van den".
    for(const m of text.matchAll(new RegExp('(?<![\\p{L}\\d_.@\\\\/-])((?:(?:'+part+'|'+small+')[ ]){0,3}'+part+'),[ ]((?:\\p{Lu}\\.[ -]?){0,4}\\p{Lu}\\.(?:[ ]'+small+'(?![\\p{L}\\d]))*)(?![\\p{L}\\d])','gu'))){
@@ -197,6 +201,8 @@ const SourceLayouts=(()=>{
    if(!Lexicon.name(m[1])){full.lastIndex=m.index+m[1].length;continue}
    if((m[2]!==last||!Lexicon.known(last))&&!Products.known(last)&&!isFact(m.index))value('PERSON',m.index,m[0],'Known first name');
   }
+  // VERMOND Quirine, DEN BOER Mila: the family name in capitals.
+  for(const m of text.matchAll(/(?<![\p{L}\d_.@\\/-])((?:(?:VAN|DE|DER|DEN|TEN|TER|EL|AL|IN|'T|LA|LE|DOS|DA|DI) ){0,3}\p{Lu}[\p{Lu}'\u2019-]{2,}) (\p{Lu}\p{Ll}{1,14})((?: (?:van|de|der|den|ten|ter|el|al|in|'t|uit|la|le|dos|da|di)){0,3})(?![\p{L}\d_@\\/-])/gu)){const last=m[1].split(' ').at(-1);if(given(m[2])&&!isFact(m.index)&&!Lexicon.certain(last)&&!Products.known(last)&&!Terms.strong(last.toLowerCase())&&!Roles.thing(last.toLowerCase()))value('PERSON',m.index,m[0],'Surname first')}
   // Names that need no support from the words around them: a machine that says its role and
   // place, and an account that is made of the name of a person.
   for(const m of text.matchAll(/(?<![\w.@%&?-])[A-Za-z][\w-]*(?:\.[a-z][\w-]*)*(?![\w@\\(-]|\.\w|\s?=(?!=)|["']\s*:)/g)){
@@ -371,7 +377,7 @@ const SourceLayouts=(()=>{
   for(const m of text.matchAll(/(?<=[\w)\]] @ )([A-Za-z][\w-]*(?:\.[\w-]+)*)(?![\w=])/g))if(Roles.nameLike(m[1])&&!Roles.fixed(m[1])&&!Roles.port(m[1])&&!Lexicon.certain(m[1]))value('HOST',m.index,m[1],'Device in text');
   for(const m of text.matchAll(/\b(?:VM|vm|guest) ([A-Za-z][\w-]*) on (?:host )?([A-Za-z][\w-]*)(?![\w=])/g))if(!Lexicon.certain(m[1])&&!Lexicon.certain(m[2])&&!Roles.thing(m[2])){value('HOST',m.index+m[0].indexOf(m[1],2),m[1],'Virtual machine');value('HOST',at(m,2),m[2],'Virtual machine')}
   // A machine with its site behind a dot: gw8.del.
-  for(const m of text.matchAll(/(?<![\w.@\\/$%&=-])((?:gw|sw|fw|ap|dc|fs|db|app|web|mail|mx|dns|ns|ntp|vpn|proxy|lb|stor|nas|esx|hv|kube|node|edge|core|print|prt|srv|ci|build|log|mon|relay|bastion|jump)\d{1,3}\.[a-z]{2,4}\d?)(?=[\s)\]"',;:!?|]|\.(?:\s|$)|$)/g))if(!isFact(m.index)&&!/\.(?:exe|dll|log|txt|xml|json|csv|conf|cfg|sh|py|js|zip|gz|img|iso|vmdk|vhdx?|yml|tmp|bak|dat|service|pid)$/.test(m[1]))value('HOST',m.index,m[1],'Device name');
+  for(const m of text.matchAll(/(?<![\w.@\\/$%&=-])((?:gw|sw|fw|ap|dc|fs|db|app|acc|spine|leaf|agg|dist|pe|ce|cr|rr|bng|olt|rtr|web|mail|mx|dns|ns|ntp|vpn|proxy|lb|stor|nas|esx|hv|kube|node|edge|core|print|prt|srv|ci|build|log|mon|relay|bastion|jump)\d{1,3}\.[a-z]{2,4}\d?)(?=[\s)\]"',;:!?|]|\.(?:\s|$)|$)/g))if(!isFact(m.index)&&!/\.(?:exe|dll|log|txt|xml|json|csv|conf|cfg|sh|py|js|zip|gz|img|iso|vmdk|vhdx?|yml|tmp|bak|dat|service|pid)$/.test(m[1]))value('HOST',m.index,m[1],'Device name');
   // Names people give to devices: letters that are no word, joined to a number or a role.
   for(const m of text.matchAll(/(?<![\w.@\\/$%&=?:-])[A-Za-z][\w-]{3,39}(?![\w@\\]|\.\w|-\w|\s*[=:]|["']\s*:)/g)){const k=shape(m[0]);if(!k||isFact(m.index)||!DeviceNames.strong(m[0])&&Roles.labelled(text.slice(Math.max(0,m.index-48),m.index),text.slice(m.index+m[0].length,m.index+m[0].length+24)))continue;if(k==='host')value('HOST',m.index,m[0],'Device name');else if(k==='account')value('USER',m.index,m[0],'Account name')}
 

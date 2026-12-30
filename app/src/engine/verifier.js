@@ -72,7 +72,7 @@ const OutputVerifier=(()=>{
    if(!v||label.test(text.slice(start,end))||label.test(v)||/^(?:REDACTED|[A-Z0-9]+_(?:IP)?\d{3,})/.test(v))return;
    if(level!=='critical'&&names.length&&inNames(start))return;
    // A name that is built from words of computing names a rule, a job, a metric or a file.
-   if(level==='medium'&&(/^[\w.-]+$/.test(v)&&Roles.term(v)||inHead(start)&&!/\d/.test(v)))return;
+   if(level==='medium'&&(/^[\w.-]+$/.test(v)&&Roles.term(v)&&!Slots.service(v)||inHead(start)&&!/\d/.test(v)))return;
    out.push({level,type,start,end});
   };
   const each=(level,type,re,test)=>{for(const m of text.matchAll(re)){const v=m[1]??m[0],end=m.index+m[0].length;if(!test||test(v,m))add(level,type,end-v.length,end)}};
@@ -196,7 +196,7 @@ const OutputVerifier=(()=>{
   for(const m of text.matchAll(/(?<![\w.@\\/$%&=-])([a-zA-Z]{4,14})-\d{2,3}(?![\w@\\-]|\.\w)/g))if(!Lexicon.certain(m[1])&&!Roles.thing(m[1])&&!Roles.object(m[0])&&!Roles.field(m[1])&&!Products.known(m[1])&&!fact(m.index)&&!Roles.port(m[0])&&!Roles.labelled(text.slice(Math.max(0,m.index-48),m.index),text.slice(m.index+m[0].length,m.index+m[0].length+24)))add('medium','Possible device name',m.index,m.index+m[0].length);
   // Two everyday words that no log uses, joined by a hyphen: quiet-harbour.
   for(const m of text.matchAll(/(?<![\w.@\\/$%&=-])([a-z]{3,14})-([a-z]{3,14})(?![\w@\\-]|\.\w|\s*[=(])/g)){
-   const usual=w=>Lexicon.certain(w)||Roles.thing(w)||Roles.field(w)||Products.known(w)||/^(?:well|read|follow|sign|built|third|end|non|pre|post|self|full|half|high|low|long|short|real|run|multi|single|cross|semi|anti|auto|back|front|left|right|top|hard|soft|cold|hot|stand|check|time|party|only|wide|side|based|free|less|like|proof|friendly|known|aware|safe|new|old|big|small|one|two|three|first|second|last|next|near|far|deep|fast|slow|early|late|same|day|night|work|home|life|way|man|out|off|over|under|down|through|away|hand|eye|face|head|foot|step|line|point|part|half)$/.test(w)||/(?:ed|ing|ly)$/.test(w);
+   const usual=w=>Lexicon.certain(w)||Roles.thing(w)||Roles.field(w)&&!Roles.host(w)||Products.known(w)||/^(?:well|read|follow|sign|built|third|end|non|pre|post|self|full|half|high|low|long|short|real|run|multi|single|cross|semi|anti|auto|back|front|left|right|top|hard|soft|cold|hot|stand|check|time|party|only|wide|side|based|free|less|like|proof|friendly|known|aware|safe|new|old|big|small|one|two|three|first|second|last|next|near|far|deep|fast|slow|early|late|same|day|night|work|home|life|way|man|out|off|over|under|down|through|away|hand|eye|face|head|foot|step|line|point|part|half)$/.test(w)||/(?:ed|ing|ly)$/.test(w);
    if((NameThemes.has(m[1])||NameThemes.has(m[2])||/^(?:rood|rode|blauwe|groene|gele|witte|zwarte|grijze|bruine|oude|jonge|stille|snelle|trage|kleine|grote|wilde|warme|koude|zachte|harde|lange|korte|hoge|lage|vrolijke|gouden|zilveren|donkere|lichte|dappere|slimme)$/.test(m[1]))&&!usual(m[1])&&!usual(m[2])&&!fact(m.index)&&!Roles.object(m[0])&&!Roles.labelled(text.slice(Math.max(0,m.index-48),m.index),text.slice(m.index+m[0].length,m.index+m[0].length+24)))add('medium','Possible device name',m.index,m.index+m[0].length);
   }
   // Short codes that mix letters and digits, such as nk4-p8t and k4tm7w.
@@ -207,7 +207,8 @@ const OutputVerifier=(()=>{
   for(const f0 of named)for(const f of (/^[\w.-]+(?:, ?[\w.-]+){1,5}$/.test(f0.value.trim())&&!f0.cell?[...f0.value.matchAll(/[\w.-]+/g)].map(x=>({...f0,value:x[0],start:f0.start+x.index,loose:false})):[f0])){
    // A number in a field for a person, or a long one in a field that nobody knows.
    const digits=f.value.trim(),name=f.owner||f.key,about=(r=>r?.neutral?null:r)(Roles.about(name));
-   if(/^\d{3,12}$/.test(digits)&&!Numbers.date(digits)&&(about?.type==='USER'?!KnownSource.counted(name):(Roles.about(name)?.either&&digits.length>4&&digits.length<10)||!about&&digits.length>4&&digits.length<10&&Roles.personal(name)&&!f.inner)){const at=f.start+f.value.indexOf(digits);add('medium','Possible account number',at,at+digits.length);continue}
+   if(/^\d{3,12}$/.test(digits)&&!Numbers.date(digits)&&(about?.type==='USER'?!KnownSource.counted(name)||/uid$/i.test(name)&&digits.length>4&&digits.length<9:(Roles.about(name)?.either&&digits.length>4&&(digits.length<10||digits[0]==='0'))||!about&&digits.length>4&&digits.length<10&&Roles.personal(name)&&!f.inner)){const at=f.start+f.value.indexOf(digits);add('medium','Possible account number',at,at+digits.length);continue}
+   if(about?.type==='USER'&&about.strong&&Slots.service(digits)&&!Roles.file(digits)){const at=f.start+f.value.indexOf(digits);add('high','Readable identity field',at,at+digits.length);continue}
    const role=about,v=f.value.trim(),first=(/^[^\s,;()[\]]+/.exec(v)||[''])[0].replace(/[.:]+$/,''),start=f.start+f.value.indexOf(v);
    if(!first||v[0]==='['||/[\\/=<>{}]/.test(first)||/^[\da-f-]{24,}$/i.test(first)||f.loose&&first.length<v.length&&!/[\d-]/.test(first))continue;
    if(role?.type&&['USER','HOST'].includes(role.type)){
@@ -225,6 +226,10 @@ const OutputVerifier=(()=>{
   each('high','Domain name',/\(\d{1,2}\)([a-z\d-]{2,63})(?=\(\d{1,2}\)[a-z]{2,}\(0\))/gi,v=>!/^(?:microsoft|windows|windowsupdate|google|office|live|akamai|digicert)$/i.test(v));
   for(const h of Positions.hints(text))if(/^\d+$/.test(text.slice(h.start,h.end))||Slots.kind(text.slice(h.start,h.end)))add('medium',h.type==='USER'?'Possible account name':'Possible device name',h.start,h.end);
 
+  // An adjective and a thing, joined as people and systems do it to get a name: rusty-anvil.
+  for(const m of text.matchAll(/(?<![\w.@\\/$%&=-])(?:[a-z]{3,}(?:[-_][a-z]{3,}){1,2}|[A-Z][a-z]{2,}[A-Z][a-z]{2,})\d{0,4}(?![\w@\\(-]|\.\w|\s?=(?!=)|["']\s*:)/g))if(MadeUpPairs.has(m[0])&&!fact(m.index)&&!Roles.labelled(text.slice(Math.max(0,m.index-48),m.index),text.slice(m.index+m[0].length,m.index+m[0].length+24)))add('medium','Possible device name',m.index,m.index+m[0].length);
+  // A given name with a capital in front of another word with one.
+  for(const m of text.matchAll(/(?<![\p{L}\d_.@\\/-])(\p{Lu}\p{Ll}{2,14})(?:-\p{Lu}\p{Ll}+)? (?:(?:van|de|der|den|ter|ten|el|al|von|la|le|di|da|dos) ){0,3}\p{Lu}\p{Ll}[\p{L}'\u2019-]+(?![\p{L}\d_@\\/]|\.\w)/gu))if(GivenNames.has(m[1].toLowerCase())&&!fact(m.index)&&!Lexicon.certain(m[1])&&!m[0].split(' ').slice(1).every(w=>Lexicon.certain(w)||Products.certain(w)||Terms.strong(w.toLowerCase())))add('medium','Possible person name',m.index,m.index+m[0].length);
   // What stands in the place of an account or a machine, next to the values that were masked.
   {const spans=[...text.matchAll(/\[([A-Z0-9]+?)_(?:IP)?\d{3,}\]/g)].map(m=>({start:m.index,end:m.index+m[0].length,type:/^NET\d/.test(m[1])?'IP':m[1]}));
    for(const f of Slots.find(text,spans))if(f.sure||!fact(f.start))add('medium',f.type==='HOST'?'Possible device name':/^\d+$/.test(text.slice(f.start,f.end))?'Possible account number':'Possible account name',f.start,f.end)}

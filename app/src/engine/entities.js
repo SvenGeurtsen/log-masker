@@ -105,7 +105,7 @@ const Entities=(()=>{
   }));
   docs.forEach((text,i)=>{
    const spans=all[i],found=[],heads=Fields.headsWithin(text);let at=0;
-   if(numbers.size)for(const m of text.matchAll(/(?<![\w.@\\/$%&+-])\d{5,7}(?![\w@\\/%-]|[.,:]\d)/g))if(numbers.has(m[0])&&Slots.single(text,m.index,m.index+m[0].length))found.push({type:'USER',start:m.index,end:m.index+m[0].length});
+   if(numbers.size)for(const m of text.matchAll(/(?<![\w.@\\/$%&+-])\d{5,7}(?![\w@\\/%-]|[.,:]\d)/g))if(numbers.has(m[0])&&Slots.single(text,m.index,m.index+m[0].length))found.push({type:'USER',start:m.index,end:m.index+m[0].length,number:true});
    if(single.size||exact.size)for(const m of text.matchAll(/[\p{L}\d_$-]+(?:\.[\p{L}\d_$-]+)*/gu)){
     const take=(v,start)=>{const t=single.get(low(v))||exact.get(v);if(t)found.push({type:t,start,end:start+v.length});return !!t};
     if(take(m[0],m.index)||!m[0].includes('.'))continue;
@@ -117,7 +117,7 @@ const Entities=(()=>{
     while(at<spans.length&&spans[at].end<=f.start)at++;
     if(spans[at]?.start<f.end||added.at(-1)?.end>f.start||heads.length&&heads.some(h=>h[0]<f.end&&h[1]>f.start))continue;
     const before=text[f.start-1]||'',after=text.slice(f.end,f.end+3);
-    if(/[\p{L}\d_@[]/u.test(before)||/^(?:[\p{L}\d_@]|\s?[=:](?!\d)|"\s?:)/u.test(after)||policy.keep?.(text.slice(f.start,f.end)))continue;
+    if((f.number?/[\p{L}\d_@]/u:/[\p{L}\d_@[]/u).test(before)||/^(?:[\p{L}\d_@]|\s?[=:](?!\d)|"\s?:)/u.test(after)||policy.keep?.(text.slice(f.start,f.end)))continue;
     added.push({...f,field:'Repeated identity'});
    }
    if(added.length)all[i]=spans.concat(added).sort((a,b)=>a.start-b.start);

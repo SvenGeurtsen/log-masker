@@ -66,7 +66,7 @@ const NameThemes=(()=>{
 // Given names in lower case, as people use them for an account. Names that are a common word
 // as well, such as mark and rose, are left out.
 const GivenNames=(()=>{
- const words=new Set(`aad aart abby abe ada ady aida aldo alec alfie ali alia alina allie alma alva aly amir amos amy ana andre andy anil anita anja anka anna ans anya arend arie arlo armin arne artie arun asa asha asif astrid ate
+ const words=new Set(`agnieszka alexander annelies annemarie arjan babette barend bernadette carolien catharina christiaan christina cornelia corinne daphne diederik dominique elisabeth esmeralda evelien everdien floortje florian frederique gabriela gerard gerardus giacomo gerlinde godfried hanneke hubert jacoba jacqueline jeanette johanneke jozef katharina leendert liesbeth lisette madelief magda margaretha marianne marijke marleen martijn mathilde maurits monique natasja nicole patricia philippine reinier roderick rosemarie rutger sebastiaan stefanie suzanne theodoor valentijn veronique wendeline wilhelmina willemien wendy yolanda aad aart abby abe ada ady aida aldo alec alfie ali alia alina allie alma alva aly amir amos amy ana andre andy anil anita anja anka anna ans anya arend arie arlo armin arne artie arun asa asha asif astrid ate
   auke aya ayla azra baba basil bauke bea becky bella benji benny beno bep bert bess beth bets betsy bette bianca bilal bob bodil bogdan bonne boris brent brett brit britt bruno buddy caleb camila candy cara carla
   carlo carol cas cassie cato cecil cees celia chad chen cher chico chloe cindy ciro claire clara cleo cliff clive cobi cody cokky colin connor cor cora corey corry cyril cyrus dado dalia damian dana dani danny
   dario darren dave david dawid dean debby dela denis denise dev devi dex diana dido diego dies dieuw dik dina dino dirk dixie donna dora dorian doris doug douwe dre duncan dylan eamon edda eddie eddy edgar edith
@@ -93,6 +93,21 @@ const GivenNames=(()=>{
   umar uwe vadim valerie vanya vasco veerle velma vera vesna vicky victor vidar vijay viktor vince vincent viola vito vlad volker wade wally walter wanda warren wayne wendy wiebe wieke wies wil wilbur willeke
   willem willy wilma wineke winnie wobbe wolf wubbo xavi xenia yael yan yana yann yannis yara yaron yasin yasmin yde ymke yorick yosef yuri yvo yvon yvonne zach zahra zane zara zeki zelda ziad zita zola zora zwaan`.split(/\s+/));
  return {has:w=>words.has(w)};
+})();
+
+// Names of two words as some systems and people make them up: an adjective and a thing, such
+// as rusty-anvil or blauwe-stoel. An adjective in front of a word of computing says nothing.
+const MadeUpPairs=(()=>{
+ const english=new Set(`agile amber ancient arctic autumn azure bashful bitter blissful blooming bold brave breezy bright brisk bronze bubbly bumpy busy calm careful cheerful chilly clever cloudy coastal copper coral cosmic cosy cozy crimson crisp crooked curious curly cute dapper daring dark dawn delicate distant dizzy dreamy dry dusky dusty eager early ebony elegant emerald epic faint fair faithful fancy fearless feisty fierce flat floral fluffy flying foggy fond forest fragrant frosty frozen fuzzy gentle giant giddy glad gloomy glossy glowing golden graceful grand grumpy hairy handsome happy hardy hasty hazy hidden hollow honest humble hungry icy idle indigo iron ivory jade jazzy jolly jovial joyful keen kind lazy leafy little lively lofty lonely loud loving lucky lunar magenta marble maroon mellow merry mighty misty modest mossy muddy mustard mystic narrow neat nimble noble noisy northern oaken odd olive orange pale peaceful pearl pink plain playful plucky plush polar polished polite proud purple quaint quick quiet quirky rapid restless ripe roaring rocky rolling rosy rough royal ruby rugged rustic rusty salty sandy sapphire scarlet shaggy shady sharp shiny shy silent silky silly silver sleepy sleek slender smoky smooth snappy snowy snug soft solar sour southern sparkling speedy spicy spiky spotted sprightly spry stark starry steady steep stoic stony stormy stout striped strong sturdy subtle sunny swift tall tame tawny teal tender thirsty tidy timid tiny tranquil tropical twilight upbeat velvet verdant vibrant violet vivid wandering warm wavy weathered western whimsical whispering wild windy winter wise witty wooden woolly yellow young zany zealous zesty`.split(/\s+/)),
+  dutch=new Set(`blauwe rode groene gele witte zwarte grijze bruine paarse oranje roze gouden zilveren koperen ijzeren houten stenen glazen fluwelen wollen oude jonge nieuwe kleine grote dikke dunne lange korte hoge lage brede smalle ronde platte scheve kromme rechte warme koude hete natte droge gladde ruwe zachte harde stille luide snelle trage vlugge wilde tamme rustige vrolijke boze blije dappere slimme domme stoere sterke zwakke trotse eenzame verloren vergeten vliegende dansende slapende zingende lachende gebroken gevlochten bonte vale bleke donkere lichte heldere mistige zonnige winderige besneeuwde bevroren zoete zoute zure bittere pittige frisse luie ijverige handige keurige deftige vreemde rare gekke`.split(/\s+/));
+ const memory=new Map();
+ function has(v){
+  let r=memory.get(v);if(r!==undefined)return r;
+  const w=v.split(/[-_]|(?<=[a-z])(?=[A-Z])/),l=w.map(x=>x.replace(/\d+$/,'').toLowerCase());
+  r=w.length>1&&w.length<4&&/^[A-Za-z]+(?:[-_][A-Za-z]+){0,2}\d{0,4}$/.test(v)&&(english.has(l[0])||dutch.has(l[0]))&&l.slice(1).every(x=>x.length>2&&!Terms.strong(x)&&!Terms.weak(x)&&!Roles.technical(x)&&!Roles.thing(x)&&!Lexicon.certain(x)&&!Products.known(x)&&!/(?:ing|ion|ment|ness|ity|er|or|ed)$/.test(x)||NameThemes.has(x)||x.length>2&&Roles.fixture(x));
+  if(memory.size<20000)memory.set(v,r);return r;
+ }
+ return {has};
 })();
 
 // Common family names without spaces and diacritics. Accounts are made from them: an

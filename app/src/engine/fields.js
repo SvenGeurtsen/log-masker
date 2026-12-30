@@ -95,6 +95,8 @@ const Fields=(()=>{
      // An unquoted value ends at a separator. After a tight "=" it is one word.
      const tight=m[2]==='='||close&&m[2]===':',rest=m[5];loose=!tight;tight1=m[2]==='=';
      value=tight?(wide?/^(?:(?!>>)[^;|])+/:/^[^\s"',;|&\])}>]+/).exec(rest)?.[0].trimEnd()||'':/^[^|;\t\])}>"]*?(?=\s{2,}|\s*[|;\t\])}>"]|,\s|\s+[\w.-]+=|\s+[A-Z][\w/-]*(?: [A-Z][\w/-]*){0,3}:\s|\s*$)/.exec(rest)?.[0]??rest;
+     // operator_name=Quirine Vermond next=1: a full name without quotes, up to the next field.
+     if(tight&&!wide&&/^\p{Lu}\p{Ll}/u.test(value)){const full=/^\p{Lu}\p{Ll}[\p{L}'\u2019-]*(?: (?:van|de|der|den|ter|ten|el|al|von|la|le|di|da|dos)){0,3}(?: \p{Lu}[\p{L}'\u2019-]+){1,2}(?=\s+[\w.-]+=|\s*$)/u.exec(rest);if(full&&(r=>r?.type==='USER'||r?.type==='PERSON'||/name|naam/i.test(key))(Roles.about(key)))value=full[0]}
      start=row.index+m.index+m[0].length-rest.length;
      // "annotations: deployed-by: mbos": the value is a field of its own.
      if(!tight&&/^[\w.-]+(?: [\w.-]+){0,2}:\s/.test(rest)){pair.lastIndex=m.index+m[0].length-rest.length;continue}
