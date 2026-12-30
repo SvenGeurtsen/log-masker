@@ -108,7 +108,7 @@ const OutputVerifier=(()=>{
    if(text[m.index-1]==='['&&/^[A-Z0-9]+_(?:IP)?\d{3,}$/.test(m[0]))continue;
    const kind=shaped(m[0]),end=m.index+m[0].length;
    // An account prefix says enough, also in a field about something else.
-   if(!kind||!/^(?:svc|adm|sa|ext)[-_.][a-z]/i.test(m[0])&&(Roles.object(m[0])||Roles.port(m[0])||fact(m.index))||/^\s*(?:=|"\s*:)/.test(text.slice(end,end+8))||Roles.labelled(text.slice(Math.max(0,m.index-48),m.index),text.slice(end,end+24)))continue;
+   if(!kind||!/^(?:svc|adm|sa|ext)[-_.][a-z]/i.test(m[0])&&(Roles.taglike(m[0])||Roles.object(m[0])||Roles.port(m[0])||fact(m.index))||/^\s*(?:=|"\s*:)/.test(text.slice(end,end+8))||Roles.labelled(text.slice(Math.max(0,m.index-48),m.index),text.slice(end,end+24)))continue;
    add('medium',kind==='host'?'Possible device name':'Possible account name',m.index,end);
   }
   // A machine keeps the form of its name, also in a field about something else.
@@ -132,7 +132,7 @@ const OutputVerifier=(()=>{
   // The form of a name in a place that says nothing about it, while its words do not belong
   // to the vocabulary of logs. Nobody but the reader can decide what it is.
   for(const m of text.matchAll(/(?<![\w.@\\/$%&=?-])[A-Za-z]\w*(?:[-_]\w+)*(?![\w@\\(-]|\.\w|\s?=(?!=)|["']\s*:)/g))
-   if(!/^[A-Z\d]+_(?:IP)?\d{3,}$/.test(m[0])&&(Roles.doubtful(m[0])||Roles.odd(m[0]))&&Slots.kind(m[0])&&!fact(m.index)&&!Roles.labelled(text.slice(Math.max(0,m.index-48),m.index),text.slice(m.index+m[0].length,m.index+m[0].length+24)))add('medium',Roles.accountLike(m[0])?'Possible account name':'Possible device name',m.index,m.index+m[0].length);
+   if(!/^[A-Z\d]+_(?:IP)?\d{3,}$/.test(m[0])&&(Roles.doubtful(m[0])||Roles.odd(m[0]))&&Slots.kind(m[0])&&!Roles.taglike(m[0])&&!fact(m.index)&&!Roles.labelled(text.slice(Math.max(0,m.index-48),m.index),text.slice(m.index+m[0].length,m.index+m[0].length+24)))add('medium',Roles.accountLike(m[0])?'Possible account name':'Possible device name',m.index,m.index+m[0].length);
   // A word that people like to give to machines, or an account made from a family name. A log
   // has no other use for them. Behind an article it is an ordinary word.
   for(const m of text.matchAll(/(?<![\w.@\\/$%&-])(?:[a-z]{4,16}|[A-Z]{4,16})(?![\w@\\(-]|\.\w|\s?=(?!=)|["']\s*:)/g)){
@@ -226,6 +226,8 @@ const OutputVerifier=(()=>{
   each('high','Domain name',/\(\d{1,2}\)([a-z\d-]{2,63})(?=\(\d{1,2}\)[a-z]{2,}\(0\))/gi,v=>!/^(?:microsoft|windows|windowsupdate|google|office|live|akamai|digicert)$/i.test(v));
   for(const h of Positions.hints(text))if(/^\d+$/.test(text.slice(h.start,h.end))||Slots.kind(text.slice(h.start,h.end)))add('medium',h.type==='USER'?'Possible account name':'Possible device name',h.start,h.end);
 
+  // A form that somebody made up for a machine or an account, wherever it stands.
+  for(const m of text.matchAll(/(?<![\w.@\\/$%&-])[A-Za-z][\w-]*(?:\.\d{2,3}[\w-]*)?(?![\w@\\(-]|\.\w|\s?=(?!=)|["']\s*:)/g))if(/\d/.test(m[0])&&!/^[A-Z\d]+_(?:IP)?\d{3,}$/.test(m[0])&&Roles.formed(m[0])&&!fact(m.index)&&!Roles.labelled(text.slice(Math.max(0,m.index-48),m.index),text.slice(m.index+m[0].length,m.index+m[0].length+24)))add('medium','Possible device name',m.index,m.index+m[0].length);
   // An adjective and a thing, joined as people and systems do it to get a name: rusty-anvil.
   for(const m of text.matchAll(/(?<![\w.@\\/$%&=-])(?:[a-z]{3,}(?:[-_][a-z]{3,}){1,2}|[A-Z][a-z]{2,}[A-Z][a-z]{2,})\d{0,4}(?![\w@\\(-]|\.\w|\s?=(?!=)|["']\s*:)/g))if(MadeUpPairs.has(m[0])&&!fact(m.index)&&!Roles.labelled(text.slice(Math.max(0,m.index-48),m.index),text.slice(m.index+m[0].length,m.index+m[0].length+24)))add('medium','Possible device name',m.index,m.index+m[0].length);
   // A given name with a capital in front of another word with one.

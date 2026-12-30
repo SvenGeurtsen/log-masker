@@ -136,7 +136,7 @@ const Slots=(()=>{
    // 1. handed over to X, toegewezen aan X.
    if(/^(?:to|aan|naar)$/.test(cue)){
     let g=-1;for(let j=b-1;j>=0&&j>=b-5&&g<0;j--){if(list[j].sign&&!/^["')\]]$/.test(list[j].v))break;if(given.has(list[j].w))g=j}
-    if(g>=0&&(known||what!=='pair')){put(t,'USER',known,'given');continue}
+    if(g>=0&&(known||what!=='pair')){put(t,'USER',known||what==='word'&&!IC.isWord(t.w),'given');continue}
    }
    // A list goes on: "assigned to 704188 en 704199".
    if(/^(?:en|and|of|or|&)$/.test(cue)&&known&&p2&&(p2.type==='USER'||p2.taken==='USER')){put(t,'USER',true,'list');continue}
@@ -208,6 +208,8 @@ const Slots=(()=>{
   const alone=cells.filter(c=>c.length===1&&!c[0].type&&!c[0].sign&&!c[0].glued).map(c=>c[0]),long=alone.filter(t=>kind(t.v)==='num');
   // The last word of a short cell, when its form leaves no doubt: "rack 9 larkspur_sw5".
   for(const c of cells)if(cut&&c.length>1&&c.length<4){const t=c.at(-1);if(!t.type&&!t.sign&&!t.glued&&Roles.formed(t.v)&&types.size>1)put(t,'HOST',true,'cell-form')}
+  // "tech kvermond", "chauffeur 704188 afgemeld": a word for someone and that person.
+  for(const c of cells)if(c.length>1&&c.length<4&&!c[0].type&&Roles.user(c[0].w||'')&&!/^(?:account|admin|uid|id|pas|ack|staff|personeel)$/.test(c[0].w)){const t=c[1];if(!t.type&&!t.sign&&!t.glued&&(kind(t.v)||service(t.v)))put(t,'USER',people.has(kind(t.v)),'cell-role')}
   const user=types.has('USER'),host=types.has('HOST'),table=!!cut||tabs>1;
   for(const t of alone){
    const what=kind(t.v);if(!what)continue;
@@ -218,6 +220,26 @@ const Slots=(()=>{
    if(what==='code'&&!Roles.formed(t.v)&&!Roles.asset(t.v)&&!Roles.odd(t.v)||what==='pair'&&!t.v.split('-').some(w=>Roles.theme(w)))continue;
    if((what==='code'||what==='person')&&(table||what==='person'||Roles.formed(t.v))){put(t,what==='person'||user===false&&host?'USER':'HOST',types.size+forms>1&&(what==='person'||Roles.formed(t.v)||Roles.asset(t.v)||types.size>1&&Roles.odd(t.v)),'cell-'+what);continue}
    if(table&&(!user||!host))put(t,what==='pair'||what==='theme'||user?'HOST':'USER',false,'cell-'+what);
+  }
+  if(table)expect(cells,types,put);
+ }
+ // A record with an address, a person or a time but without a machine: the cell that looks most
+ // like one. At most one per line, for the final check.
+ const thingLike=v=>{
+  if(v.length<3||v.length>32||Roles.file(v)||Roles.term(v)||Products.known(v)||Roles.port(v)||DomainNames.real(v))return 0;
+  if(/^[A-Z]{2,6}-?\d{1,5}$/.test(v)||/^[A-Z]\d{1,2}-\d{2,3}$/.test(v))return Lexicon.certain(v.replace(/[-\d]+$/,''))?0:2;
+  const w=v.toLowerCase().split(/[-_.]|(?<=[a-z])(?=\d)/).filter(p=>/^[a-z]{2,}$/.test(p));
+  if(!w.length||!/^[a-z][a-z\d]*(?:[-_][a-z\d]+)*$/.test(v))return 0;
+  const things=w.filter(x=>Roles.fixture(x)||NameThemes.has(x)).length,strong=w.filter(x=>Terms.strong(x)||Roles.technical(x)||Lexicon.certain(x)&&!Roles.fixture(x)).length;
+  if(things)return strong>1?0:/[-_\d]/.test(v)?3-strong:2;
+  return strong?0:/[-_]/.test(v)||/\d/.test(v)?2:kind(v)?1:0;
+ };
+ function expect(cells,types,put){
+  const stamp=c=>/^\d{4}-?\d\d-?\d\d|\d:\d\d|^\d\d?[-/.]\d\d?[-/.]\d{4}/.test(c.map(t=>t.v||'').join('')),one=c=>c.length===1&&!c[0].type&&!c[0].sign&&!c[0].glued?c[0]:null;
+  if(!types.has('HOST')){
+   let best=null,score=1;
+   cells.forEach((c,i)=>{const t=one(c);if(!t)return;let n=thingLike(t.v);if(!n)return;const near=i&&cells[i-1].some(x=>/^(?:IP|MAC|USER)$/.test(x.type||''))||cells[i+1]?.some(x=>/^(?:IP|MAC|USER)$/.test(x.type||''));if(near)n+=.6;if(i&&stamp(cells[i-1])||!i)n+=.5;if(i===cells.length-1)n-=.5;if(n>score){score=n;best=t}});
+   if(best&&score>=2)put(best,'HOST',false,'expected');
   }
  }
  // A long number in running text that nothing explains. Used by the final judgement of a log.

@@ -186,7 +186,7 @@ const SourceLayouts=(()=>{
   field('HOST','Configuration item|CI|Affected (?:host|device|system|CI)|Computer|Device|Hostname|Configuratie-?item|Apparaat|Systeem|Werkplek');
 
   // Legal forms that follow the name of an organization.
-  for(const m of text.matchAll(/(?<![\p{L}\d_-])((?:\p{Lu}[\p{L}&'\u2019-]+[ ]){1,4})(B\.V\.|N\.V\.|b\.v\.|n\.v\.|Sp\. z o\.o\.|& Zn\.|& Zonen|U\.A\.|V\.O\.F\.|C\.V\.|S\.A\.|BV|NV|VOF|BVBA|VZW|Ltd|LLC|LLP|Inc|PLC|Pty|Corp|GmbH|AG|KG|AB|A\/S|ApS|Oyj?|SARL|SRL|SpA|Stichting)(?![\p{L}\d])/gu)){
+  for(const m of text.matchAll(/(?<![\p{L}\d_-])((?:\p{Lu}[\p{L}&'\u2019-]+[ ]){1,4})(B\.V\.|N\.V\.|b\.v\.|n\.v\.|Sp\. z o\.o\.|& Zn\.|& Zonen|U\.A\.|V\.O\.F\.|C\.V\.|S\.A\.|BV|NV|VOF|BVBA|VZW|S\.p\.A\.|S\.r\.l\.|s\.r\.o\.|d\.o\.o\.|z\.o\.o\.|Kft\.?|SAS|ASA|AS|Ltd|LLC|LLP|Inc|PLC|Pty|Corp|GmbH|AG|KG|AB|A\/S|ApS|Oyj?|SARL|SRL|SpA|Stichting)(?![\p{L}\d])/gu)){
    const words=m[1].trim().split(' ');let skip=0;
    while(skip<words.length-1&&(Lexicon.certain(words[0+skip])||/^(?:Offerte|Factuur|Invoice|Quote|Order|Namens|Klant|Customer|Voor|Bij|Van|For|From|At|The|De|Het|Naam|Name)$/i.test(words[skip])))skip++;
    const cutoff=words.slice(0,skip).join(' ').length+(skip?1:0);if(skip===words.length-1&&Lexicon.certain(words[skip])||/^(?:Stichting|Namens)$/.test(words[skip])||m[2]==='Stichting'&&words.length-skip<2)continue;value('ORG',m.index+cutoff,m[0].slice(cutoff).replace(/(?<=\p{L}{3})\.$/u,''),'Legal form');
@@ -242,6 +242,8 @@ const SourceLayouts=(()=>{
    if(!IdentityRules.genericUser(m[1]))value('USER',m.index,m[1],'Session');
    if(!m[2].includes('_')&&!Roles.strong(m[2])&&!Lexicon.certain(m[2])&&!/^\d+$/.test(m[2]))value('HOST',m.index+m[1].length+1,m[2],'Session');
   }
+  // Port of Larkspur, City of Larkspur.
+  for(const m of text.matchAll(/(?<![\p{L}\d_.@\\/-])(?:Port|City|Town|County|Borough|Municipality|Bank|Museum|Friends|College|Archdiocese|Diocese|State|Province) of (?:the )?\p{Lu}\p{Ll}[\p{L}'\u2019-]+(?: \p{Lu}\p{Ll}[\p{L}'\u2019-]+)?(?![\p{L}\d_])/gu)){const last=m[0].split(' ').at(-1);if(!Lexicon.certain(last)&&!Roles.thing(last.toLowerCase())&&!Terms.strong(last.toLowerCase()))value('ORG',m.index,m[0],'Organization form')}
   // Forms of organizations that are always followed by their own name.
   run('ORG',new RegExp("\\b((?:Gemeente|Provincie|Stichting|Vereniging|Waterschap|Ministerie van|Universiteit(?: van)?|University of|Hogeschool|Ziekenhuis|Zorggroep|Drukkerij|Notariskantoor|Basisschool|Co[öo]peratie|\\p{Lu}\\p{Ll}+(?:bedrijf|onderneming|maatschappij|vereniging|cooperatie|groep|kantoor|handel|centrum|stichting|school|kwekerij|makelaardij|transport|advies|techniek|bouw|zorg|kliniek|winkel|fabriek|drukkerij|bakkerij|slagerij|apotheek|praktijk))[ ]"+name.replace('){1,3}','){0,3}')+')','gu'),'Organization form');
   // Two to four words with a capital of which the last one names a kind of organization.
@@ -330,6 +332,8 @@ const SourceLayouts=(()=>{
   for(const m of text.matchAll(/(?<![\w.\/@\\:-])([A-Za-z][\w-]*):\d{2,5}(?![\d:.])/g))if(!isFact(m.index)&&Roles.nameLike(m[1])&&/[\d-]/.test(m[1])&&!Roles.fixed(m[1])&&!Roles.port(m[1]))value('HOST',m.index,m[1],'Name with a port');
   // Actions on a machine: "please do not reboot maple25".
   places('HOST','\\b(?:[Rr]eboot|[Bb]ounce|[Ii]solate|[Ii]soleer|[Rr]eimage|[Ww]ipe|[Hh]erinstalleer)',v=>/[\d-]/.test(v)&&Roles.nameLike(v)&&!Roles.fixed(v)&&!Roles.port(v),'Device in text');
+  // cron writes the account between brackets: crond[211]: (kvermond) CMD.
+  for(const m of text.matchAll(/\bcrond?\[\d+\]: ?\(([\w.$-]{2,64})\)/gi))value('USER',m.index+m[0].length-1-m[1].length,m[1],'Crontab');
   // System crontab: five time fields, the account, the command. The output of who.
   for(const m of text.matchAll(/^(?:[\d*\/,-]+[ \t]+){5}([a-z_][\w.-]{1,31})(?=[ \t]+(?:\/|test |\[|cd |sh |bash |python|php|node ))/gm))value('USER',at(m,1),m[1],'Crontab');
   for(const m of text.matchAll(/^([A-Za-z_][\w.-]{0,31})(?=[ \t]+(?:pts\/\d+|tty\d+|console|:\d+)[ \t]+(?:\d{4}-\d\d|\w{3} ))/gm))value('USER',m.index,m[1],'Session list');
@@ -370,7 +374,7 @@ const SourceLayouts=(()=>{
   // A machine with an underscore in front of its domain: larkspur_sw5.vermond.example.
   for(const m of text.matchAll(/(?<![\w@.\/\\-])([a-z][a-z\d]*(?:[-_][a-z\d]+)*_[a-z\d-]+)\.((?:[a-z\d](?:[a-z\d-]*[a-z\d])?\.)+[a-z]{2,12})(?![\w-]|\.\w)/g))if(DomainNames.real(m[2])&&!Roles.file(m[0])&&(m[2].includes('.')&&/\.(?:com|net|org|nl|be|de|eu|uk|lan|local|corp|internal|intern|intra|test|example|home|cloud|io)$/.test(m[2]))){value('HOST',m.index,m[1],'Device name');value('DOMAIN',m.index+m[1].length+1,m[2],'Domain name')}
   // The code of a room or a floor, which is also the name of the screen or the lock in it.
-  for(const m of text.matchAll(/(?<![\w.@\\/$%&#§-])[A-Z]{1,3}-?\d{0,2}\.\d{2,3}[a-z]?(?![\w%-]|\.\w)/g))if(Roles.room(m[0])&&!isFact(m.index)&&!/(?:version|versie|firmware|release|build|model|type|artikel|article|section|paragraaf|formulier|form|sku|v\.?|nr\.?|rev)[ :=]{1,3}["']?$/i.test(text.slice(Math.max(0,m.index-16),m.index)))value('HOST',m.index,m[0],'Device name');
+  for(const m of text.matchAll(/(?<![\w.@\\/$%&#§-])[A-Z]{1,3}-?\d{0,2}\.\d{2,3}(?:[a-z]|-[A-Za-z]{2,10}\d{0,2})?(?![\w%-]|\.\w)/g))if(Roles.room(m[0])&&!isFact(m.index)&&!/(?:version|versie|firmware|release|build|model|type|artikel|article|section|paragraaf|formulier|form|sku|v\.?|nr\.?|rev)[ :=]{1,3}["']?$/i.test(text.slice(Math.max(0,m.index-16),m.index)))value('HOST',m.index,m[0],'Device name');
   // Serial numbers of HP that start with a digit.
   for(const m of text.matchAll(/(?<![\w.@\\/$%&-])5C[DG][A-Z\d]{6,8}(?![\w-]|\.\w)/g))if(!isFact(m.index))value('HOST',m.index,m[0],'Device name');
   // "job @ maple" and "VM maple on oak".
