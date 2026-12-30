@@ -427,7 +427,8 @@ const LogMasker = (() => {
     for(const f of Slots.find(text,solid(matches)))if(f.sure&&!inEventField(f.start,f.end))record({type:f.type,start:f.start,end:f.end,field:'Place in the line'});
     matches.sort((a,b)=>a.start-b.start||b.end-a.end);
     // The name of a column is no value. A credential or a term of the reviewer stays masked.
-    const heads=Fields.heads(text);
+    // Also when the table is packed in JSON or in a cell of another table.
+    const heads=[...Fields.heads(text),...Fields.headsWithin(original)].sort((x,y)=>x[0]-y[0]||x[1]-y[1]);
     if(heads.length){let h=0;for(let i=0;i<matches.length;i++){const m=matches[i];while(h<heads.length&&heads[h][1]<=m.start)h++;if(h<heads.length&&heads[h][0]<m.end&&!['SECRET','CUSTOM','CLIENT'].includes(m.type)&&(m.start>=heads[h][0]||m.end<=heads[h][1]))m.drop=true}}
     const spans = [];
     const protectedFields = schema.protectedSpans.sort((a,b) => a.start-b.start);

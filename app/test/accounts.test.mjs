@@ -73,3 +73,16 @@ test('the names of columns stay as they are, whatever they are called',()=>{
   const text='Quirine Vermond\tq.vermond\tvelvet-harp-61\tVlierzoom Advies BV\nMila Bos\tm.bos\tvelvet-harp-62\tVlierzoom Advies BV',{r}=view(text)
   for(const v of ['Vermond','q.vermond','velvet-harp-61','Vlierzoom'])assert.ok(!r.text.includes(v),r.text)
 })
+test('names of columns stay readable with every separator, in every order and in every packing',()=>{
+  const cell={Owner:'Mila Vermond',CreatedBy:'704188',Host:'velvet-harp-61',Company:'Vlierzoom Advies BV',Process:'delay-limit.ini'},names=Object.keys(cell)
+  const packs={plain:[t=>t,t=>t],json:[t=>JSON.stringify({event:t}),t=>JSON.parse(t).event],nested:[t=>JSON.stringify({body:JSON.stringify({event:t,ok:true})}),t=>JSON.parse(JSON.parse(t).body).event],cell:[t=>'code,detail\r\nOK,"'+t+'"',t=>t.slice(17,-1)],deep:[t=>JSON.stringify({a:JSON.stringify({body:JSON.stringify({event:t})})}),t=>JSON.parse(JSON.parse(JSON.parse(t).a).body).event]}
+  for(let k=0;k<names.length;k++){
+    const order=[...names.slice(k),...names.slice(0,k)]
+    for(const sep of [',',';','\t','|'])for(const [how,[pack,open]] of Object.entries(packs)){
+      const text=order.join(sep)+'\n'+order.map(n=>cell[n]).join(sep),whole=pack(text),{r}=view(whole)
+      assert.equal(open(r.text).split('\n')[0],order.join(sep),how+' '+JSON.stringify(sep))
+      for(const n of ['Owner','CreatedBy','Host','Company'])assert.ok(!r.text.includes(cell[n]),how+' '+n+' '+r.text)
+      back(whole,r)
+    }
+  }
+})

@@ -3,7 +3,7 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-IFZoYO0ktSZI7h3VnLqUkPTU6epn10QcgVpF35kSf6M=' 'sha256-1s0hefoRdSg+TjMafre8KZ5i3iROIk91nVWPH864VW8=' 'sha256-r0HcqXYd/BjhH1U9yCnqsXfWHep3hDfPnovmj1KKZtE=' 'sha256-KM5raSI9M47TE8dT94f27dYTP3HzufOh4D8wHwmaXwM=' 'sha256-yRpxrovcikfPYuX8tmsqYwiKn3U/8WH2JDk9Lcc8wsI=' 'sha256-HvGin83AjotSeWsV+2dNKpX+jF+LzMh4dhsYkqjn/hQ=' 'sha256-NeibtXFyzjUi7PWQ4ApIX+FDjNnwpNyEil1dI5gQIYw=' 'sha256-tjwIzQu2ZVMwsLRcckY/L14GPVZADyKUvEw2NvmKxaU=' 'sha256-JAXO/lcClIrzQKYOH9BohlGcn46LW1xAlNDBDuSq6BM=' 'sha256-8C8hT21Zzdj9KZBzWdg+PmD1S3GaCUrvHGbULv7yc9U='; style-src 'sha256-Y+gmjO2QBJa27zQ+sp1okNmhDZHKWytd40dYIa6NEBw='; connect-src 'self'; worker-src blob:; form-action 'none'; base-uri 'none'; object-src 'none'">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-IFZoYO0ktSZI7h3VnLqUkPTU6epn10QcgVpF35kSf6M=' 'sha256-1s0hefoRdSg+TjMafre8KZ5i3iROIk91nVWPH864VW8=' 'sha256-r0HcqXYd/BjhH1U9yCnqsXfWHep3hDfPnovmj1KKZtE=' 'sha256-KM5raSI9M47TE8dT94f27dYTP3HzufOh4D8wHwmaXwM=' 'sha256-yRpxrovcikfPYuX8tmsqYwiKn3U/8WH2JDk9Lcc8wsI=' 'sha256-HvGin83AjotSeWsV+2dNKpX+jF+LzMh4dhsYkqjn/hQ=' 'sha256-NeibtXFyzjUi7PWQ4ApIX+FDjNnwpNyEil1dI5gQIYw=' 'sha256-klRjupmeyBFPGe/LzXXUJU6lh8w4VghS2gooHr4KtR4=' 'sha256-JAXO/lcClIrzQKYOH9BohlGcn46LW1xAlNDBDuSq6BM=' 'sha256-8C8hT21Zzdj9KZBzWdg+PmD1S3GaCUrvHGbULv7yc9U='; style-src 'sha256-Y+gmjO2QBJa27zQ+sp1okNmhDZHKWytd40dYIa6NEBw='; connect-src 'self'; worker-src blob:; form-action 'none'; base-uri 'none'; object-src 'none'">
   <title>Log Masker · v14.2.3</title>
   <style>
 * { box-sizing: border-box }
@@ -9020,7 +9020,8 @@ const LogMasker = (() => {
     for(const f of Slots.find(text,solid(matches)))if(f.sure&&!inEventField(f.start,f.end))record({type:f.type,start:f.start,end:f.end,field:'Place in the line'});
     matches.sort((a,b)=>a.start-b.start||b.end-a.end);
     // The name of a column is no value. A credential or a term of the reviewer stays masked.
-    const heads=Fields.heads(text);
+    // Also when the table is packed in JSON or in a cell of another table.
+    const heads=[...Fields.heads(text),...Fields.headsWithin(original)].sort((x,y)=>x[0]-y[0]||x[1]-y[1]);
     if(heads.length){let h=0;for(let i=0;i<matches.length;i++){const m=matches[i];while(h<heads.length&&heads[h][1]<=m.start)h++;if(h<heads.length&&heads[h][0]<m.end&&!['SECRET','CUSTOM','CLIENT'].includes(m.type)&&(m.start>=heads[h][0]||m.end<=heads[h][1]))m.drop=true}}
     const spans = [];
     const protectedFields = schema.protectedSpans.sort((a,b) => a.start-b.start);
