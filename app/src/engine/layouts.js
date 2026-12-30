@@ -360,7 +360,7 @@ const SourceLayouts=(()=>{
   // "maple-12: gereed" at the start of a line or a list item.
   for(const m of text.matchAll(/^[ \t]*(?:[-*\u2022][ ]+)?([A-Za-z][\w-]{2,40})(?=: \S)/gm))if(shape(m[1])==='host'&&!Roles.field(m[1]))value('HOST',at(m,1),m[1],'Device name');
   // //maple/share, and the account in front of a machine or a database: mbos@maple.
-  for(const m of text.matchAll(/(?<=^|[\s"'(])\/\/([A-Za-z][\w-]*(?:\.[\w-]+)*)(?=\/[\w$])/gm))if(!Lexicon.certain(m[1]))value('HOST',at(m,1),m[1],'Share');
+  for(const m of text.matchAll(/(?<=^|[\s"'(=])\/\/([A-Za-z][\w-]*(?:\.[\w-]+)*)(?=\/[\w$])/gm))if(!Lexicon.certain(m[1]))value('HOST',at(m,1),m[1],'Share');
   for(const m of text.matchAll(/(?<![\w.%+@\/-])([A-Za-z][\w.-]{1,62})@([A-Za-z][\w-]{1,62})(?![\w-]|\.\w|@)/g)){
    if(isFact(m.index))continue;
    if(!Lexicon.certain(m[1])&&!Roles.thing(m[1])&&!Products.known(m[1]))value('USER',m.index,m[1],'Session');if(Roles.nameLike(m[2])&&/[\d-]/.test(m[2])&&!Roles.fixed(m[2]))value('HOST',at(m,2),m[2],'Session');

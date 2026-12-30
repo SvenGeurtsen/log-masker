@@ -16,6 +16,8 @@ const Fields=(()=>{
    const base=m.index+m[0].lastIndexOf(m[3]);
    for(const x of m[3].matchAll(/"((?:[^"\\]|\\.)*)"/g))visit({key:member(m[1]),value:x[1],start:base+x.index+1});
   }
+  // {"name":"borrower","value":"x"}: the name of the field is a value itself.
+  for(const m of text.matchAll(/"(?:name|naam|key|field|label|attribute|param|property)"\s*:\s*"([^"\\\r\n]{2,48})"\s*,\s*"(?:value|val|content|waarde)"\s*:\s*(?:"((?:[^"\\]|\\.)*)"|(\d{4,18})(?=\s*[,}]))/g)){const v=m[2]??m[3];plain({key:m[1],value:v,start:m.index+m[0].length-v.length-(m[2]!==undefined?1:0),...(m[3]&&{number:true})})}
   // A list of numbers: "present":[704188,58123].
   for(const m of text.matchAll(/"([^"\\\r\n]{2,64})"\s*:\s*\[((?:\s*(?:\d{4,18}|"\d{4,18}")\s*,?){1,200})\s*\]/g)){
    const base=m.index+m[0].lastIndexOf(m[2]);for(const x of m[2].matchAll(/(?<!")\b\d{4,18}\b(?!")/g))visit({key:member(m[1]),value:x[0],start:base+x.index,number:true});
@@ -123,7 +125,11 @@ const Fields=(()=>{
    if(/\s-{1,2}[A-Za-z]/.test(line))for(const m of line.matchAll(/(?<=\s)-{1,2}([A-Za-z][\w-]{2,30})[ =]["']?([^\s"'-][^\s"']*)/g))visit({key:m[1]==='as'?'run as':m[1].replace(/^(host|node|user|server|computer)s$/i,'$1'),value:m[2],start:row.index+m.index+m[0].length-m[2].length,option:true});
   }
  }
- function each(text,visit){json(text,visit);xml(text,visit);pairs(text,visit);labelled(text,visit)}
+ // ?terminal=x&cashier=y in an address.
+ function query(text,visit){
+  if(text.includes('='))for(const m of text.matchAll(/(?<=[?&])([A-Za-z][\w.-]{1,40})=([^&\s"'<>#]{1,200})(?=[&\s"'<>#]|$)/g))visit({key:m[1],value:m[2],start:m.index+m[0].length-m[2].length,tight:true});
+ }
+ function each(text,visit){json(text,visit);xml(text,visit);pairs(text,visit);labelled(text,visit);query(text,visit)}
  // Cells below a header, for the final check. The header has at least one column whose
  // name is known, and the next row has as many cells. named gets the columns of a header.
  function table(text,visit,named){
@@ -138,6 +144,9 @@ const Fields=(()=>{
    }
   }
   let header=null;
+  // Names that nobody knows can be a header as well: single words without digits above a row
+  // that holds numbers, dates or masked values.
+  const above=(names,line,sep)=>names.length>2&&names.every(n=>/^[\p{L}][\p{L}_ .-]{1,30}$/u.test(n)&&n.split(' ').length<4)&&names.some(n=>Roles.field(n))&&!names.some(n=>GivenNames.has(n.split(' ')[0].toLowerCase()))&&line!==undefined&&(r=>r.length===names.length&&r.filter(c=>/\d|\[[A-Z]+_|@/.test(c[1])).length>=names.length/3)(cut(line,sep));
   const cut=(line,sep)=>{
    if(sep==='  ')return [...line.matchAll(/\S+(?: \S+)*/g)].map(x=>[x.index,x[0]]);
    let at=0,rows=[];const re=sep===','||sep===';'?new RegExp('(?:^|'+sep+')(?:"((?:[^"]|"")*)"|([^'+sep+']*))','g'):null;
@@ -145,7 +154,8 @@ const Fields=(()=>{
    else for(const c of line.split(sep)){const q=/^"[^"]*"$/.test(c)?1:0;rows.push([at+q,q?c.slice(1,-1):c]);at+=c.length+1}
    return sep==='|'&&/^\s*\|.*\|\s*$/.test(line)?rows.slice(1,-1):rows;
   };
-  for(const m of text.matchAll(/[^\r\n\u2028]+/g)){
+  const lines=[...text.matchAll(/[^\r\n\u2028]+/g)];
+  for(const [at,m] of lines.entries()){
    const line=m[0];if(line.length>4000){header=null;continue}
    if(/^[\s|:+-]*-{2,}[\s|:+-]*$/.test(line))continue;
    if(header){
@@ -157,7 +167,7 @@ const Fields=(()=>{
    for(const sep of ['\t','|',';','~','^',',','  ']){
     if(!line.includes(sep))continue;
     const cells=cut(line,sep),names=cells.map(c=>c[1].trim());
-    if(names.length<2||names.length<3&&!names.every(n=>Roles.field(n))||!names.every(n=>/^[\p{L}_][\p{L}\d_ ./()#-]{0,47}$/u.test(n))||new Set(names).size!==names.length||names.filter(n=>Roles.field(n)).length<Math.min(2,names.length/2))continue;
+    if(names.length<2||names.length<3&&!names.every(n=>Roles.field(n))||!names.every(n=>/^[\p{L}_][\p{L}\d_ ./()#-]{0,47}$/u.test(n))||new Set(names).size!==names.length||names.filter(n=>Roles.field(n)).length<Math.min(2,names.length/2)&&!above(names,lines[at+1]?.[0],sep))continue;
     header={sep,names};if(named)cells.forEach(([i,v],k)=>named({key:names[k],start:m.index+i+v.indexOf(names[k])}));break;
    }
   }

@@ -10,7 +10,7 @@ const Slots=(()=>{
   toegewezen toegekend toebedeeld uitgegeven uitgereikt uitgeleend geleend verstrekt overgedragen overhandigd afgegeven gegeven teruggegeven doorgegeven doorgezet doorgestuurd doorverbonden gestuurd verstuurd verzonden gemeld gerapporteerd geescaleerd gedelegeerd verhuurd afgeleverd geleverd teruggebracht overgezet overgeschreven overgeboekt toevertrouwd aangeboden verleend uitbesteed voorgelegd teruggestuurd`);
  // What a person does. Behind these words stands what it was done with, or a particle.
  const acts=set(`signed logged clocked badged checked tapped punched took takes gave gives left leaves came comes went goes wrote writes said says asked asks wants called calls reported reports requested requests entered enters joined joins submitted submits approved approves rejected rejects relieved relieves confirmed confirms acknowledged acknowledges denied denies accepted accepts claimed claims opened opens closed closes returned returns handed hands picked picks collected collects borrowed borrows uploaded uploads downloaded downloads edited edits changed changes released releases started starts stopped stops ran runs created creates deleted deletes removed removes renamed renames scanned scans printed prints reviewed reviews finished finishes completed completes cancelled cancels ordered orders booked books paid pays sold sells moved moves reset resets unlocked unlocks swapped swaps replaced replaces noted notes answered answers forgot lost found brought brings returned tried tries needs has had does did
-  tekende tekent meldde meldt belde belt logde logt opende opent sloot sluit startte start stopte stopt bevestigde bevestigt keurde keurt vroeg vraagt nam neemt gaf geeft leverde levert wijzigde wijzigt verwijderde verwijdert maakte maakt voegde voegt registreerde registreert scande scant printte print accepteerde accepteert weigerde weigert annuleerde annuleert controleerde controleert paste past zette zet kwam komt ging gaat haalde haalt bracht brengt checkte checkt vertrok vertrekt stuurde stuurt heeft had leende leent boekte boekt verwerkte draagt droeg rondde rondt schreef schrijft reageerde reageert wil mag moet kon kan bestelde bestelt betaalde betaalt vond vindt verloor plaatste plaatst verplaatste legde legt ruilde ruilt pakt pakte mist miste wacht wachtte wachten kwamen staat stond deed doet werkte nam vergat probeerde probeert`);
+  tekende tekent meldde meldt belde belt logde logt opende opent sloot sluit startte start stopte stopt bevestigde bevestigt keurde keurt vroeg vraagt nam neemt gaf geeft leverde levert wijzigde wijzigt verwijderde verwijdert maakte maakt voegde voegt registreerde registreert scande scant printte print accepteerde accepteert weigerde weigert annuleerde annuleert controleerde controleert paste past zette zet kwam komt ging gaat haalde haalt bracht brengt checkte checkt vertrok vertrekt stuurde stuurt heeft had leende leent boekte boekt verwerkte draagt droeg rondde rondt schreef schrijft reageerde reageert wil mag moet kon kan bestelde bestelt betaalde betaalt vond vindt verloor plaatste plaatst verplaatste legde legt exported exports imported imports copied copies granted grants revoked revokes restored restores merged merges pushed pushes pulled pulls corrected corrects mounted mounts enabled enables disabled disables deployed deploys rolled rolls exporteerde exporteert importeerde importeert kopieerde kopieert ruilde ruilt pakt pakte mist miste wacht wachtte wachten kwamen staat stond deed doet werkte nam vergat probeerde probeert`);
  // Words that can also say what was done to a number of things: "704188 imported from x".
  const passive=/(?:ed|en|wn|nt|ld|id|ught)$/,particle=set('in out on off up over af uit aan op toe mee terug door');
  // Someone undergoes something, and a preposition or an arrow follows.
@@ -69,11 +69,15 @@ const Slots=(()=>{
   // hoeksma88, evelien61: a family name or a given name with a number.
   {const m=/^([a-z]{3,})\d{1,4}$/.exec(v);if(m&&(Surnames.has(m[1])&&!Lexicon.certain(m[1])||Lexicon.name(m[1])))return 'person'}
   if(/^[A-Z\d]+(?:_[A-Z\d]+)+$/.test(v)&&!DeviceNames.kind(v)||/^[A-Z]{3,}\d{1,2}$/.test(v)&&(Lexicon.certain(v.replace(/\d+$/,''))||Roles.technical(v.replace(/\d+$/,'').toLowerCase())))return '';
+  {const m=/^([a-z]{3,})[-_]\d{1,4}$/.exec(v);if(m&&(GivenNames.has(m[1])||Lexicon.name(m[1])))return 'person'}
+  if(/^[a-z]{1,3}[-_]\d{4}$/.test(v)&&!Roles.fixed(v)&&!/^(?:v|x|p|q|r|w|wk|kw|fy|cy|h|mt|po|so|nr|no|id)[-_](?:19|20)\d\d$/.test(v)&&!Terms.strong(v.replace(/[-_].*/,'')))return 'code';
   if(/\d/.test(v))return Roles.asset(v)||Roles.odd(v)||Roles.doubtful(v)&&!Roles.fixed(v)||DeviceNames.kind(v)&&!Roles.object(v)?'code':'';
   if(Surnames.personal(v)||Surnames.account(v))return 'person';
   if(/^[a-z]{3,}-[a-z]{3,}$/.test(v))return Roles.foreign(v)&&!Roles.fixed(v)?'pair':'';
   if(!/^(?:[a-z]{3,15}|[A-Z]{4,15})$/.test(v))return '';
   const w=v.toLowerCase();
+  // milav, LARSV: a given name with the first letter of the family name, also in capitals.
+  if(w.length>4&&!IC.isWord(w)&&!Lexicon.known(w)&&!Terms.strong(w)&&(x=>x.length>3&&(GivenNames.has(x)||Lexicon.name(x)))(w.slice(0,-1))||/^[A-Z]/.test(v)&&Surnames.account(w))return 'person';
   if(/^[a-z]/.test(v)&&GivenNames.has(w)&&!Roles.thing(w)&&!Lexicon.certain(w))return 'person';
   if(idiom.has(w)||Lexicon.certain(w)||Lexicon.small(w)||Roles.thing(w)||Roles.technical(w)||Roles.everyday(w)||Roles.field(w)||Terms.strong(w)||Terms.weak(w)||!IC.isWord(w)&&(Roles.seam(w)||Lexicon.compound(w))||acts.has(w)||given.has(w)||undergo.has(w)||spot.has(w)||join.has(w)||unit.test(w))return '';
   if(Lexicon.name(w)&&!IC.isWord(w)||/^[a-z]/.test(v)&&GivenNames.has(w))return 'person';
@@ -81,9 +85,9 @@ const Slots=(()=>{
   return Roles.theme(w)?'theme':'word';
  }
  const people=new Set(['num','code','person']);
- // The account of a program: bot-intake, run_replica, svc_larkspur. A job can be called like
+ // The account of a program: bot-planning, run_backup, svc_larkspur. A job can be called like
  // that as well, so the place has to ask for an account.
- const service=v=>/^(?:bot|svc|srv|run|fn|rpa|adm|admin|acct|beh|beheer|usr|sa|dienst|robot|tech|app|batch|api|sys|team|shop|loc|fac|ext|gast|guest|sync|cron|auto)[-_.][a-z][a-z\d]{2,}(?:[-_.][a-z\d]+)?$/.test(v)&&!Roles.file(v)&&!Products.known(v)&&!DomainNames.real(v);
+ const service=v=>/^(?:bot|svc|srv|run|fn|rpa|adm|admin|acct|beh|beheer|usr|sa|dienst|robot|tech|app|batch|api|sys|team|shop|loc|fac|ext|gast|guest|sync|cron|auto|ops|int)[-_.][a-z][a-z\d]{2,}(?:[-_.][a-z\d]+)?$/.test(v)&&!Roles.file(v)&&!Products.known(v)&&!DomainNames.real(v);
 
  // find(text, spans): spans are the masked values in their order.
  function find(text,spans){
@@ -127,6 +131,10 @@ const Slots=(()=>{
    const form=kind(t.v),what=(!form||form==='pair')&&service(t.v)?'service':form;if(!what)continue;
    const n1=list[i+1],n2=list[i+2];let b=i-1,colon=false;while(b>=0&&list[b].sign&&opens.test(list[b].v)&&b>i-3){colon||=list[b].v===':';b--}
    const p1=list[b],p2=list[b-1],cue=p1&&!p1.sign?p1.w||'':'',next=n1&&!n1.sign?n1.w||'':'',ended=!n1||n1.sign&&!/^[-/%*+=]$/.test(n1.v);
+   // "[09:14] 704188: the scanner is slow": who says something.
+   if(i>0&&i<6&&n1?.v===':'&&text[n1.e]===' '&&(people.has(what)||what==='word'&&!IC.isWord(t.w))&&list.slice(0,i).every(x=>x.sign||/^\d{1,2}:\d\d(?::\d\d)?$|^\d{4}-\d\d-\d\d/.test(x.v||''))&&list.slice(0,i).some(x=>/\d:\d\d/.test(x.v||''))){put(t,'USER',true,'chat');continue}
+   // "Wachtwoord opnieuw ingesteld voor 704188".
+   if(/^(?:for|voor|van|of)$/.test(cue)&&(what==='num'||what==='code'||what==='person')&&(ended||join.has(next))&&list.slice(Math.max(0,b-8),b).some(x=>/^(?:wachtwoord|password|passwd|toegangspas|mailbox|postvak|aanmelding|login|logon|sessie|session|badge|pincode|account)$/.test(x.w||''))){put(t,'USER',true,'access');continue}
    const reached=/^(?:to|aan|naar|by|door)$/.test(cue);
    if(what==='num'&&((reached?measured:unit).test(next)&&!acts.has(next)||n1?.sign&&/^[%/*]$/.test(n1.v)))continue;
    const known=people.has(what);
@@ -157,18 +165,22 @@ const Slots=(()=>{
    if(/^(?:for|voor)$/.test(cue)&&/^(?:from|vanaf|on|op)$/.test(next)&&/^(?:IP|HOST)$/.test(n2?.type||'')&&/^(?:session|sessie|opened|closed|login|logon|geopend|gesloten|password|wachtwoord)$/.test(list.slice(Math.max(0,b-3),b).map(x=>x.w||'').find(w=>/^(?:session|sessie|opened|closed|login|logon|geopend|gesloten|password|wachtwoord)$/.test(w))||'')&&what!=='pair'){put(t,'USER',known||!IC.isWord(t.w),'session');continue}
    // Medewerker kvb: a short word behind a word for someone.
    if(/^(?:medewerker|gebruiker|employee|operator|user|collega|account)$/.test(cue)&&!colon&&what==='word'&&!IC.isWord(t.w)&&labelled){put(t,'USER',false,'role');continue}
+   // Mila Vermond (X): the account of that person.
+   if(list[i-1]?.v==='('&&list[i-2]?.type==='PERSON'&&n1?.v===')'&&(known||what==='word'||what==='theme')){put(t,'USER',true,'owner');continue}
+   // Logged for X, registered to X.
+   if(/^(?:for|voor|to|aan|op)$/.test(cue)&&/^(?:logged|registered|geregistreerd|gelogd|reserved|gereserveerd|booked|geboekt|held|bewaard)$/.test(p2?.w||'')&&(known||what==='word'&&!IC.isWord(t.w))){put(t,'USER',known,'given');continue}
    // 3. signed in as X, inloggen als X.
    if(/^(?:as|als)$/.test(cue)&&p2&&/^(?:in|on|aan|inloggen|aanmelden|ingelogd|aangemeld|login|logon|run|running|runs|gestart|draait|loopt|started|connected|verbonden|authenticated|known|bekend|geregistreerd|registered|systeem|system)$/.test(p2.w||'')){put(t,'USER',true,'as');continue}
    // 4. X signed off, X tekende af: at the start of a clause.
-   const first=b<0||p1.sign||!p1.type&&!p1.sign&&kind(p1.v||'')==='code'&&/^(?:aangemeld|afgemeld|ingelogd|uitgelogd)$/.test(next)||/^(?:HOST|IP|MAC|ORG)$/.test(p1.type||'')||/^\d{1,2}[.:]\d\d$|^\d{4}-\d\d/.test(p1.v||'')||colon;
+   const first=b<0||p1.sign||/^(?:INFO|WARN|WARNING|ERROR|NOTICE|DEBUG|AUDIT|TRACE|FATAL)$/.test(p1.v||'')||!p1.type&&!p1.sign&&kind(p1.v||'')==='code'&&/^(?:aangemeld|afgemeld|ingelogd|uitgelogd)$/.test(next)||/^(?:HOST|IP|MAC|ORG)$/.test(p1.type||'')||/^\d{1,2}[.:]\d\d$|^\d{4}-\d\d/.test(p1.v||'')||colon;
    if(first&&(acts.has(next)||/^(?:aangemeld|afgemeld|ingelogd|uitgelogd|ingeklokt|uitgeklokt|ingecheckt|uitgecheckt)$/.test(next))){
     const verb=next,then=/^(?:aan|af|in|uit)ge/.test(verb)?'in':n2&&!n2.sign?n2.w||(n2.type?'x':''):'';
     // "704188 created, 12 failed" counts. With an object or a particle someone does it.
     if(then&&!(passive.test(verb)&&join.has(then)&&!particle.has(then))&&(known||what==='theme'||!(p1?.v===',')&&(!IC.isWord(t.w)||labelled))){put(t,'USER',known||what!=='theme'&&!IC.isWord(t.w),'subject');continue}
    }
-   // "572290 IN velvet", "kvermond LOGOUT": what a door or a session writes behind a person.
+   // "704188 IN larkspur", "kvermond LOGOUT": what a door or a session writes behind a person.
    if(first&&n1&&!n1.sign&&!n1.type&&/^(?:IN|OUT|UIT|ENTER|EXIT|LOGIN|LOGOUT|LOGON|LOGOFF|JOIN|LEAVE)$/.test(n1.v)&&(known||labelled)){put(t,'USER',known,'event');continue}
-   // "IN 572290 [HOST]", "[HOST] 31604 aangemeld".
+   // "IN 704188 [HOST]", "[HOST] 704188 aangemeld".
    if(what==='num'&&nobody&&p1&&!p1.sign&&(/^(?:IN|OUT|UIT|DENY|DENIED|ALLOW|GRANTED|OPEN|LOGIN|LOGON|LOGOUT|LOGOFF)$/.test(p1.v||'')&&n1&&!n1.sign||/^(?:aangemeld|afgemeld|ingelogd|uitgelogd|ingeklokt|uitgeklokt)$/.test(next))){put(t,'USER',/ge(?:meld|logd|klokt)$/.test(next),'event');continue}
    // "tunneld[88]: kvermond disconnected after 50 s".
    if(first&&/^(?:dis)?connected$|^(?:dis|re)?connects$/.test(next)&&(known||what==='word')){put(t,'USER',known,'subject');continue}
@@ -237,10 +249,10 @@ const Slots=(()=>{
     const c=cells.findIndex(x=>x[0]===t),near=x=>!!x&&(x.some(y=>/^(?:HOST|PERSON|IP|MAC|ORG)$/.test(y.type||''))||x.length===1&&!x[0].type&&/^(?:code|theme|pair|word)$/.test(kind(x[0].v)));
     if(table&&(!row||event.test(line))&&!user&&(long.length===1||long.length<4&&event.test(line))&&c<cells.length-1&&(near(cells[c-1])||c>1&&event.test(cells[c-1].map(y=>y.v||'').join(' '))&&near(cells[c-2])||(!c||/\d:\d\d|^\d{4}-\d\d/.test(cells[c-1].map(y=>y.v||'').join('')))&&near(cells[c+1])))put(t,'USER',false,'cell-number');continue}
    if(what==='code'&&!Roles.formed(t.v)&&!Roles.asset(t.v)&&!Roles.odd(t.v)||what==='pair'&&!t.v.split('-').some(w=>Roles.theme(w)))continue;
-   if((what==='code'||what==='person')&&(table||what==='person'||Roles.formed(t.v))){put(t,what==='person'||user===false&&host?'USER':'HOST',types.size+forms>1&&(what==='person'||Roles.formed(t.v)||Roles.asset(t.v)||types.size>1&&Roles.odd(t.v)),'cell-'+what);continue}
+   if((what==='code'||what==='person')&&(table||what==='person'||Roles.formed(t.v)||Roles.asset(t.v))){put(t,what==='person'||user===false&&host?'USER':'HOST',types.size+forms>1&&(what==='person'||Roles.formed(t.v)||Roles.asset(t.v)||types.size>1&&Roles.odd(t.v)),'cell-'+what);continue}
    if(table&&(!user||!host))put(t,what==='pair'||what==='theme'||user?'HOST':'USER',false,'cell-'+what);
   }
-  if(table)expect(cells,types,put);
+  if(table)expect(cells,types,put,event.test(line),t=>!!t.taken);
  }
  // A record with an address, a person or a time but without a machine: the cell that looks most
  // like one. At most one per line, for the final check.
@@ -253,12 +265,18 @@ const Slots=(()=>{
   if(things)return strong>1?0:/[-_\d]/.test(v)?3-strong:2;
   return strong?0:/[-_]/.test(v)||/\d/.test(v)?2:kind(v)?1:0;
  };
- function expect(cells,types,put){
+ function expect(cells,types,put,people,taken){
   const stamp=c=>/^\d{4}-?\d\d-?\d\d|\d:\d\d|^\d\d?[-/.]\d\d?[-/.]\d{4}/.test(c.map(t=>t.v||'').join('')),one=c=>c.length===1&&!c[0].type&&!c[0].sign&&!c[0].glued?c[0]:null;
   if(!types.has('HOST')){
    let best=null,score=1;
    cells.forEach((c,i)=>{const t=one(c);if(!t)return;let n=thingLike(t.v);if(!n)return;const near=i&&cells[i-1].some(x=>/^(?:IP|MAC|USER)$/.test(x.type||''))||cells[i+1]?.some(x=>/^(?:IP|MAC|USER)$/.test(x.type||''));if(near)n+=.6;if(i&&stamp(cells[i-1])||!i)n+=.5;if(i===cells.length-1)n-=.5;if(n>score){score=n;best=t}});
    if(best&&score>=2)put(best,'HOST',false,'expected');
+  }
+  // Someone signed in or showed a pass, and nobody is named.
+  if(!types.has('USER')&&people){
+   let best=null,score=1.5;
+   cells.forEach((c,i)=>{const t=one(c);if(!t||taken(t)||/^\d/.test(t.v)&&kind(t.v)!=='num'||!/^[\w.-]{3,24}$/.test(t.v)||Lexicon.certain(t.v)||Roles.file(t.v)||Products.known(t.v)||Roles.port(t.v)||Roles.term(t.v)&&!service(t.v)||/^[A-Z][a-z]+[A-Z]/.test(t.v)||Terms.strong(t.v.toLowerCase()))return;let n=personLike(t.v)||.8;if(cells[i-1]?.some(x=>/^(?:HOST|IP|PERSON)$/.test(x.type||''))||cells[i+1]?.some(x=>/^(?:HOST|IP|PERSON)$/.test(x.type||'')))n+=.8;if(i===cells.length-1)n-=.6;if(n>score){score=n;best=t}});
+   if(best)put(best,'USER',false,'expected');
   }
  }
  // How much a value looks like the account of someone.

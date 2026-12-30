@@ -89,6 +89,10 @@ const SourceRules=(()=>{
     const kind=!inner&&/^[\w$.-]+$/.test(v)&&(!Roles.object(v)||Roles.odd(v)||Roles.asset(v)||Roles.formed(v))&&!Roles.port(v)&&(DeviceNames.kind(v)||(Roles.odd(v)||Roles.madeUp(v)||Roles.asset(v))&&(Roles.accountLike(v)||v.includes('_')?'account':'host'));
     if(kind)value(kind==='host'?'HOST':'USER',start,v,key);return;
    }
+   // The vendor of a product is public, the one who repairs the lift is not.
+   if(role.technical&&/^(?:vendor|supplier|merchant|counterparty|carrier|vervoerder)$/i.test(key)&&/^\p{Lu}[\p{L}'\u2019&.-]*(?: (?:\p{Lu}[\p{L}'\u2019.-]*|&|en|and|van|de|der|den|of|the)){1,5}$/u.test(v)&&!v.split(' ').some(w=>Products.known(w)||Products.certain(w))&&!/(?:Corporation|Networks|Software|Systems|Inc\.?)$/.test(v))return value('ORG',start,v,key);
+   // A full name with a given name in front is a person in any field.
+   if(role.technical&&!inner&&/^\p{Lu}\p{Ll}+(?:-\p{Lu}\p{Ll}+)? (?:(?:van|de|der|den|ter|ten|el|al|von|la|le|di|da|dos) ){0,3}\p{Lu}[\p{L}'\u2019-]+$/u.test(v)&&(w=>(Lexicon.name(w)||GivenNames.has(w.toLowerCase()))&&!Lexicon.certain(w))(v.split(/[ -]/)[0])&&(l=>Surnames.has(l.toLowerCase())||!Lexicon.known(l)&&!Terms.strong(l.toLowerCase())&&!Products.known(l))(v.split(' ').at(-1)))return value('PERSON',start,v,key);
    // An account prefix says more than the name of the field.
    if(role.technical&&/^(?:svc|adm|sa)[_-][a-z][\w.-]+$/i.test(v)&&DeviceNames.kind(v)==='account')return value('USER',start,v,key);
    // A room or a thing in a building keeps the form of its name, unless the field numbers a

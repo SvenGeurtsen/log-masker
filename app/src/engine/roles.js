@@ -79,14 +79,14 @@ const Roles=(()=>{
   if(r===undefined){r=decide(key);if(memory.size<20000)memory.set(key,r)}
   return r;
  }
- const either1=/^(?:worker|agent|client|probe|spooler)$/;
+ const either1=/^(?:worker|agent|client|probe|spooler|candidate|kandidaat|member|party|partij|guest|gast)$/;
  const technical={technical:true},is=(type,strong=true)=>({type,strong}),guess={type:'USER',strong:false,guess:true};
  function decide(key){
   let w=split(key),numbered=false;const named=/^(?:name|naam)$/.test(w.at(-1)||'');
   if(!w.length||w.length>7)return null;
   if(w.length>1&&/^(?:type|soort|model|kind|aantal|number|count|num|max|min)$/.test(w[0]))return technical;
   // aan=x door=y, <van>x</van>: the value has to look like a person.
-  if(w.length===1&&/^(?:aan|by|door|namens|assignee|runas)$/.test(w[0]))return /^(?:aan|namens)$/.test(w[0])?guess:is('USER');
+  if(w.length===1&&/^(?:aan|by|door|namens|assignee|runas|for|voor)$/.test(w[0]))return /^(?:aan|namens|for|voor)$/.test(w[0])?guess:is('USER');
   if(/^(?:over|taken|took)$/.test(w[0])&&w.at(-1)==='from')return guess;
   // Keep the last word that says what the value is.
   while(w.length>1&&(shape.has(w.at(-1))||number.has(w.at(-1)))){if(number.has(w.at(-1)))numbered=true;w=w.slice(0,-1)}
@@ -182,8 +182,8 @@ const Roles=(()=>{
  };
 
  // A thing with a fixed place in a building, a place itself, and what tells two of them
- // apart: depot-achter, balie_scherm_2, gate_oost_4, koelkast12.
- const fixture=set(`printer copier plotter beamer projector scale weegschaal weegbrug gate poort hek slagboom turnstile tourniquet desk counter balie loket kassa till kiosk zuil automaat dispenser locker lockers kluis kast cabinet safe shelf lift lifts elevator camera cam screen scherm beeldscherm display panel paneel wallboard tv trolley cart kar rolstoel bed fridge freezer koelkast vriezer vitrine oven ketel boiler pomp pump crane kraan conveyor sorter lasser silo tank vat bunker tafel werkbank weeglijn cel koelcel droger wasser mangel zaagmachine stempel brug sluis laadbrug laadklep hoogwerker hijskraan compressor generator aggregaat ventilator afzuiging luik rolluik deur mast bench bay booth rack hopper feeder furnace kiln dryer washer blender filler capper labeller wrapper palletizer chiller hatch shutter barrier bollard hoist pole tower lijnpers bandweger dolly robot intercom handheld handscanner tablet laptop pc printerbox clock klok prikklok boiler omvormer inverter turbine lamp lampbord sign signage bord whiteboard speaker mixer steiger dok dock perron spoor halte laadpaal paal charger wagen bus tram truck van heftruck forklift`),
+ // apart: depot-achter, balie_scherm_2, poort_west_7, koelkast12.
+ const fixture=set(`printer copier plotter beamer projector scale weegschaal weegbrug gate poort hek slagboom turnstile tourniquet desk counter balie loket kassa till kiosk zuil automaat dispenser locker lockers kluis kast cabinet safe shelf lift lifts elevator camera cam screen scherm beeldscherm display panel paneel wallboard tv trolley cart kar rolstoel bed fridge freezer koelkast vriezer vitrine oven ketel boiler pomp pump crane kraan conveyor sorter lasser silo tank vat bunker tafel werkbank weeglijn cel koelcel droger wasser mangel zaagmachine stempel brug sluis laadbrug laadklep hoogwerker hijskraan compressor generator aggregaat ventilator afzuiging luik rolluik deur mast bench bay booth rack hopper feeder furnace kiln dryer washer blender filler capper labeller wrapper palletizer chiller hatch shutter barrier bollard hoist pole tower lijnpers bandweger dolly lathe draaibank freesbank zaagtafel bindery darkroom frontdesk magazijnkast serre kas robot intercom handheld handscanner tablet laptop pc printerbox clock klok prikklok boiler omvormer inverter turbine lamp lampbord sign signage bord whiteboard speaker mixer steiger dok dock perron spoor halte laadpaal paal charger wagen bus tram truck van heftruck forklift`),
   either=set(`station unit terminal scanner reader lezer monitor sensor controller server node hub router switch gateway recorder relay relais encoder decoder meter device host box`),
   area=set(`lobby hal hall foyer entree entrance ingang uitgang gang corridor atrium depot kelder basement zolder attic magazijn stockroom storeroom warehouse opslag loods kantine canteen restaurant bar keuken kitchen expeditie mediatheek bibliotheek library leeszaal wachtkamer wachtruimte receptie reception apotheek pharmacy triage parking parkeerplaats garage wasserij laundry werkplaats workshop zaal zaaltje kamer room lokaal klas klaslokaal gymzaal sporthal gym studio lab laboratorium office kantoor bureau dak roof terras tuin garden plein ward afdelingspost poli kliniek clinic theater podium stage kleedkamer kapel aula collegezaal archief archive serverruimte technische meterkast pantry toilet portiersloge balie loket kassa gate poort dock dok perron platform pier kade quay terminal hangar stal kas werf yard fabriek plant productie verpakking packing inpak retour ontvangst werkplek werkplekken floor verdieping etage vleugel wing gebouw building site locatie`),
   sides=set(`outside inside west1 left right links rechts center centre midden mid north south east west noord zuid oost noordoost noordwest zuidoost zuidwest upper lower boven beneden onder top bottom front rear back voor achter main spare reserve backup annex annexe inner outer binnen buiten nieuw oud new old big small groot klein`);
@@ -191,17 +191,23 @@ const Roles=(()=>{
  const kindOf='(?:pc|lt|ltp|nb|ws|wks|srv|svr|sw|ap|gw|fw|rtr|prt|prn|print|plc|hmi|lab|cam|tv|nas|san|kvm|ups|esx|hv|vm|host|dc|fs|sql|db|web|app|mx|dns|tel|tab|pos|kiosk|nvr|dvr|pbx|wlc|bkp|mon)',paired=new RegExp('^([a-z]{4,})[-_]'+kindOf+'\\d{1,3}$'),siteRole=new RegExp('^([a-z]{2,8})\\d{0,3}[-_]'+kindOf+'[-_]?\\d{1,3}$'),roleFirst=new RegExp('^'+kindOf+'[-_]([a-z]{4,})(?:[-_]?\\d{1,3})?$');
  const roled=v=>{const m=paired.exec(v)||roleFirst.exec(v),w=m&&m[1];return !!w&&!strongWord(w)&&!Lexicon.certain(w)&&!Terms.weak(w)&&!thing.has(w)&&!technicalWord(w)&&!seam(w)&&!Products.known(w)&&(!everyday.has(w)||paired.test(v)&&/^(?:river|stone|valley|bridge|tower|harbor|meadow|forest|island|gold|silver|storm)$/.test(w))};
  const siteWord=v=>{const m=siteRole.exec(v);return !!m&&!counts.test(m[1])&&!strongWord(m[1])&&!technicalWord(m[1])&&!Terms.weak(m[1])&&!thing.has(m[1])&&!Lexicon.small(m[1])&&!Products.known(v)&&!(Lexicon.certain(m[1])&&m[1].length>3)};
- const sited=v=>{
+ const ends=/^\w{3,}(?:kamer|zaal|ruimte|lokaal|hal|loods|bank|tafel|kast|machine|automaat|poort|desk|room|plaats|huis|hoek|balie|kantoor|studio|toren|kelder|scherm|printer|scanner|weegschaal|oven|pomp|lift|deur|gang)$/,hue=/^(?:blue|green|red|amber|white|black|grey|gray|yellow|orange|purple|blauw|groen|rood|geel|wit|zwart|grijs|oranje|paars|mini|midi|maxi|corner|side|hoek|hoofd|centraal|central|noordzijde|zuidzijde|eerste|tweede|first|second)$/;
+ const sited=v0=>{
+  // The same in capitals, and with one capital in front: WARD-SPARE, Frontdesk19.
+  const v=/^[A-Z\d_-]+$|^[A-Z][a-z]+(?:[-_][A-Za-z]+)*[-_]?\d*$/.test(v0)?v0.toLowerCase():v0;
   if(roled(v)||siteWord(v))return true;
   if(v.length<4||v.length>32||!/^[a-z]+(?:[-_][a-z]+){0,3}(?:[-_]?\d{1,4}[a-z]?|[-_][a-z])?$/.test(v))return false;
   const m=/^([a-z]+(?:[-_][a-z]+){0,3}?)(?:[-_]?\d{1,4}[a-z]?|[-_][a-z])?$/.exec(v),number=/\d|[-_][a-z]$/.test(v);let parts=m[1].split(/[-_]/),side=false;
-  while(parts.length>1&&sides.has(parts.at(-1))){parts=parts.slice(0,-1);side=true}
+  while(parts.length>1&&(sides.has(parts.at(-1))||hue.test(parts.at(-1))||NameThemes.has(parts.at(-1)))){parts=parts.slice(0,-1);side=true}
   if(!number&&!side)return false;
+  // heron-noord, OTTER_LINKS_09: an animal, a plant or an object with a side.
+  if(side&&parts.length===1&&NameThemes.has(parts[0]))return true;
   const last=parts.at(-1),strong=parts.slice(0,-1).some(w=>Terms.strong(w)||Lexicon.certain(w)&&!area.has(w)&&!fixture.has(w)&&!either.has(w)&&!label.has(w));
   if(/^(?:desk|counter)$/.test(last)&&/^(?:clean|clear|hot|flex|help|service|zero)$/.test(parts.at(-2)||''))return false;
+  if(!fixture.has(last)&&ends.test(last)&&!strong&&!Lexicon.certain(last)&&!Terms.strong(last))return true;
   if(fixture.has(last))return !(strong&&/^(?:shelf|bed|bord|sign|van|bus|scale|gate|panel|clock|lift|desk|counter|cart)$/.test(last))&&!(!side&&parts.length===1&&/^(?:shelf|sign|scale|panel|counter|clock|bus|van|gate|lamp|pump|mixer|speaker|display|screen|box|cart)$/.test(last)&&!/^(?:gate|scale|cart|pump|speaker|display|screen|clock)[-_]?\d{2,}$/.test(v));
   if(either.has(last))return !parts.slice(0,-1).some(w=>Terms.strong(w)||technicalWord(w)&&w!=='label'||acts.has(w)&&w!=='pick')&&(parts.length>1||/\d/.test(v)&&!/^(?:node|unit|box|hub|device|host|server|switch|router|controller|meter|relay)[-_]?\d$/.test(v));
-  // tank_meng_c, cel_koel_oost: a thing in front, what it does behind it.
+  // silo_vul_b, brug_weeg_west: a thing in front, what it does behind it.
   if(parts.length>1&&fixture.has(parts[0])&&(side||number)&&parts.slice(1).every(w=>!technicalWord(w)&&!Terms.strong(w)&&!acts.has(w)&&!thing.has(w)&&!Terms.weak(w)&&!Lexicon.certain(w)))return !/^(?:shelf|bed|bord|sign|van|bus|scale|gate|panel|clock|lift|desk|counter|cart|door|deur|bench|rack|bay|cel|tank)$/.test(parts[0])||side||v.includes('_');
   // A place with a side: depot-achter. With a number only when nothing technical is in it.
   if(area.has(parts[0]))return (side||parts.length>1||!/^(?:stage|site|plant|platform|bar|hall|room|floor|terminal|bureau|office|studio|productie|retour|ontvangst|opslag|archief|archive|locatie|dock|pier)$/.test(parts[0]))&&parts.slice(1).every(w=>!technicalWord(w)&&!Terms.strong(w)&&!acts.has(w)&&!thing.has(w)&&!Terms.weak(w))&&!(parts[0]==='stage'||parts[0]==='archive'||parts[0]==='archief'||parts[0]==='productie'||parts[0]==='retour'&&number&&!side);
@@ -214,7 +220,7 @@ const Roles=(()=>{
  const formed=v=>madeUp(v)||sited(v)||room(v);
  // The label on a machine: capitals with a number, letters around digits, a short prefix with
  // hexadecimal digits right behind it.
- const asset=v=>(/^[A-Z]{2,3}-?\d{4,6}$/.test(v)||/^[A-Z]{4,6}-?\d{3,5}$/.test(v)&&!Lexicon.known(v.replace(/[-\d]+$/,''))&&!Terms.strong(v.replace(/[-\d]+$/,'').toLowerCase())||/^[A-Z]{3}\d{2}[A-Z]\d{1,2}$/.test(v)||/^[A-Z]\d{1,2}-\d{3}$/.test(v)||/^[A-Z]{2,5}(?:SW|SRV|PRT|PRN|FW|CAM|TEL|AP|DC|FS|NAS|NVR|UPS|KVM)\d{2,3}$/.test(v)||/^[a-z]{2,3}(?=[\da-f]*\d[\da-f]*\d)(?=[\da-f]*[a-f])[\da-f]{4,6}$/.test(v)&&!/^[\da-f]+$/.test(v)&&!/^(?:sha|md|id|ip|mac|utf|iso|ec|rc|kv|px|hz)/.test(v))&&!Products.known(v)&&!/^(?:KB|SN|PO|SO|NR|NO|ID|EUR|USD|GBP|INV|ORD|REQ|INC|CHG|SR|WO|RMA|TKT|CVE|ORA|SQL|ERR|BR|RC|EC|UTF|ISO|CP|ART|SKU|DOC|REF|LOT|BAT)\d/.test(v);
+ const asset=v=>(/^[A-Z]{2,4}\d{1,4}[A-Z]{1,4}\d{0,4}$/.test(v)&&v.length>4&&!/^(?:UTF|WPA|L2TP|K8S|E1000|RS\d|TLS|SSL|MP\d|HL7|SHA|MD5|AES|RSA|HTTP|IPV|WS\d|SAS\d|USB\d|PCI|DDR|LTE|GSM|EAP|MSCHAP|CR80|A4|M12|NTLM|SMB)/.test(v)||/^[A-Z]{2,3}-?\d{4,6}$/.test(v)||/^[A-Z]{4,6}-?\d{3,5}$/.test(v)&&!Lexicon.known(v.replace(/[-\d]+$/,''))&&!Terms.strong(v.replace(/[-\d]+$/,'').toLowerCase())||/^[A-Z]{3}\d{2}[A-Z]\d{1,2}$/.test(v)||/^[A-Z]\d{1,2}-\d{3}$/.test(v)||/^[A-Z]{2,5}(?:SW|SRV|PRT|PRN|FW|CAM|TEL|AP|DC|FS|NAS|NVR|UPS|KVM)\d{2,3}$/.test(v)||/^[a-z]{2,3}(?=[\da-f]*\d[\da-f]*\d)(?=[\da-f]*[a-f])[\da-f]{4,6}$/.test(v)&&!/^[\da-f]+$/.test(v)&&!/^(?:sha|md|id|ip|mac|utf|iso|ec|rc|kv|px|hz)/.test(v))&&!Products.known(v)&&!/^(?:KB|SN|PO|SO|NR|NO|ID|EUR|USD|GBP|INV|ORD|REQ|INC|CHG|SR|WO|RMA|TKT|CVE|ORA|SQL|ERR|BR|RC|EC|UTF|ISO|CP|ART|SKU|DOC|REF|LOT|BAT)\d/.test(v);
 
  // A field for signing in holds an account, also when it is called run_backup.
  const login=key=>{const w=split(key).filter(x=>!shape.has(x)&&!number.has(x)&&!/^(?:db|used|current|gebruikt|van|of)$/.test(x)),last=w.at(-1)||'';return w.length<4&&(/^(?:user|username|userid|login|loginname|logon|logonname|logname|account|accountname|acct|aanmeldnaam|aanlognaam|inlognaam|inlog|gebruiker|gebruikersnaam|gebruikersaccount|whoami|authuser|xauth|ruser|dialin|inbeller|samaccount|samaccountname|upn|uname|usr|principal)$/.test(last)||/^(?:sessie|session)$/.test(last)&&/(?:van|of)$/i.test(key)||/^aangemeld als|^logged ?(?:in|on) as/i.test(key.replace(/[_-]/g,' ')))};
