@@ -50,7 +50,7 @@ const IdentityRules = (() => {
     ['CUSTOMER',/\b(?:customer|klant|client)[_.-]?(?:id|ref|nummer|number)["']?\s*[:=]\s*["']?([\w.-]+)/gi],
     // Windows profile folders can contain spaces when another path part follows.
     ['USER',/\b[a-z]:\\+Users\\+([^\\/"'\r\n,;:*?<>|]{1,64}(?=\\)|[^\\/"'\s,;]+)/gi],
-    ['USER',/\/(?:home|Users)\/([^\\/"'\s,;]+)/gi],
+    ['USER',/\/(?:home|Users|profiles|profielen|userdata|homedirs)\/([^\\/"'\s,;]+)/gi],
     // A share with a folder per account.
     ['USER',/\\(?:profiles|home|homes|users|userdata|redirected|roaming)\$?\\+([^\\/"'\s,;|]+)(?=\\)/gi],
     ['HOST',/(?:^|[\s"'=;,|(>])\\{2,4}([\w.-]+)(?=\\)/g],

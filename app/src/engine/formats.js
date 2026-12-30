@@ -177,7 +177,10 @@ const LogFormats = (() => {
     if (!a||typeof a!=='object') return false;
     if (!b||typeof b!=='object'||Array.isArray(a)!==Array.isArray(b)) return true;
     const x=Object.keys(a),y=Object.keys(b);
-    return x.length!==y.length||x.some((k,i)=>inside(a[k],b[y[i]],depth));
+    // Two spellings of one machine as names of fields get the same label, and a reader keeps one
+    // of them. The text itself is still valid. The other fields are compared by their name.
+    if (x.length!==y.length) return !y.some(k=>/^\[[A-Z\d]+_\d{3,}\]$/.test(k))||x.some(k=>Object.hasOwn(b,k)&&inside(a[k],b[k],depth));
+    return x.some((k,i)=>inside(a[k],b[y[i]],depth));
   }
   // The first line of a table on which the finished text no longer reads as the same row.
   function broken(a, b, cells, shape) {

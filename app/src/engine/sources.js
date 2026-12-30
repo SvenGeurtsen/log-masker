@@ -97,7 +97,7 @@ const SourceRules=(()=>{
    if(role.technical&&/^(?:svc|adm|sa)[_-][a-z][\w.-]+$/i.test(v)&&DeviceNames.kind(v)==='account')return value('USER',start,v,key);
    // A room or a thing in a building keeps the form of its name, unless the field numbers a
    // product, a version or a document.
-   if(role.technical&&!inner&&(Roles.sited(v)||Roles.room(v))&&!/^(?:version|versie|firmware|model|build|release|revision|product|produkt|sku|part|onderdeel|artikel|article|code|error|serial|batch|lot|rule|policy|template|sjabloon|form|formulier|ticket|case|key|order|job|task|taak|queue|metric|module|script|file|bestand|event|message|type|category|categorie|status|state|test|profile|profiel|service|dienst|table|tabel|report|rapport|document)$/.test(Roles.split(key).filter(x=>!/^(?:id|name|naam|nr|number|nummer)$/.test(x)).at(-1)||''))return value('HOST',start,v,key);
+   if(role.technical&&!inner&&(Roles.sited(v)||Roles.room(v))&&!/^(?:version|versie|firmware|model|build|release|revision|product|produkt|sku|part|onderdeel|artikel|article|code|error|serial|batch|lot|rule|policy|template|sjabloon|form|formulier|ticket|case|key|order|job|task|taak|queue|metric|module|script|file|bestand|event|message|type|category|categorie|status|state|test|profile|profiel|service|dienst|table|tabel|report|rapport|document|group|groep|punt|meetpunt|point|recept|receptuur|assay|bepaling|regeling|formulier|shell|program|programma|process|proces|command|method|methode)$/.test(Roles.split(key).filter(x=>!/^(?:id|name|naam|nr|number|nummer)$/.test(x)).at(-1)||''))return value('HOST',start,v,key);
    if(role.technical){if(!/\s/.test(v)&&!open.test(Roles.split(key).at(-1))&&!inner&&v.length<80)technical(start,start+v.length);return}
    const {type,strong,soft,guess}=role;
    if(number&&type!=='USER'&&type!=='ORG')return;
@@ -125,14 +125,16 @@ const SourceRules=(()=>{
   // The name of a machine: any name in a field for machines, otherwise a form that can
   // only be a name and does not end on a word for a rule, a job or a release.
   function machine(v,strong,soft){
-   if(v.length<2||/^[\d.,:%+-]+$/.test(v)||/[\/\\=<>{}"]/.test(v)||/^[\da-f-]{24,}$/i.test(v)||Lexicon.certain(v)||/^(?:localhost|any|all|self|other|yes|no|mobile|tablet|phone|browser|unmanaged|managed|multiple|various)$/i.test(v))return false;
+   if(v.length<2||/^[\d.,:%+-]+$/.test(v)||/[\/\\=<>{}"]/.test(v)||/^[\da-f-]{24,}$/i.test(v)||Lexicon.certain(v)||/^(?:ok|okay|okee|nok|fail|failed|pass|passed|timeout|timed-out|up|down|ready|idle|busy|online|offline|unreachable|reachable|healthy|unhealthy|degraded|skipped|warn|warning|error|fout|gereed|bezet|vrij|open|closed|dicht|storing|localhost|any|all|self|other|yes|no|mobile|tablet|phone|browser|unmanaged|managed|multiple|various)$/i.test(v))return false;
    if(Roles.port(v)||Products.certain(v)||strong&&Products.known(v)&&/^[A-Z]+-?\d+$/.test(v)&&/^(?:ORA|MSB|NU|AADSTS|ERR|KB|CVE|CRC)/.test(v))return false;
    // No machine is called nightly-merge.log. A collector or a sensor can be a program, which
    // has a name of technical words.
-   if(Roles.file(v)&&!DomainNames.real(v)||soft&&(Roles.term(v)||Roles.fixed(v)&&!Roles.foreign(v))&&!Roles.asset(v)&&!Roles.formed(v)&&!(strong&&/^[A-Z]{3,8}-?\d{2,5}$/.test(v)&&!Products.known(v)))return false;
+   if(Roles.file(v)&&!DomainNames.real(v)||soft&&(Roles.term(v)||Roles.fixed(v)&&!Roles.foreign(v))&&!Roles.asset(v)&&!Roles.formed(v)&&Slots.thingLike(v)<3&&!(strong&&/^[A-Z]{3,8}-?\d{2,5}$/.test(v)&&!Products.known(v)))return false;
    // A screen can be a page of a program: INVOICE.overview, debtor_card.
    if(soft&&/[._]/.test(v)&&!DeviceNames.kind(v)&&!Slots.kind(v)&&!DomainNames.real(v))return false;
    if(!strong&&v.includes('_')&&DeviceNames.kind(v)!=='host'&&!/^[A-Z][A-Z\d]*(?:_[A-Z\d]+)*[-_]\d{1,3}$/.test(v))return false;
+   // DoorController, invoice-api: a part of a program sends or receives as well.
+   if(!strong&&(/^[A-Z][a-z]+(?:[A-Z][a-z]+)+$/.test(v)||/[-_.](?:api|app|service|svc|daemon|agent|engine|worker|scheduler|client|plugin|module|job|calculator|sync|importer|exporter|listener|consumer|producer|handler)$/.test(v)))return false;
    // "via", "target" and "unit" hold a rule or a group as often. The form of a name decides.
    return strong?!/^\d+$/.test(v):Roles.nameLike(v)&&!Roles.settled(v)&&!Roles.term(v)&&(/\d/.test(v)||!/[-_.]/.test(v)||!!DeviceNames.kind(v)||!!Slots.kind(v)||v.includes('.')&&DomainNames.real(v));
   }
@@ -144,10 +146,21 @@ const SourceRules=(()=>{
    let name=v;if(/\s/.test(v)){if(!loose)return;name=/^\S+/.exec(v)[0].replace(/[,.:]$/,'');if(!Roles.nameLike(name)||/^\p{Lu}\p{Ll}+$/u.test(name))return}
    // A job or a rule can start something too: triggered_by=nightly-sync.
    // With a word that belongs to no vocabulary and a number it is an account: job-velvet-25.
-   if(!Roles.login(key)&&(Roles.settled(name)&&/[-_.]/.test(name)&&!(Roles.foreign(name)&&/\d/.test(name)&&!Products.known(name))||Roles.term(name)&&/[-_.]/.test(name)&&!/^(?:svc|sa|adm|admin|srv)[-_.]/i.test(name))||Roles.file(name)&&!Surnames.personal(name))return;
+   const act=Roles.field(key),own=act?.type==='USER'&&act.strong&&!/(?:trigger|start|run|ran|execut|invok|call|launch|schedul|creat|gestart|draai|uitgevoerd|aangemaakt|gemaakt|build|built|deploy)/i.test(key)&&/^(?!(?:job|jobs|task|cron|batch|nightly|daily|weekly|auto|rule|pol|cfg|api|pre|post|pipeline|workflow|script|flow|sync|event|timer|queue|build|deploy|test|ci|cd|git|sql|db|web|http)[-_.])[a-z]{2,5}[-_.][a-z\d]{3,}$/.test(name);
+   if(!own&&!Roles.login(key)&&(Roles.settled(name)&&/[-_.]/.test(name)&&!(Roles.foreign(name)&&/\d/.test(name)&&!Products.known(name))||Roles.term(name)&&/[-_.]/.test(name)&&!/^(?:svc|sa|adm|admin|srv)[-_.]/i.test(name))||Roles.file(name)&&!Surnames.personal(name))return;
    if(name.length<2||/^[\d.,:%+-]+$/.test(name)||/[\/=<>{}"]/.test(name)||Lexicon.certain(name)&&!Lexicon.name(name)&&!(Roles.field(key)?.strong&&name===v&&/^(?:[a-z]{3}|[A-Z]{3,4})$/.test(name)&&!/^(?:any|all|yes|no|not|new|old|off|on|none|null|auto|self|cron|root|sys|the|and|for|nee|ja|oud|geen|elk|n\/a|tbd|tba|bot|api|app|web|ftp|ssh|dns|vpn|sql|job|run|end|ok|set|get|add|low|high|open|done|test|user|host)$/i.test(name))||/^[\da-f-]{24,}$/i.test(name)||/^(?:cron|scheduler|automatic|automatisch|manual|handmatig|auto|self|any|all|yes|no|ja|nee)$/i.test(name))return;
    value('USER',start,name,key);
   }
+  // {"larkspur":"ok","copper-7":"timeout"}: the outcome per machine. The names of the fields are
+  // the machines, when several of them have the form of one and none is a word for a part.
+  if(/"\s*:\s*"/.test(text))for(const o of text.matchAll(/\{\s*(?:"[\w.-]{3,40}"\s*:\s*(?:"[^"\\\r\n]{1,24}"|\d{1,6}|true|false)\s*,?\s*){2,60}\}/g)){
+   const list=[...o[0].matchAll(/"([\w.-]{3,40})"\s*:\s*(?:"([^"\\\r\n]{1,24})"|\d{1,6}|true|false)/g)],outcome=/^(?:ok|nok|fail(?:ed)?|pass(?:ed)?|up|down|time-?out|unreachable|reachable|online|offline|healthy|unhealthy|degraded|skipped|ready|busy|idle|gereed|fout|storing|bereikbaar|onbereikbaar|error|warn(?:ing)?)$/i;
+   if(list.filter(x=>outcome.test(x[2]||'')).length<list.length/2)continue;
+   const like=v=>!Roles.field(v)&&!Roles.file(v)&&!Products.known(v)&&!Terms.strong(v.toLowerCase())&&(Roles.formed(v)||Roles.asset(v)||DeviceNames.kind(v)==='host'||/^(?:code|made|theme|pair)$/.test(Slots.kind(v))),names=list.filter(x=>like(x[1])||/^[A-Z]{2,4}\d{3,5}$/.test(x[1])||Slots.thingLike(x[1])>1);
+   if(names.length*2>list.length)for(const x of list)if(!Roles.field(x[1])?.technical)put('HOST',o.index+x.index+1,o.index+x.index+1+x[1].length,'Outcome per machine');
+  }
+  // Who joined and left a group: "added":["kvermond","704188"].
+  if(/"(?:added|removed|toegevoegd|verwijderd|members|leden)"\s*:\s*\[/i.test(text)&&/"(?:group|groep|role|rol|team|mailing_?list|distributielijst)(?:_?name|naam)?"\s*:|"(?:GRP|GG|DL|SG|ROLE)[-_]/i.test(text))for(const o of text.matchAll(/"(?:added|removed|toegevoegd|verwijderd|members|leden)"\s*:\s*\[([^\[\]{}]{1,4000})\]/gi))for(const x of o[1].matchAll(/"([\w.@$-]{2,64})"/g)){const v=x[1];if(!Roles.file(v)&&!Lexicon.certain(v)&&!/^(?:GRP|GG|DL|SG|ROLE|APP)[-_]/i.test(v))value('USER',o.index+o[0].length-1-o[1].length+x.index+1,v,'Member of a group')}
   const plausible=(type,v)=>type==='HOST'?machine((/^\s*([^\s,;()[\]]+)/.exec(v)||[,''])[1],true):type==='USER'?/^\s*[\w.\\@$-]+\s*$/.test(v)&&!Lexicon.certain(v.trim()):v.trim().length>1&&!v.trim().split(/\s+/).every(w=>Lexicon.certain(w));
 
   for(const m of text.matchAll(/"([\w.-]{2,60})"\s*:\s*(?:"((?:[^"\\]|\\.)*)(?=")|(\d+))/g))

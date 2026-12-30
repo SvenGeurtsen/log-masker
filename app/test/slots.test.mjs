@@ -64,3 +64,29 @@ test('the final check looks for the account or the machine that a record misses'
   for(const [text,v] of [['12:31 | [HOST_001] | 704188 | [IP_001] | queue_wait_ms | gesloten','704188'],['2026-05-07 10:51:11|[HOST_001]|run-planning|scherm vergrendeld|x','run-planning'],['mvermond@[HOST_001]::nightly-merge','mvermond'],['update from larkspur ([IP_001]) denied','larkspur'],['[PERSON_001] (kvrm) signed the form','kvrm'],['kvermond   pts/4   [HOST_001]','kvermond']])assert.ok(check(text).includes(v),v+' in '+text+' gives '+check(text))
   for(const text of ['12:31 | [HOST_001] | [USER_001] | [IP_001] | queue_wait_ms | 704188','[HOST_001] nightly-merge finished 704188 rows in 12 s','{"host":"[HOST_001]","user":"[USER_001]","elapsed":704188,"estimate":58123}'])assert.deepEqual(check(text),[],text)
 })
+test('people and machines in fields and lists that name them in their own way',()=>{
+  gone('<note><signedBy>kvermondt</signedBy><handheld>larkspur</handheld></note>',['kvermondt','larkspur'])
+  gone('{"handledBy":"70418299","transcript":["70418299: good morning, how can I help?"]}',['70418299'])
+  gone('{"group":"VPN-Users2","added":["tmp_larkspur","704188"],"removed":[],"changedBy":"mvermond"}',['tmp_larkspur','704188','mvermond'])
+  gone('Raised by: mvermond\nSystems touched: larkspur, copper_belt_10\nRunbook: rollback-plan',['mvermond','larkspur','copper_belt_10'])
+  gone('Vervanging: kvb',['kvb'])
+  // The outcome per machine: here the names of the fields are the values.
+  const {r}=view('{"startedBy":"mvermond","results":{"larkspur":"ok","copper-belt-7":"timeout","esx-66e31b":"ok"},"took_ms":812}')
+  for(const v of ['larkspur','copper-belt-7','esx-66e31b','mvermond'])assert.ok(!r.text.includes(v),v+' in '+r.text)
+  assert.equal(Object.values(JSON.parse(r.text).results).join(),'ok,timeout,ok')
+  for(const text of ['{"checks":{"database":"ok","cache":"ok","queue_worker":"timeout"}}','{"checks":{"login-flow":"passed","checkout-flow":"failed","search-api":"passed"}}'])assert.equal(view(text).r.text,text)
+})
+test('someone who acts in the middle of a sentence is pointed at, a counted number is not',()=>{
+  const at=text=>{const {r}=view(text);return r.findings.filter(f=>f.severity!=='info').flatMap(f=>f.items.map(i=>r.text.slice(i.start,i.end)))}
+  for(const text of ['De fout zit niet in de lezer, zoals 704188 eerst dacht.','An odd macro ran before 704188 blocked it.','Vanaf maandag tekent 704188 mee boven de 5.000 euro.'])assert.ok(at(text).includes('704188')||!view(text).r.text.includes('704188'),text)
+  for(const text of ['The queue grew after 704188 test runs and before 70418 rows were read','De teller heeft 704188 bereikt, daarna 58123 regels verwerkt'])assert.deepEqual(at(text),[],text)
+})
+test('labels of an earlier run stay as they are',()=>{
+  for(const text of ['{"results":{"[HOST_001]":"ok","[HOST_002]":"timeout"}}','user=[USER_001] host=[HOST_004] on [HOST_002]','2026-01-01 10:00:00 [HOST_001] sshd[12]: Accepted password for [USER_001] from [IP_001]'])assert.equal(view(text).r.text,text)
+})
+test('two spellings of one machine as names of fields do not block the output',()=>{
+  for(const text of ['{"startedBy":"mvermond","results":{"SRV-LARK-01":"ok","srv-lark-01":"timeout","copper-belt-7":"ok"}}','{"startedBy":"mvermond","results":{"srv-lark-01":"ok","srv-lark-01.vermond.example":"timeout","copper-belt-7":"ok"}}']){
+    const {r}=view(text);assert.doesNotThrow(()=>JSON.parse(r.text));assert.ok(!/lark|copper|mvermond/i.test(r.text),r.text)
+    assert.equal(engine.LogMasker.restore(r.text,engine.CaseTools.mapping(r)),text)
+  }
+})

@@ -108,6 +108,8 @@ const Entities=(()=>{
    if(numbers.size)for(const m of text.matchAll(/(?<![\w.@\\/$%&+-])\d{5,7}(?![\w@\\/%-]|[.,:]\d)/g))if(numbers.has(m[0])&&Slots.single(text,m.index,m.index+m[0].length))found.push({type:'USER',start:m.index,end:m.index+m[0].length,number:true});
    if(single.size||exact.size)for(const m of text.matchAll(/[\p{L}\d_$-]+(?:\.[\p{L}\d_$-]+)*/gu)){
     const take=(v,start,tail)=>{const t=single.get(low(v))||exact.get(v);if(t)found.push({type:t,start,end:start+v.length,tail});return !!t};
+    // "704188: good morning" in quotes is what someone said.
+    if(/^\d{8,9}$/.test(m[0])&&single.get(m[0])==='USER'&&/(?:^|["\n\]] ?)$/.test(text.slice(Math.max(0,m.index-2),m.index))&&/^: \p{L}/u.test(text.slice(m.index+m[0].length,m.index+m[0].length+3))){found.push({type:'USER',start:m.index,end:m.index+m[0].length,tail:true});continue}
     if(take(m[0],m.index))continue;
     // larkspur_sw5_20260325, larkspur-backup: a known name with a date or a kind of copy behind it.
     const tail=/^(.{4,}?)[_-](?:\d{4,14}|\d{4}-\d\d-\d\d|bak|backup|old|new|copy|kopie|export|log|tmp)$/.exec(m[0]);if(tail&&take(tail[1],m.index,true))continue;

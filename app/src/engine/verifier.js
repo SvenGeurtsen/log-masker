@@ -180,7 +180,7 @@ const OutputVerifier=(()=>{
   // A machine name in a field about something else.
   for(const m of text.matchAll(/(?<=[=:"'\s|;[/\\])[A-Za-z][A-Za-z\d-]{4,30}(?=["'\s|;,\]/\\)]|$)/gm))if(/\d/.test(m[0])&&DeviceNames.kind(m[0])==='host'&&!(Roles.sited(m[0])&&fact(m.index))&&!Roles.object(m[0])&&!/^(?:us|eu|ap|sa|ca|me|af|il)-[a-z]+-\d$/.test(m[0])&&!Products.known(m[0])&&!Roles.port(m[0]))add('medium','Possible device name',m.index,m.index+m[0].length);
   // Two capitalised words with a number, such as CopperDesk7, and a role with a number.
-  for(const m of text.matchAll(/(?<![\w.@\\/$%&=:#-])(?:(?:[A-Z][a-z]{2,}){2,3}\d{1,3}|(?:bkp|backup|mail|web|db|app|term|vpn|srv|file|print|prn|rds|sql|mon|ldap|cache|proxy|kiosk|kassa|balie|cam|nas|host|server)-?\d{1,3})(?![\w@\\-]|\.\w)/g))if(!fact(m.index)&&!Roles.port(m[0])&&!Products.known(m[0])&&(!Roles.object(m[0])||/\d\d$/.test(m[0]))&&!Roles.labelled(text.slice(Math.max(0,m.index-48),m.index),text.slice(m.index+m[0].length,m.index+m[0].length+24)))add('medium','Possible device name',m.index,m.index+m[0].length);
+  for(const m of text.matchAll(/(?<![\w.@\\/$%&=:#-])(?:(?:[A-Z][a-z]{2,}){2,3}\d{1,3}|(?:bkp|backup|mail|web|db|app|term|vpn|srv|file|print|prn|rds|sql|mon|ldap|cache|proxy|kiosk|kassa|balie|cam|nas|host|server)-?\d{1,3})(?![\w@\\-]|\.\w)/g))if(!fact(m.index)&&!Roles.port(m[0])&&!Products.known(m[0])&&!(/^[A-Z]/.test(m[0])&&!m[0].replace(/\d+$/,'').split(/(?<=[a-z])(?=[A-Z])/).some(w=>Roles.fixture(w.toLowerCase())||NameThemes.has(w.toLowerCase())||Lexicon.name(w)))&&(!Roles.object(m[0])||/\d\d$/.test(m[0]))&&!Roles.labelled(text.slice(Math.max(0,m.index-48),m.index),text.slice(m.index+m[0].length,m.index+m[0].length+24)))add('medium','Possible device name',m.index,m.index+m[0].length);
   // "* mbos: account re-enabled": who or what a line of a list is about.
   for(const m of text.matchAll(/^[ \t]*(?:[-*\u2022][ ]+)?([A-Za-z][\w.-]{2,40})(?=: [^\s\d[])/gm)){const v=m[1];if(!Lexicon.certain(v)&&!Roles.field(v)&&!Roles.object(v)&&!Products.known(v)&&!Roles.port(v)&&(Lexicon.name(v)&&/^[a-z]/.test(v)||/\d/.test(v)&&/[a-z]{2}/i.test(v)||/^[a-z]{5,}$/.test(v)&&!Lexicon.known(v)))add('medium',/\d/.test(v)?'Possible device name':'Possible account name',m.index+m[0].length-v.length,m.index+m[0].length)}
   // An ordinary word right after "op" or "on" with nothing behind it: "staat klaar op juniper."
@@ -236,6 +236,8 @@ const OutputVerifier=(()=>{
    }}
   // Windows DNS writes a name as (6)portal(5)maple(2)nl(0).
   each('high','Domain name',/\(\d{1,2}\)([a-z\d-]{2,63})(?=\(\d{1,2}\)[a-z]{2,}\(0\))/gi,v=>!/^(?:microsoft|windows|windowsupdate|google|office|live|akamai|digicert)$/i.test(v));
+  // {"[HOST_001]":"ok","copper-belt":"timeout"}: the other names in a list of machines.
+  if(/"\[HOST_\d+\]"\s*:/.test(text))for(const o of text.matchAll(/\{([^{}]{0,4000}?"\[HOST_\d+\]"\s*:[^{}]{0,4000})\}/g))for(const x of o[1].matchAll(/"([A-Za-z][\w.-]{2,40})"\s*:/g))if(!Roles.field(x[1])&&!Lexicon.certain(x[1])&&!Roles.file(x[1])&&(Slots.kind(x[1])||/[-_\d]/.test(x[1])||Roles.theme(x[1])))add('medium','Possible device name',o.index+1+x.index+1,o.index+1+x.index+1+x[1].length);
   for(const h of Positions.hints(text))if(/^\d+$/.test(text.slice(h.start,h.end))||Slots.kind(text.slice(h.start,h.end)))add('medium',h.type==='USER'?'Possible account name':'Possible device name',h.start,h.end);
 
   // A form that somebody made up for a machine or an account, wherever it stands.

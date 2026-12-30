@@ -6,7 +6,7 @@ const LogMasker = (() => {
   const customers = typeof module !== 'undefined' ? require('./core/customers.js') : CustomerNames;
   const extended = typeof module !== 'undefined' ? require('./core/identity.js') : IdentityRules;
   const rules = [
-    ['SECRET', /\b(?:bearer|basic)[ \t]+([a-z0-9._~+\/=-]+)/gi],
+    ['SECRET', /(?:\bbearer|(?<![\w-])basic)[ \t]+([a-z0-9._~+\/=-]+)/gi],
     ['SECRET', /\b(?:authorization|x-api-key|api[_-]?key|password|passwd|secret|access[_-]?token|token)\b["']?[ \t]*[:=][ \t]*("(?:\\[^\r\n]|[^"\\\r\n])*"|'(?:\\[^\r\n]|[^'\\\r\n])*'|(?:bearer|basic)[ \t]+[^\s,;"}]+|[^\s,;"}']+)/gi],
     ['MAC', /\b(?:(?:[\da-f]{2}[:-]){5}[\da-f]{2}|(?:[\da-f]{4}\.){2}[\da-f]{4})\b/gi],
     ['IPV6', /(?:(?<![\w:])|(?<=\b(?:src|dst|ip|host|hostname|addr|address|source|destination|client|server):))(?=[\da-f]{0,4}:)[\da-f:.]{2,45}(?![\w:])/gi],
@@ -42,6 +42,8 @@ const LogMasker = (() => {
         if(quote>=0){match.end=quote;while(match.end>match.start&&/\s/.test(source[match.end-1]))match.end--}
         if(match.start>=match.end)return;
         const v=source.slice(match.start,match.end);
+        // A label of an earlier run stays as it is.
+        if(/^\[?[A-Z\d]+_(?:IP)?\d{3,}\]?$/.test(v)&&(v[0]==='['||source[match.start-1]==='[')&&(v.endsWith(']')||source[match.end]===']'))return;
         if (extended.benign(v)) return;
         if (match.type==='DOMAIN' && DomainNames.shared(v)) return;
         if (match.hex && extended.inRange(source,match.start,match.end)) return;
@@ -280,7 +282,7 @@ const LogMasker = (() => {
           if(!placeOf(before)&&/^[\p{L}\d._-]+$/u.test(v)&&['PERSON','ORG','LOCATION','IDENTIFIER','INCIDENT'].includes(c.type)){
             const parts=v.split(/[-_.]|(?<=\p{Ll})(?=\p{Lu})|(?<=\p{L})(?=\d)/u).filter(p=>/\p{L}{3}/u.test(p)),named=p=>Lexicon.name(p)||GivenNames.has(p.toLowerCase())||Surnames.has(p.toLowerCase());
             if(/^\p{Lu}\p{Ll}+\p{Lu}/u.test(v)&&parts.length>1&&!parts.some(named)&&parts.filter(p=>Lexicon.known(p)||Terms.strong(p.toLowerCase())).length>=parts.length/2&&!parts.some(p=>NameThemes.has(p.toLowerCase())))return false;
-            if(c.type==='INCIDENT'&&/[a-z]{4}/.test(v)||Roles.file(v))return false;
+            if(c.type==='INCIDENT'&&(/[a-z]{4}/.test(v)||(v.match(/\d/g)||[]).length<4)||c.type==='IDENTIFIER'&&/^[A-Z]{2,5}-\d$/.test(v)||Roles.file(v)||Products.known(v)&&!/\s/.test(v))return false;
             // co2.dose, weiger-gastnetwerk, UITDIENST, Snapshot-Rotate: without the form of a name.
             if(/^[a-z\d]+(?:[-_.][a-z\d]+)+$/.test(v)&&!Slots.kind(v)&&!parts.some(p=>named(p)||NameThemes.has(p)))return false;
             if(/^[A-Z]{6,}$/.test(v)&&/(?:DIENST|HEID|GRAAD|ING|ATIE|TION|MENT|TEIT|SCHAP|NACHT|TIJD|STAND|SOM)$/.test(v))return false;

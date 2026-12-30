@@ -108,6 +108,8 @@ const Fields=(()=>{
     }else start=row.index+m.index+m[0].length-1-value.length;
     if(m[2]==='=')key=key.split(' ').at(-1);
     if(value.trim()&&!/^\/\//.test(value))visit({key,value,start,loose,tight:m[2]==='='});
+    // "Systems touched: a, b": a list behind a field for machines or people.
+    if(loose&&/^[\w.$-]+$/.test(value)&&/^, ?[\w.$-]+(?=,|\s*$|\s{2})/.test(line.slice(start-row.index+value.length))&&/^(?:HOST|USER)$/.test(Roles.field(key)?.type||'')){let at=start-row.index+value.length;for(let n=0,x;n<50&&(x=/^(, ?)([\w.$-]+)(?=,|\s*$|\s{2})/.exec(line.slice(at,at+80)));n++){visit({key,value:x[2],start:row.index+at+x[1].length,loose:false});at+=x[0].length}pair.lastIndex=Math.max(pair.lastIndex,at)}
     // key=a,b,c: every part is a value of the same field.
     if(tight1&&/^,[\w.-]+(?=[,\s]|$)(?![\w.-]*=)/.test(line.slice(start-row.index+value.length))){let at=start-row.index+value.length;for(let n=0,x;n<50&&(x=/^,([\w.-]+)(?=[,\s]|$)/.exec(line.slice(at,at+80)))&&!/^,[\w.-]+=/.test(line.slice(at,at+80));n++){visit({key,value:x[1],start:row.index+at+1,loose:false,tight:true});at+=x[0].length}}
    }
