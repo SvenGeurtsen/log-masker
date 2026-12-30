@@ -85,14 +85,14 @@ const SourceRules=(()=>{
    if(!v||empty.test(v)||number&&!role?.type)return;
    // An unknown field with a value that only fits a machine or an account.
    if(!role){
-    const kind=!inner&&/^[\w$.-]+$/.test(v)&&(!Roles.object(v)||Roles.odd(v))&&!Roles.port(v)&&(DeviceNames.kind(v)||(Roles.odd(v)||Roles.madeUp(v)||Roles.asset(v))&&(Roles.accountLike(v)||v.includes('_')?'account':'host'));
+    const kind=!inner&&/^[\w$.-]+$/.test(v)&&(!Roles.object(v)||Roles.odd(v)||Roles.asset(v)||Roles.formed(v))&&!Roles.port(v)&&(DeviceNames.kind(v)||(Roles.odd(v)||Roles.madeUp(v)||Roles.asset(v))&&(Roles.accountLike(v)||v.includes('_')?'account':'host'));
     if(kind)value(kind==='host'?'HOST':'USER',start,v,key);return;
    }
    // An account prefix says more than the name of the field.
    if(role.technical&&/^(?:svc|adm|sa)[_-][a-z][\w.-]+$/i.test(v)&&DeviceNames.kind(v)==='account')return value('USER',start,v,key);
    // A room or a thing in a building keeps the form of its name, unless the field numbers a
    // product, a version or a document.
-   if(role.technical&&!inner&&(Roles.sited(v)||Roles.room(v))&&!/^(?:version|versie|firmware|model|build|release|revision|product|produkt|sku|part|onderdeel|artikel|article|code|error|serial|batch|lot|rule|policy|template|sjabloon|form|formulier|ticket|case|key|order|tag|label|job|task|taak|queue|metric|module|script|file|bestand|event|message|type|category|categorie|status|state|test|profile|profiel|service|dienst|table|tabel|report|rapport|document)$/.test(Roles.split(key).filter(x=>!/^(?:id|name|naam|nr|number|nummer)$/.test(x)).at(-1)||''))return value('HOST',start,v,key);
+   if(role.technical&&!inner&&(Roles.sited(v)||Roles.room(v))&&!/^(?:version|versie|firmware|model|build|release|revision|product|produkt|sku|part|onderdeel|artikel|article|code|error|serial|batch|lot|rule|policy|template|sjabloon|form|formulier|ticket|case|key|order|job|task|taak|queue|metric|module|script|file|bestand|event|message|type|category|categorie|status|state|test|profile|profiel|service|dienst|table|tabel|report|rapport|document)$/.test(Roles.split(key).filter(x=>!/^(?:id|name|naam|nr|number|nummer)$/.test(x)).at(-1)||''))return value('HOST',start,v,key);
    if(role.technical){if(!/\s/.test(v)&&!open.test(Roles.split(key).at(-1))&&!inner&&v.length<80)technical(start,start+v.length);return}
    const {type,strong,soft,guess}=role;
    if(number&&type!=='USER'&&type!=='ORG')return;
@@ -135,7 +135,7 @@ const SourceRules=(()=>{
    let name=v;if(/\s/.test(v)){if(!loose)return;name=/^\S+/.exec(v)[0].replace(/[,.:]$/,'');if(!Roles.nameLike(name)||/^\p{Lu}\p{Ll}+$/u.test(name))return}
    // A job or a rule can start something too: triggered_by=nightly-sync.
    // With a word that belongs to no vocabulary and a number it is an account: job-velvet-25.
-   if(Roles.settled(name)&&/[-_.]/.test(name)&&!(Roles.foreign(name)&&/\d/.test(name)&&!Products.known(name))||Roles.file(name)||Roles.term(name)&&/[-_.]/.test(name)&&!/^(?:svc|sa|adm|admin|srv)[-_.]/i.test(name))return;
+   if(!Roles.login(key)&&(Roles.settled(name)&&/[-_.]/.test(name)&&!(Roles.foreign(name)&&/\d/.test(name)&&!Products.known(name))||Roles.term(name)&&/[-_.]/.test(name)&&!/^(?:svc|sa|adm|admin|srv)[-_.]/i.test(name))||Roles.file(name)&&!Surnames.personal(name))return;
    if(name.length<2||/^[\d.,:%+-]+$/.test(name)||/[\/=<>{}"]/.test(name)||Lexicon.certain(name)&&!Lexicon.name(name)||/^[\da-f-]{24,}$/i.test(name)||/^(?:cron|scheduler|automatic|automatisch|manual|handmatig|auto|self|any|all|yes|no|ja|nee)$/i.test(name))return;
    value('USER',start,name,key);
   }

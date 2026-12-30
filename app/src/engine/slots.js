@@ -67,13 +67,15 @@ const Slots=(()=>{
   if(Products.known(v)||Roles.term(v)||DomainNames.real(v))return '';
   // hoeksma88, evelien61: a family name or a given name with a number.
   {const m=/^([a-z]{3,})\d{1,4}$/.exec(v);if(m&&(Surnames.has(m[1])&&!Lexicon.certain(m[1])||Lexicon.name(m[1])))return 'person'}
+  if(/^[A-Z\d]+(?:_[A-Z\d]+)+$/.test(v)&&!DeviceNames.kind(v)||/^[A-Z]{3,}\d{1,2}$/.test(v)&&(Lexicon.certain(v.replace(/\d+$/,''))||Roles.technical(v.replace(/\d+$/,'').toLowerCase())))return '';
   if(/\d/.test(v))return Roles.asset(v)||Roles.odd(v)||Roles.doubtful(v)&&!Roles.fixed(v)||DeviceNames.kind(v)&&!Roles.object(v)?'code':'';
   if(Surnames.personal(v)||Surnames.account(v))return 'person';
   if(/^[a-z]{3,}-[a-z]{3,}$/.test(v))return Roles.foreign(v)&&!Roles.fixed(v)?'pair':'';
   if(!/^(?:[a-z]{3,15}|[A-Z]{4,15})$/.test(v))return '';
   const w=v.toLowerCase();
-  if(idiom.has(w)||Lexicon.certain(w)||Lexicon.small(w)||Roles.thing(w)||Roles.technical(w)||Roles.everyday(w)||Roles.field(w)||Terms.strong(w)||Terms.weak(w)||Roles.seam(w)||Lexicon.compound(w)||acts.has(w)||given.has(w)||undergo.has(w)||spot.has(w)||join.has(w)||unit.test(w))return '';
-  if(Lexicon.name(w)&&!IC.isWord(w))return 'person';
+  if(/^[a-z]/.test(v)&&GivenNames.has(w)&&!Roles.thing(w)&&!Lexicon.certain(w))return 'person';
+  if(idiom.has(w)||Lexicon.certain(w)||Lexicon.small(w)||Roles.thing(w)||Roles.technical(w)||Roles.everyday(w)||Roles.field(w)||Terms.strong(w)||Terms.weak(w)||!IC.isWord(w)&&(Roles.seam(w)||Lexicon.compound(w))||acts.has(w)||given.has(w)||undergo.has(w)||spot.has(w)||join.has(w)||unit.test(w))return '';
+  if(Lexicon.name(w)&&!IC.isWord(w)||/^[a-z]/.test(v)&&GivenNames.has(w))return 'person';
   if(/(?:ed|ing|ly|able|ible|ful|less|ion|ity|ment|ness|ous|ive|ize|ise|heid|lijk|baar|tie|schap|teit|elijke|ige|isch|ische)$/.test(w)||/^(?:ge|ver|be|ont|her|inge|uitge|aange|afge|opge|toege|overge|doorge|terugge)\w{3,}(?:[dt]|en)$/.test(w))return '';
   return Roles.theme(w)?'theme':'word';
  }
@@ -115,6 +117,7 @@ const Slots=(()=>{
    // 2. by X, door X.
    if(/^(?:by|door)$/.test(cue)&&!(p2&&quantity.test(p2.w||''))){
     if(known||what==='theme'||!IC.isWord(t.w)&&(ended||join.has(next)||/^(?:ge|ver|be|ont|aange|afge|uitge|opge|inge|over|door)\w+(?:[dt]|en)$/.test(next))){put(t,'USER',known||!IC.isWord(t.w)&&what!=='theme','by');continue}
+    if(what==='word'&&labelled&&(join.has(next)||/^ge\w+[dt]$|^(?:ver|be|ont)\w+[dt]$/.test(next))){put(t,'USER',false,'by');continue}
    }
    // 3. signed in as X, inloggen als X.
    if(/^(?:as|als)$/.test(cue)&&p2&&/^(?:in|on|aan|inloggen|aanmelden|ingelogd|aangemeld|login|logon|run|running|runs|gestart|draait|loopt|started|connected|verbonden|authenticated|known|bekend|geregistreerd|registered|systeem|system)$/.test(p2.w||'')){put(t,'USER',true,'as');continue}
@@ -123,12 +126,16 @@ const Slots=(()=>{
    if(first&&(acts.has(next)||/^(?:aangemeld|afgemeld|ingelogd|uitgelogd|ingeklokt|uitgeklokt|ingecheckt|uitgecheckt)$/.test(next))){
     const verb=next,then=/^(?:aan|af|in|uit)ge/.test(verb)?'in':n2&&!n2.sign?n2.w||(n2.type?'x':''):'';
     // "704188 created, 12 failed" counts. With an object or a particle someone does it.
-    if(then&&!(passive.test(verb)&&join.has(then)&&!particle.has(then))&&!(what!=='num'&&!known&&IC.isWord(t.w)&&what!=='theme')){put(t,'USER',known||!IC.isWord(t.w),'subject');continue}
+    if(then&&!(passive.test(verb)&&join.has(then)&&!particle.has(then))&&(known||what==='theme'||!(p1?.v===',')&&(!IC.isWord(t.w)||labelled))){put(t,'USER',known||what!=='theme'&&!IC.isWord(t.w),'subject');continue}
    }
+   // "572290 IN velvet", "kvermond LOGOUT": what a door or a session writes behind a person.
+   if(first&&n1&&!n1.sign&&!n1.type&&/^(?:IN|OUT|UIT|ENTER|EXIT|LOGIN|LOGOUT|LOGON|LOGOFF|JOIN|LEAVE)$/.test(n1.v)&&(known||labelled)){put(t,'USER',known,'event');continue}
    // 5. verified X against y, admit X -> y.
-   if(undergo.has(cue)&&!(what==='word'&&IC.isWord(t.w))&&(join.has(next)&&next!=='of'||n1?.sign&&/^(?:->|=>)$/.test(n1.v))){put(t,'USER',known&&(what!=='num'||labelled),'undergoes');continue}
+   if(undergo.has(cue)&&!(what==='word'&&IC.isWord(t.w)&&!(labelled&&n2?.type))&&(join.has(next)&&next!=='of'||n1?.sign&&/^(?:->|=>)$/.test(n1.v))){put(t,'USER',known&&(what!=='num'||labelled),'undergoes');continue}
    // 6. cabine X werd, kiosk X with: the word in front says what carries the name.
    if(spot.has(cue)&&what!=='num'&&what!=='person'&&!colon&&!(/^[A-Z]+$/.test(t.v)&&/^[A-Z]+$/.test(p1.v))&&!(what==='word'&&/s$/.test(t.w)&&IC.isWord(t.w.slice(0,-1)))){put(t,'HOST',what==='code'||what==='theme'||what==='pair','spot');continue}
+   // A word for someone in front: uitvoerder X, steward X.
+   if(Roles.user(cue)&&!/^(?:account|badge|pas|user|login|uid|id|contact|ack|admin|owner|staff|personnel|personeel)$/.test(cue)&&known){put(t,'USER',true,'role');continue}
    // 7. on X for, via X, belde over X.
    // A room or a code with a preposition in front, also at the start of a sentence with a verb.
    if(Roles.formed(t.v)&&/^(?:in|to|naar|into|aan|met|with|van|of|tot|uit|out|tussen|between|en|and)$/.test(cue)){put(t,'HOST',true,'formed');continue}
@@ -147,9 +154,11 @@ const Slots=(()=>{
   const types=new Set(list.filter(t=>id.has(t.type)).map(t=>t.type)),forms=list.filter(t=>!t.type&&!t.sign&&!t.glued&&(Roles.formed(t.v)||kind(t.v)==='person')).length;if(types.size+forms<(types.size?1:2))return;
   if(/"\s*:|<\/?[A-Za-z]/.test(line)||(line.match(/[\w\]"]=[\w["']/g)||[]).length>1)return;
   const seps=list.filter(t=>t.sign&&/^(?:[|;\t~^*]|::)$/.test(t.v)).length,slashes=(line.match(/ \/ /g)||[]).length,commas=(line.match(/,/g)||[]).length,tabs=(line.match(/\t| {2,}/g)||[]).length;
-  const cut=seps>1?/^(?:[|;~^*]|::)$/:slashes>1?/^\/$/:commas>2?/^,$/:null,small=list.filter(t=>t.w&&Lexicon.small(t.w)).length;
+  const cut=(line.match(/\]\s?(?=\[)/g)||[]).length>1?/^\]$/:seps>1?/^(?:[|;~^*]|::)$/:slashes>1?/^\/$/:commas>2?/^,$/:null,small=list.filter(t=>t.w&&Lexicon.small(t.w)).length;
   // Without separators every word is a cell, unless it is a sentence.
   if(!cut&&!tabs&&(small>1||list.length<4))return;
+  // "[reissue] x / y": the tag in front is no part of the first cell.
+  if(list[0]?.v==='['&&!(cut&&cut.test(']'))){const e=list.findIndex(t=>t.v===']');if(e>0&&e<4&&!list.slice(1,e).some(t=>t.type))list=list.slice(e+1)}
   const cells=[];let cell=[],from=0;
   const flush=()=>{if(cell.length)cells.push(cell);cell=[]};
   for(const t of list){
@@ -159,6 +168,8 @@ const Slots=(()=>{
   }
   flush();
   const alone=cells.filter(c=>c.length===1&&!c[0].type&&!c[0].sign&&!c[0].glued).map(c=>c[0]),long=alone.filter(t=>kind(t.v)==='num');
+  // The last word of a short cell, when its form leaves no doubt: "rack 9 larkspur_sw5".
+  for(const c of cells)if(cut&&c.length>1&&c.length<4){const t=c.at(-1);if(!t.type&&!t.sign&&!t.glued&&Roles.formed(t.v)&&types.size>1)put(t,'HOST',true,'cell-form')}
   const user=types.has('USER'),host=types.has('HOST'),table=!!cut||tabs>1;
   for(const t of alone){
    const what=kind(t.v);if(!what)continue;
@@ -166,6 +177,7 @@ const Slots=(()=>{
     // Next to the machine or the person it belongs to, and not at the end, where counters stand.
     const c=cells.findIndex(x=>x[0]===t),near=x=>!!x&&(x.some(y=>/^(?:HOST|PERSON|IP|MAC|ORG)$/.test(y.type||''))||x.length===1&&!x[0].type&&/^(?:code|theme|pair|word)$/.test(kind(x[0].v)));
     if(table&&(!row||event.test(line))&&!user&&long.length===1&&c<cells.length-1&&(near(cells[c-1])||(!c||/\d:\d\d|^\d{4}-\d\d/.test(cells[c-1].map(y=>y.v||'').join('')))&&near(cells[c+1])))put(t,'USER',false,'cell-number');continue}
+   if(what==='code'&&!Roles.formed(t.v)&&!Roles.asset(t.v)&&!Roles.odd(t.v)||what==='pair'&&!t.v.split('-').some(w=>Roles.theme(w)))continue;
    if((what==='code'||what==='person')&&(table||what==='person'||Roles.formed(t.v))){put(t,what==='person'||user===false&&host?'USER':'HOST',types.size+forms>1&&(what==='person'||Roles.formed(t.v)||Roles.asset(t.v)||types.size>1&&Roles.odd(t.v)),'cell-'+what);continue}
    if(table&&(!user||!host))put(t,what==='pair'||what==='theme'||user?'HOST':'USER',false,'cell-'+what);
   }

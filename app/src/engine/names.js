@@ -63,6 +63,38 @@ const NameThemes=(()=>{
  return {has:w=>words.has(w)};
 })();
 
+// Given names in lower case, as people use them for an account. Names that are a common word
+// as well, such as mark and rose, are left out.
+const GivenNames=(()=>{
+ const words=new Set(`aad aart abby abe ada ady aida aldo alec alfie ali alia alina allie alma alva aly amir amos amy ana andre andy anil anita anja anka anna ans anya arend arie arlo armin arne artie arun asa asha asif astrid ate
+  auke aya ayla azra baba basil bauke bea becky bella benji benny beno bep bert bess beth bets betsy bette bianca bilal bob bodil bogdan bonne boris brent brett brit britt bruno buddy caleb camila candy cara carla
+  carlo carol cas cassie cato cecil cees celia chad chen cher chico chloe cindy ciro claire clara cleo cliff clive cobi cody cokky colin connor cor cora corey corry cyril cyrus dado dalia damian dana dani danny
+  dario darren dave david dawid dean debby dela denis denise dev devi dex diana dido diego dies dieuw dik dina dino dirk dixie donna dora dorian doris doug douwe dre duncan dylan eamon edda eddie eddy edgar edith
+  edwin eef eefje eelco eelke eeltje efe egon eileen einar elena elia elias elijah elio elisa eliza elke ella elle ellen ellie elliot ellis elly elma elmer elmo elsa elton elvis emiel emil emin emir emma emmy emre
+  engel ennio enzo erica erin erna ernie erwin esra ester ethan etta eugen eva evan evi evie evren ewoud ezra fabio faith fatih fatma fay fedde feike felix fem fenna fidel fieke fien filip fiona flip flora floyd
+  fokke fokko fopke foske frans fred freek freya frida frieda frits froukje gabby gareth gary gavin gea geesje geke gemma geno georg gepke gerben gerd gerda gerrie gerry gianni giel gigi gina gino gitta gitte
+  giulia glenn gloria goos goran greet greg gregor greta grietje gunnar gus gustav guus gwenn gwyn hajo hakan hamid hamza hank hanna hanne hannie hans harald harm harrie hasan hassan hedda heidi hein heino heinz
+  heleen helen helga hella helmut henk henny hessel hetty hielke hilda hiro hiske holger homer horst huda hugh hugo huib ian ibo idris idske iefke ieke igor ilan ilse ilya imke ina ine ineke inga inge ioan ira
+  irena irene irina irma isa isaac ismail ite ivan ivana ivo jaap jabari jacek jacob jaime jamal jamie jan jana janek janis jannie jantje jared jarno jasmijn jason javier jaya jean jed jef jeff jelte jenna jenny
+  jens jeremy jerry jess jesse jesus jetske jetta jikke jip jiri jitske joan jochem jodie joel joey john joke jolien jon jonah jonas joost jordi jorge jorn jort jose josef josje juan judith judy jules julia julio
+  jurgen juul kaan kaat kai kamal kara karel kari karin karl karla karol kasia kasper katie katja kavya kayla keith kelly kemal ken kenny kerry kevin khalid kian kick kiki kim kira klaas klaske kofi koji kojo koos
+  krijn kris kyle lana lara larry lars lasse laszlo laura lauri layla lea leah leen leif lena lenny leo leon leroy leslie lev levi lewis lia liam lidy lien lies liesje lieve lijs lila lilly lina linda lineke
+  lionel lisa lisbet lise liv livia liza lode loek loes lola lonneke lora lorna lot lotje louis luc lucas lucy ludo luigi luis lukas luke luna lydia lynn maaike maas mabel maddy maja malik malin mandy manu manuel
+  mara marc marcin marco marga margje margo maria marie marina mario marisa marius marja marjan marjo marko marloes marlon mart marta marte martha marthe marvin mary mason matej mateo matt matthe mauro maxim maya
+  mees megan mehdi mei meike melle mels menno meryl micah mick mieke mien miep mies miguel mijke mika mike mikko mila milan milo mina mira miro mirte mirthe mitch moira molly mona monica moniek moos morgan moritz
+  muhammad murat myra nanda nans naomi nasir nathan naud neel neeltje neil nel nelis nella nelleke nelson nestor neva nevin nia niall nick nico niek niels nien nigel nika niko nils nina nisha noah nora norah norma
+  noud nuno nynke oda odin ola ole oleg olek olga oliver olle oona oren orla oscar osman otis otto ove pablo paco paige pal pam paolo pascal patrice paula paulo pavel pedro peer peggy penny percy perry pete petra
+  phil philip pia pien piet pieter pola poul puck quin rafa ragnar raj raja ralf ralph ramon rana randy raoul raul ravi rebecca reggie rein reina reint remco remy rena rene rens renzo reza rhys rian rica rico
+  rieks riet rika rina rishi rita rob robert roberta robin rocco roel roelof roger rogier roland rolf roman romeo ron ronan ronja rory rosa rosalie rosie ross roy ruby rudi rudy rufus ruslan russ ruth ryan sabine
+  sadie said salim sally salma sam samir sammy samson samuel sandra sandy sanjay santos sara sari sascha sasha saul scott sean sebas selim selma senna seth shane shari sharon shaun sheila sia sid siebe siebren
+  siem sien siep sietse sietske sigrid sija silas silke silvia simon simone sina sinan sip siri sita sjaak sjef sjors sofia sofie solveig sonia sonja sonny stacy stan steef stef stella sten steve stien stig stu
+  sue suki sunil suus suze suzy svenja sybe sylvie taco tadas tamar tamara tania tanja tara tarik ted teddy teo teresa terry tessa teunis thea thelma theo theresa thom thor tia tiago tibbe tieme ties tilda tilly
+  tim timon tina tine tinus titia tjalling tjerk tobey todd tom tomas tommy ton toni tony toon toos tore tove tracy trees trevor trijntje trish troy trudi trudy truus tuomas tycho tyler tyra ubbo udo ulf ulla uma
+  umar uwe vadim valerie vanya vasco veerle velma vera vesna vicky victor vidar vijay viktor vince vincent viola vito vlad volker wade wally walter wanda warren wayne wendy wiebe wieke wies wil wilbur willeke
+  willem willy wilma wineke winnie wobbe wolf wubbo xavi xenia yael yan yana yann yannis yara yaron yasin yasmin yde ymke yorick yosef yuri yvo yvon yvonne zach zahra zane zara zeki zelda ziad zita zola zora zwaan`.split(/\s+/));
+ return {has:w=>words.has(w)};
+})();
+
 // Common family names without spaces and diacritics. Accounts are made from them: an
 // initial in front, or one or two letters behind.
 const Surnames=(()=>{

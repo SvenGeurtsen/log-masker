@@ -7,8 +7,9 @@ const Fields=(()=>{
  const member=k=>k.replace(/(?<=id|Id|ID|nr|Nr)s$/,'').replace(/(?<=[a-z]{3})ies$/,'y').replace(/(?<=[a-z]{3})(?<!s)s$/,'');
  function json(text,plain){
   // A general name gets the name of the object around it as well.
-  const owners=new Map();
-  if(text.includes('"'))owned(text,(owner,name,value,start,number)=>{owners.set(start,owner);if(!number||/^\d{4,18}$/.test(value))plain({key:owner,inner:name,value,start,...(number&&{number:true})})});
+  const owners=new Map(),listed=[];
+  if(text.includes('"'))owned(text,(owner,name,value,start,number,item)=>{if(item){listed.push({key:owner,value,start,number:true});return}owners.set(start,owner);if(!number||/^\d{4,18}$/.test(value))plain({key:owner,inner:name,value,start,...(number&&{number:true})})});
+  for(const f of listed)plain(f);
   const visit=f=>{const owner=owners.get(f.start);plain(owner===undefined?f:{...f,owner})};
   for(const m of text.matchAll(/"([^"\\\r\n]{1,64})"\s*:\s*(?:"((?:[^"\\]|\\.)*)"|\[((?:\s*"(?:[^"\\]|\\.)*"\s*,?){1,200})\s*\])/g)){
    if(m[2]!==undefined){visit({key:m[1],value:m[2],start:m.index+m[0].length-1-m[2].length});continue}
@@ -19,6 +20,7 @@ const Fields=(()=>{
   for(const m of text.matchAll(/"([^"\\\r\n]{2,64})"\s*:\s*\[((?:\s*(?:\d{4,18}|"\d{4,18}")\s*,?){1,200})\s*\]/g)){
    const base=m.index+m[0].lastIndexOf(m[2]);for(const x of m[2].matchAll(/(?<!")\b\d{4,18}\b(?!")/g))visit({key:member(m[1]),value:x[0],start:base+x.index,number:true});
   }
+  for(const m of text.matchAll(/"([^"\\\r\n]{2,64})"\s*:\s*\[([^[\]{}]{1,4000})\]/g))if(/(?:^|,)\s*-?\d/.test(m[2])&&/"/.test(m[2]))for(const x of m[2].matchAll(/"((?:[^"\\]|\\.)*)"/g))visit({key:member(m[1]),value:x[1],start:m.index+m[0].length-1-m[2].length+x.index+1});
   // A number without quotes. Only an account or a customer can be one.
   for(const m of text.matchAll(/"([^"\\\r\n]{2,64})"\s*:\s*(\d{4,18})(?=\s*[,}\]])/g))visit({key:m[1],value:m[2],start:m.index+m[0].length-m[2].length,number:true});
  }
@@ -28,7 +30,7 @@ const Fields=(()=>{
  const grouping=/^(?:profile|data|attributes?|attr|details?|info|meta(?:data)?|values?|items?|entry|entries|object|properties|props|fields?|content|payload|body|record|records|result|results|self|main|primary|current|x|v|d)$/i;
  function owned(text,visit){
   if(!/[{[]/.test(text))return;
-  let stack=[],name='',last='';const words=/"((?:[^"\\\r\n]|\\.)*)"|[{}[\],:]|(?<![\w.+-])-?\d+(?:\.\d+)?(?![\w.])|\n(?=\{")/g;
+  let mixed=null,stack=[],name='',last='';const words=/"((?:[^"\\\r\n]|\\.)*)"|[{}[\],:]|(?<![\w.+-])-?\d+(?:\.\d+)?(?![\w.])|\n(?=\{")/g;
   for(let m;m=words.exec(text);){
    const t=m[0];
    if(t==='\n'){stack=[];name='';continue}
@@ -41,6 +43,8 @@ const Fields=(()=>{
     let k=stack.length-1;while(k>0&&(!stack[k]||grouping.test(stack[k])||generic.test(stack[k])))k--;
     if(stack[k]&&!grouping.test(stack[k]))visit(member(stack[k]),name,text1?m[1]:t,m.index+(text1?1:0),!text1);
    }
+   // A list that mixes texts and numbers: "members":["kvermond",572290].
+   if(!name&&stack.length&&stack.at(-1)&&(last==='['||last===',')&&!text1&&/^\d{4,18}$/.test(t))visit(member(stack.at(-1)),'',t,m.index,true,true);
    last='value';
   }
  }
@@ -75,7 +79,7 @@ const Fields=(()=>{
  const word='[A-Za-z\\u00c0-\\u024f][\\w\\u00c0-\\u024f.-]{0,40}';
  // key=value, key="value", key: value, key = value, key >> value. A key has up to four words.
  // An open value is read up to 2,000 characters, or a long line would take quadratic time.
- const pair=new RegExp('(?<![\\w\\u00c0-\\u024f.%&?/\\\\"\'<-])('+word+'(?:[ ]'+word+'){0,3})(\\t*[ ]{0,24}(?:=|:|>>|=>)[ \\t]*)(?:"([^"\\r\\n\\u2028]*)"|\'([^\'\\r\\n\\u2028]*)\'|([^\\s"\'=:<>{}[\\]|;,][^\\r\\n\\u2028]{0,2000}))','g');
+ const pair=new RegExp('(?<![\\w\\u00c0-\\u024f.%&?/\\\\"\'<-])('+word+'(?:[ ]'+word+'){0,3})(\\t*[ ]{0,24}(?:(?:\\.[ ]?){3,60}[ ]{0,24})?(?::=|=|:|>>|=>)[ \\t]*)(?:"([^"\\r\\n\\u2028]*)"|\'([^\'\\r\\n\\u2028]*)\'|([^\\s"\'=:<>{}[\\]|;,][^\\r\\n\\u2028]{0,2000}))','g');
  function pairs(text,visit){
   for(const row of text.matchAll(/[^\r\n\u2028]+/g)){
    const line=row[0];
@@ -86,10 +90,10 @@ const Fields=(()=>{
    const wide=!/"/.test(line)&&(line.match(/(?:[;|]|>>)\s*[\w.-]+=/g)||[]).length>1;
    pair.lastIndex=0;
    for(let m;m=pair.exec(line);){
-    let key=m[1],value=m[3]??m[4],loose=false,start;
+    let key=m[1],value=m[3]??m[4],loose=false,start,tight1=false;
     if(value===undefined){
      // An unquoted value ends at a separator. After a tight "=" it is one word.
-     const tight=m[2]==='='||close&&m[2]===':',rest=m[5];loose=!tight;
+     const tight=m[2]==='='||close&&m[2]===':',rest=m[5];loose=!tight;tight1=m[2]==='=';
      value=tight?(wide?/^(?:(?!>>)[^;|])+/:/^[^\s"',;|&\])}>]+/).exec(rest)?.[0].trimEnd()||'':/^[^|;\t\])}>"]*?(?=\s{2,}|\s*[|;\t\])}>"]|,\s|\s+[\w.-]+=|\s+[A-Z][\w/-]*(?: [A-Z][\w/-]*){0,3}:\s|\s*$)/.exec(rest)?.[0]??rest;
      start=row.index+m.index+m[0].length-rest.length;
      // "annotations: deployed-by: mbos": the value is a field of its own.
@@ -100,6 +104,8 @@ const Fields=(()=>{
     }else start=row.index+m.index+m[0].length-1-value.length;
     if(m[2]==='=')key=key.split(' ').at(-1);
     if(value.trim()&&!/^\/\//.test(value))visit({key,value,start,loose,tight:m[2]==='='});
+    // key=a,b,c: every part is a value of the same field.
+    if(tight1&&/^,[\w.-]+(?=[,\s]|$)(?![\w.-]*=)/.test(line.slice(start-row.index+value.length))){let at=start-row.index+value.length;for(let n=0,x;n<50&&(x=/^,([\w.-]+)(?=[,\s]|$)/.exec(line.slice(at,at+80)))&&!/^,[\w.-]+=/.test(line.slice(at,at+80));n++){visit({key,value:x[1],start:row.index+at+1,loose:false,tight:true});at+=x[0].length}}
    }
   }
  }

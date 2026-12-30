@@ -518,8 +518,9 @@ const LogMasker = (() => {
     const m=/(?:^|[{,\s])(\\*"{1,8})[^"\\\r\n]{1,64}(\\*"{1,8})\s*:\s*$/.exec(source.slice(Math.max(0,start-96),start));
     if (m) return m[1]===m[2]?m[1]:'';
     // A number in a list takes the quotes of the name of the list.
-    const list=/(\\*"{1,8})[^"\\\r\n]{1,64}(\\*"{1,8})\s*:\s*\[[\d\s,."\\-]*$/.exec(source.slice(Math.max(0,start-2000),start));
-    return list&&list[1]===list[2]&&/[[,]\s*$/.test(source.slice(Math.max(0,start-20),start))?list[1]:'';
+    // The list may hold texts as well, so the number has to stand outside of them.
+    const before=source.slice(Math.max(0,start-2000),start),list=/(\\*"{1,8})[^"\\\r\n]{1,64}(\\*"{1,8})\s*:\s*\[([^[\]{}]*)$/.exec(before);
+    return list&&list[1]===list[2]&&/[[,]\s*$/.test(before.slice(-20))&&(list[3].split(list[1]).length-1)%2===0?list[1]:'';
   };
 
   // Detection only. The caller can combine spans across files before masking.
