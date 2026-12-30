@@ -37,7 +37,7 @@ Zonder GLiNER, op dezelfde logs: 93,4% verborgen, 33 logs met een stille rest, 6
 - Kolomnamen blijven nu ook staan in tabellen die dubbel zijn ingepakt (commit `11cdedf`). De set van Codex liet zien dat daar nog zes van de 21 koppen misgingen.
 - Regels worden zonder patroon gelezen (commit `913ee15`). Op één regel van meer dan 16 miljoen tekens kon de verwerking anders met een foutmelding stoppen. Dat hing af van wat er eerder in hetzelfde proces was gedaan. v14.2.2 heeft dezelfde fout.
 
-De uitvoer van alle 864 logs van set R is voor en na deze wijzigingen gelijk, zonder GLiNER en in elke verpakking. Na de eerste wijziging is dat ook met GLiNER nagegaan.
+De uitvoer van alle 864 logs van set R is voor en na deze wijzigingen gelijk, zonder GLiNER ook in elke verpakking. Met GLiNER zijn alle resultaten per waarde gelijk. Dat geldt ook voor de set van Codex, op de zes herstelde koppen na.
 
 ### Alle eerste metingen van deze versie
 
