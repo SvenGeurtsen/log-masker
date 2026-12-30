@@ -80,8 +80,9 @@ const SourceRules=(()=>{
   const at=(m,i)=>m.index+m[0].length-m[i].length;
   // A field whose name tells the role of its value, without being in the lists above.
   const open=/^(?:path|pad|url|uri|command|cmd|line|message|msg|melding|bericht|description|omschrijving|detail|details|text|tekst|query|note|comment|opmerking|title|titel|onderwerp|reason|reden|raw|body|content|data|arguments|args|statement|output|input|log|value|waarde|file|filename|bestand|document|folder|map|share|link|address|adres)$/;
-  function judge(key,start,raw,{loose=false,inner='',number=false}={}){
-   let role=Roles.about(key),v=raw.trim();if(role?.neutral)role=null;start+=raw.indexOf(v);
+  function judge(key,start,raw,{loose=false,inner='',number=false,owner=''}={}){
+   // The object around a general name such as alias decides, and it is visited on its own.
+   let role=Roles.about(key),v=raw.trim();if(role?.neutral||owner&&role?.guess)role=null;start+=raw.indexOf(v);
    if(!v||empty.test(v)||number&&!role?.type)return;
    // An unknown field with a value that only fits a machine or an account.
    if(!role){
@@ -124,7 +125,9 @@ const SourceRules=(()=>{
    if(Roles.port(v)||Products.certain(v)||strong&&Products.known(v)&&/^[A-Z]+-?\d+$/.test(v)&&/^(?:ORA|MSB|NU|AADSTS|ERR|KB|CVE|CRC)/.test(v))return false;
    // No machine is called nightly-merge.log. A collector or a sensor can be a program, which
    // has a name of technical words.
-   if(Roles.file(v)&&!DomainNames.real(v)||soft&&(Roles.term(v)||Roles.fixed(v)&&!Roles.foreign(v)))return false;
+   if(Roles.file(v)&&!DomainNames.real(v)||soft&&(Roles.term(v)||Roles.fixed(v)&&!Roles.foreign(v))&&!Roles.asset(v)&&!Roles.formed(v))return false;
+   // A screen can be a page of a program: INVOICE.overview, debtor_card.
+   if(soft&&/[._]/.test(v)&&!DeviceNames.kind(v)&&!Slots.kind(v)&&!DomainNames.real(v))return false;
    if(!strong&&v.includes('_')&&DeviceNames.kind(v)!=='host'&&!/^[A-Z][A-Z\d]*(?:_[A-Z\d]+)*[-_]\d{1,3}$/.test(v))return false;
    // "via", "target" and "unit" hold a rule or a group as often. The form of a name decides.
    return strong?!/^\d+$/.test(v):Roles.nameLike(v)&&!Roles.settled(v)&&!Roles.term(v)&&(/\d/.test(v)||!/[-_.]/.test(v)||!!DeviceNames.kind(v)||!!Slots.kind(v)||v.includes('.')&&DomainNames.real(v));

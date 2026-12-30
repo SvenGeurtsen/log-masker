@@ -22,7 +22,7 @@ const Roles=(()=>{
  const host=set(`host hostname computer computername machine machinename workstation werkstation workplace werkplek node nodename server servername endpoint device devicename
   toestel apparaat asset pc laptop desktop router switch firewall printer copier hypervisor vm vmname appliance sensor collector scanner terminal kiosk nas controller
   ci box rig fqdn vhost virtualhost standby broker hypervisorhost netbios machineid hostid deviceid nodeid gateway accesspoint camera bastion jumphost mainframe afdrukserver printserver ap toegangspunt concentrator deurcontroller ups replica primaire kassa till zuil lezer paslezer regelaar kar cart boordunit beamer handset runner gw agentnode
-  fwnode rhost lhost headend basestation dect console wallbox roomunit pcnaam pcname jumpbox bladeserver thinclients
+  equipment uitrusting fwnode rhost lhost headend basestation dect console wallbox roomunit pcnaam pcname jumpbox bladeserver thinclients
   paneel panel kast kastje cabinet installatie hub encoder decoder spooler booth cabine wagen truck heftruck forklift trolley slagboom turnstile tourniquet klok prikklok timeclock weegschaal weegbrug vitrine koelkast vriezer fridge freezer locker kluis automaat vending dispenser beeldscherm scherm display monitor tv projector intercom handheld handscanner pda tablet relais knooppunt uitleespunt boordcomputer omvormer inverter ketel boiler lift elevator oven kraan crane drone robot smartphone telefoontoestel thinclient chromebook wallboard narrowcaster mediaspeler plotter copyprinter labelprinter bonprinter stamper turbine dockingstation accesscontroller deurlezer pasjeslezer kaartlezer toegangslezer`);
  // One side of a connection or a copy. Often a machine, but also a program or a table.
  const side=set(`client source src destination dest dst target origin peer remote upstream downstream backend frontend station system systeem instance bron doel herkomst bestemming from to on
@@ -149,7 +149,7 @@ const Roles=(()=>{
  function about(key){
   const r=field(key);if(r||key.length>64)return r;
   const w=split(key).filter(x=>!shape.has(x)&&!number.has(x)),head=w.at(-1)||'';
-  return /^(?:identity|identiteit|subject|principal|persona|who|wie|whom)$/.test(head)||doer(head)?guess:null;
+  return /^(?:identity|identiteit|subject|principal|persona|who|wie|whom)$/.test(head)||doer(head)||/^(?:alias|handle|nick|nickname)$/i.test(key.trim())?guess:null;
  }
  // Does the name of a field consist of words that say what is counted or measured? A long
  // number in another field can be the number of a person.
@@ -214,7 +214,7 @@ const Roles=(()=>{
  const formed=v=>madeUp(v)||sited(v)||room(v);
  // The label on a machine: capitals with a number, letters around digits, a short prefix with
  // hexadecimal digits right behind it.
- const asset=v=>(/^[A-Z]{2,3}-?\d{4,6}$/.test(v)||/^[A-Z]{3}\d{2}[A-Z]\d{1,2}$/.test(v)||/^[A-E]\d-\d{3}$/.test(v)||/^[A-Z]{2,5}(?:SW|SRV|PRT|PRN|FW|CAM|TEL|AP|DC|FS|NAS|NVR|UPS|KVM)\d{2,3}$/.test(v)||/^[a-z]{2,3}(?=[\da-f]*\d[\da-f]*\d)(?=[\da-f]*[a-f])[\da-f]{4,6}$/.test(v)&&!/^[\da-f]+$/.test(v)&&!/^(?:sha|md|id|ip|mac|utf|iso|ec|rc|kv|px|hz)/.test(v))&&!Products.known(v)&&!/^(?:KB|SN|PO|SO|NR|NO|ID|EUR|USD|GBP|INV|ORD|REQ|INC|CHG|SR|WO|RMA|TKT|CVE|ORA|SQL|ERR|BR|RC|EC|UTF|ISO|CP|ART|SKU|DOC|REF|LOT|BAT)\d/.test(v);
+ const asset=v=>(/^[A-Z]{2,3}-?\d{4,6}$/.test(v)||/^[A-Z]{4,6}-?\d{3,5}$/.test(v)&&!Lexicon.known(v.replace(/[-\d]+$/,''))&&!Terms.strong(v.replace(/[-\d]+$/,'').toLowerCase())||/^[A-Z]{3}\d{2}[A-Z]\d{1,2}$/.test(v)||/^[A-Z]\d{1,2}-\d{3}$/.test(v)||/^[A-Z]{2,5}(?:SW|SRV|PRT|PRN|FW|CAM|TEL|AP|DC|FS|NAS|NVR|UPS|KVM)\d{2,3}$/.test(v)||/^[a-z]{2,3}(?=[\da-f]*\d[\da-f]*\d)(?=[\da-f]*[a-f])[\da-f]{4,6}$/.test(v)&&!/^[\da-f]+$/.test(v)&&!/^(?:sha|md|id|ip|mac|utf|iso|ec|rc|kv|px|hz)/.test(v))&&!Products.known(v)&&!/^(?:KB|SN|PO|SO|NR|NO|ID|EUR|USD|GBP|INV|ORD|REQ|INC|CHG|SR|WO|RMA|TKT|CVE|ORA|SQL|ERR|BR|RC|EC|UTF|ISO|CP|ART|SKU|DOC|REF|LOT|BAT)\d/.test(v);
 
  // A field for signing in holds an account, also when it is called run_backup.
  const login=key=>{const w=split(key).filter(x=>!shape.has(x)&&!number.has(x)&&!/^(?:db|used|current|gebruikt|van|of)$/.test(x)),last=w.at(-1)||'';return w.length<4&&(/^(?:user|username|userid|login|loginname|logon|logonname|logname|account|accountname|acct|aanmeldnaam|aanlognaam|inlognaam|inlog|gebruiker|gebruikersnaam|gebruikersaccount|whoami|authuser|xauth|ruser|dialin|inbeller|samaccount|samaccountname|upn|uname|usr|principal)$/.test(last)||/^(?:sessie|session)$/.test(last)&&/(?:van|of)$/i.test(key)||/^aangemeld als|^logged ?(?:in|on) as/i.test(key.replace(/[_-]/g,' ')))};

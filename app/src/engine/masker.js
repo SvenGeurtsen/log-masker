@@ -281,6 +281,10 @@ const LogMasker = (() => {
             const parts=v.split(/[-_.]|(?<=\p{Ll})(?=\p{Lu})|(?<=\p{L})(?=\d)/u).filter(p=>/\p{L}{3}/u.test(p)),named=p=>Lexicon.name(p)||GivenNames.has(p.toLowerCase())||Surnames.has(p.toLowerCase());
             if(/^\p{Lu}\p{Ll}+\p{Lu}/u.test(v)&&parts.length>1&&!parts.some(named)&&parts.filter(p=>Lexicon.known(p)||Terms.strong(p.toLowerCase())).length>=parts.length/2&&!parts.some(p=>NameThemes.has(p.toLowerCase())))return false;
             if(c.type==='INCIDENT'&&/[a-z]{4}/.test(v)||Roles.file(v))return false;
+            // co2.dose, weiger-gastnetwerk, UITDIENST, Snapshot-Rotate: without the form of a name.
+            if(/^[a-z\d]+(?:[-_.][a-z\d]+)+$/.test(v)&&!Slots.kind(v)&&!parts.some(p=>named(p)||NameThemes.has(p)))return false;
+            if(/^[A-Z]{6,}$/.test(v)&&/(?:DIENST|HEID|GRAAD|ING|ATIE|TION|MENT|TEIT|SCHAP|NACHT|TIJD|STAND|SOM)$/.test(v))return false;
+            if(['PERSON','LOCATION'].includes(c.type)&&/^\p{Lu}\p{Ll}+(?:-\p{Lu}[\p{Ll}\d]+)+$/u.test(v)&&!parts.some(named)&&!parts.some(p=>NameThemes.has(p.toLowerCase())))return false;
             if(['PERSON','LOCATION'].includes(c.type)&&/^[a-z]{4,}$/.test(v)&&!parts.some(named)&&!Slots.kind(v)&&!(c.type==='PERSON'&&accountPlace.test(before)))return false;
           }
           // Venturi-buis, Kalman filter, Merkle tree: a method or an instrument with the name of its inventor.
@@ -298,6 +302,7 @@ const LogMasker = (() => {
           if(['PERSON','ORG','LOCATION'].includes(c.type)&&/^\p{Lu}/u.test(v)&&/ \p{Ll}[\p{L}]*$/u.test(v)&&!/ (?:van|de|der|den|en|and|of|the|bv|nv)$/.test(v))return false;
           if(words.length===1&&(/^(?:af|toe|op|aan|uit|in|over|door|bij|mee|na|om|voor|weg|terug)ge\w+(?:d|t|en|aan)$/i.test(v)||['PERSON','ORG','LOCATION'].includes(c.type)&&!/\p{Lu}|[\d._]/u.test(v)&&Lexicon.known(v)&&!Lexicon.name(v)&&!placeOf(before)||c.type==='LOCATION'&&/\w{4}(?:ed|lijk|ly)$/.test(v)||c.type==='IDENTIFIER'&&/^[A-Z]{4,}$/.test(v)&&Lexicon.known(v)))return false;
           // A model has no type for an account and calls it a person.
+          if(c.type==='USER'&&!placeOf(before)&&/^[a-z\d]+(?:[-_.][a-z\d]+)+$/.test(v)&&!Slots.kind(v)&&!Slots.service(v)&&!/@/.test(v))return false;
           if(c.type==='PERSON'&&/^[a-z][a-z\d._-]{3,}$/.test(v)&&(/[\d._-]/.test(v)||accountPlace.test(before)))c.type='USER';
           if(['PERSON','ORG','LOCATION'].includes(c.type)&&(words.length===1&&Lexicon.compound(v)||words.every(w=>Lexicon.certain(w)||Products.certain(w))))return false;
           const opening=!before.trim()||/(?:^|[.!?:\r\n\]])\s*$/.test(before);
@@ -306,7 +311,7 @@ const LogMasker = (() => {
         }
         if(c.type==='DOMAIN'&&/^[a-z\d_.-]+$/.test(v)&&Roles.term(v)&&!DomainNames.real(v))return false;
         if(c.type==='MONEY'&&!/(?:\p{Sc}|\b(?:EUR|USD|GBP|CAD|CHF|AUD|JPY)\b)/iu.test(v)&&!/(?:amount|price|totaal|total|bedrag|cost)[\s"':=]*$/i.test(before))return false;
-        if(c.type==='LICENSE'&&!/(?:licen[cs]e|registration|kenteken|plate|zaaknummer|case[ _-]?(?:id|number))[\s"':=#]*$/i.test(before)&&!(/^(?=.*[A-Z])(?=.*\d)[A-Z\d]{1,3}-[A-Z\d]{2,3}-[A-Z\d]{1,2}$/.test(v)&&!Roles.object(v)))return false;
+        if(c.type==='LICENSE'&&!/(?:licen[cs]e|registration|kenteken|plate|zaaknummer|case[ _-]?(?:id|number))[\s"':=#]*$/i.test(before)&&!(/^(?=.*[A-Z])(?=.*\d)(?:[A-Z]{1,3}|\d{1,3})-(?:[A-Z]{2,3}|\d{2,3})-(?:[A-Z]{1,2}|\d{1,2})$/.test(v)&&v.length===8&&!Roles.object(v)))return false;
         if(!/[\p{L}\d]/u.test(v))return false;
         if(!/\p{L}/u.test(v)&&!['DATE','MONEY','LICENSE'].includes(c.type)&&!/(?:user|account|client|customer|incident|case|ticket|id)[\s"':=#]*$/i.test(before))return false;
         // Part of a word or of a compound name.

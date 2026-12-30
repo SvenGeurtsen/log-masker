@@ -11,6 +11,9 @@ const SourceLayouts=(()=>{
  const label=text=>/^\[[A-Z0-9]+_/.test(text);
  // Dutch and English nouns for something that happens or is counted: spoeling, facturatie.
  const activity=/(?:ing|ingen|atie|aties|ment|heid|teit|schap|tion|ness|ity|aal|sel|getal|maand|week|dag|jaar|uur|lijn|lijst|stand|standen|waarde|waarden|graad|kosten|bedrag|omzet|saldo|totaal)$/;
+ // Two unknown words joined: an account when one of them is a name, or when neither is short, an
+ // adjective or a thing.
+ const twoNames=(a,b)=>[a,b].some(w=>given(w)||Surnames.has(w)||Surnames.account(w))||[a,b].every(w=>w.length>3&&!Roles.fixture(w)&&!Roles.host(w)&&!MadeUpPairs.adjective(w)&&!/(?:er|or|stof|temp|som|max|min|avg|calc|test|veld|punt)$/.test(w));
  // A given name, also one that English or Dutch uses for nothing else.
  const given=w=>Lexicon.name(w)||GivenNames.has(w.toLowerCase());
 
@@ -135,10 +138,10 @@ const SourceLayouts=(()=>{
   run('PERSON',new RegExp('^\\[?\\d{1,2}[-/.]\\d{1,2}[-/.]\\d{2,4},? \\d{1,2}:\\d\\d(?::\\d\\d)?(?: [AP]M)?\\]?(?: -)? ('+name.replace('){1,3}','){0,3}')+')(?=: \\S)','gmu'),'Chat sender',v=>!Lexicon.certain(v));
   // first.last in running text, when neither part is a word that logs use.
   for(const m of text.matchAll(/(?<=^|[\s("'|;,<[=])([a-z]{3,})\.([a-z]{3,}(?:-[a-z]{3,})?)(?=[\s)"',;:!?|>\]&]|\.(?:\s|$)|$)/gm))
-   if(!isFact(m.index)&&!Roles.object(m[0])&&!Roles.file(m[0])&&!activity.test(m[1])&&!activity.test(m[2])&&!Terms.strong(m[2])&&(!Lexicon.known(m[2])||Lexicon.name(m[1])&&!Lexicon.certain(m[2])&&!Roles.thing(m[2]))&&!Lexicon.certain(m[1])&&!Roles.thing(m[1])&&!DomainNames.real(m[0])&&!/^(?:exe|dll|sys|log|txt|xml|json|csv|conf|cfg|ini|zip|pdf|html?|php|jar|docx?|xlsx?|pptx?|odt|ods|rtf|md|eml|msg|png|jpe?g|gif|svg|bmp|tiff?|socket|timer|sock|yaml|yml|toml|lock|pid|tmp|bak|dat|msi|iso|img|vmdk|vhdx?|pem|crt|cer|pfx)$/.test(m[2]))value('USER',m.index,m[0],'Account name');
+   if(!isFact(m.index)&&!Roles.object(m[0])&&!Roles.file(m[0])&&!activity.test(m[1])&&!activity.test(m[2])&&!Terms.strong(m[2])&&twoNames(m[1],m[2].split('-')[0])&&(!Lexicon.known(m[2])||Lexicon.name(m[1])&&!Lexicon.certain(m[2])&&!Roles.thing(m[2]))&&!Lexicon.certain(m[1])&&!Roles.thing(m[1])&&!DomainNames.real(m[0])&&!/^(?:exe|dll|sys|log|txt|xml|json|csv|conf|cfg|ini|zip|pdf|html?|php|jar|docx?|xlsx?|pptx?|odt|ods|rtf|md|eml|msg|png|jpe?g|gif|svg|bmp|tiff?|socket|timer|sock|yaml|yml|toml|lock|pid|tmp|bak|dat|msi|iso|img|vmdk|vhdx?|pem|crt|cer|pfx)$/.test(m[2]))value('USER',m.index,m[0],'Account name');
   // The same with an underscore, when both parts are unknown to every dictionary here.
   for(const m of text.matchAll(/(?<![\w.@\\/$%&-])([a-z]{3,})_([a-z]{3,})(?![\w.@\\(-]|\s?=|["']\s*:)/g))
-   if(!isFact(m.index)&&!/^(?:tbl|stg|idx|dim|fct|fact|tmp|vw|usp|fk|pk|src|dst|raw|trg|seq|col|cfg|pkg)$/.test(m[1])&&[m[1],m[2]].every(w=>!Lexicon.known(w)&&!Terms.strong(w)&&!Terms.weak(w)&&!activity.test(w)&&!Roles.thing(w)&&!Roles.field(w)&&!Products.known(w))&&!Roles.object(m[0]))value('USER',m.index,m[0],'Account name');
+   if(!isFact(m.index)&&!/^(?:tbl|stg|idx|dim|fct|fact|tmp|vw|usp|fk|pk|src|dst|raw|trg|seq|col|cfg|pkg)$/.test(m[1])&&[m[1],m[2]].every(w=>!Lexicon.known(w)&&!Terms.strong(w)&&!Terms.weak(w)&&!activity.test(w)&&twoNames(m[1],m[2])&&!Roles.thing(w)&&!Roles.field(w)&&!Products.known(w))&&!Roles.object(m[0]))value('USER',m.index,m[0],'Account name');
   // One letter and a surname: q_vermond.
   for(const m of text.matchAll(/(?<![\w.@\\/$%&-])([a-z])_([a-z]{4,})(?![\w.@\\(-]|\s?=|["']\s*:)/g))if(!isFact(m.index)&&!Lexicon.known(m[2])&&!Terms.strong(m[2])&&!activity.test(m[2])&&!Roles.thing(m[2])&&!Roles.field(m[2])&&!Products.known(m[2]))value('USER',m.index,m[0],'Account name');
   // A cell with two or three words that no dictionary holds, each with a capital: the name

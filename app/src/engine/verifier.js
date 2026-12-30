@@ -222,12 +222,28 @@ const OutputVerifier=(()=>{
    else if(!role&&/^\p{Lu}\p{Ll}{2,}$/u.test(v)&&Lexicon.name(v))add('medium','Possible name in an unknown field',start,start+v.length);
    else if(!role&&!f.inner&&first===v&&(k=>/^(?:code|person|theme)$/.test(k)||k==='pair'&&v.split('-').some(w=>Roles.theme(w))||k==='word'&&v.length<7&&!IC.isWord(v))(Slots.kind(v))&&!Roles.settled(v)&&f.key.length>1&&v.length<40&&/^[A-Za-z]/.test(v)&&!/[:]|\..*\./.test(v)&&!/^(?:sha\d*|md5|fingerprint|hash|hmac|serial|sn|version|v|ver)$/i.test(f.key)&&readable(v)&&Roles.nameLike(v)&&(/[A-Za-z]{2}.*\d/.test(v)||/^[a-z]{4,}$|^[A-Z]{5,}$/.test(v)&&!Lexicon.known(v)||/[a-z][._-][a-z]/.test(v)&&!Roles.pieces(v).every(p=>Lexicon.known(p)))&&!Roles.labelled('',text.slice(start+v.length,start+v.length+24)))add('medium','Possible name in an unknown field',start,start+v.length);
   }
+  // A record of named values that holds a person, a firm or an address but no account or no
+  // machine: the value that looks most like it. A record is a line with several values, or a
+  // short text as a whole.
+  {const labels=[...text.matchAll(/\[([A-Z]+)_(?:IP)?\d{3,}\]/g)].map(m=>[m.index,m[1]==='FIREWALL'?'HOST':m[1]]),ends=[...text.matchAll(/[\r\n\u2028]+|$/g)].map(m=>m.index),lineOf=at=>{let l=0,h=ends.length;while(l<h){const m=(l+h)>>1;if(ends[m]<at)l=m+1;else h=m}return l},rows=new Map(),seen=new Set();
+   if(labels.length){
+    for(const f of named){if(seen.has(f.start)||f.inner)continue;seen.add(f.start);const k=lineOf(f.start);(rows.get(k)||rows.set(k,[]).get(k)).push(f)}
+    const whole=ends.length<=40&&[...rows.values()].filter(r=>r.length>2).length<2,groups=whole?[[...rows.values()].flat()]:[...rows.values()].filter(r=>r.length>2);
+    for(const g of groups){
+     if(!g.length)continue;const k=whole?-1:lineOf(g[0].start),types=new Set(labels.filter(([at])=>whole||lineOf(at)===k).map(x=>x[1]));if(!types.size)continue;
+     for(const f of Slots.missing(g,types))if(!fact(f.start))add('medium',f.type==='HOST'?'Possible device name':/^\d+$/.test(text.slice(f.start,f.end))?'Possible account number':'Possible account name',f.start,f.end);
+    }
+   }}
   // Windows DNS writes a name as (6)portal(5)maple(2)nl(0).
   each('high','Domain name',/\(\d{1,2}\)([a-z\d-]{2,63})(?=\(\d{1,2}\)[a-z]{2,}\(0\))/gi,v=>!/^(?:microsoft|windows|windowsupdate|google|office|live|akamai|digicert)$/i.test(v));
   for(const h of Positions.hints(text))if(/^\d+$/.test(text.slice(h.start,h.end))||Slots.kind(text.slice(h.start,h.end)))add('medium',h.type==='USER'?'Possible account name':'Possible device name',h.start,h.end);
 
   // A form that somebody made up for a machine or an account, wherever it stands.
   for(const m of text.matchAll(/(?<![\w.@\\/$%&-])[A-Za-z][\w-]*(?:\.\d{2,3}[\w-]*)?(?![\w@\\(-]|\.\w|\s?=(?!=)|["']\s*:)/g))if(/\d/.test(m[0])&&!/^[A-Z\d]+_(?:IP)?\d{3,}$/.test(m[0])&&Roles.formed(m[0])&&!fact(m.index)&&!Roles.labelled(text.slice(Math.max(0,m.index-48),m.index),text.slice(m.index+m[0].length,m.index+m[0].length+24)))add('medium','Possible device name',m.index,m.index+m[0].length);
+  // Joined to a masked value: x@[HOST_001], [DOMAIN_001]\\x, x.[DOMAIN_001].
+  for(const m of text.matchAll(/(?<![\w.@\\/-])([A-Za-z\d][\w.$-]{1,40})(?=@\[(?:HOST|DOMAIN|IP)_)|\[DOMAIN_\d+\]\\{1,2}([A-Za-z\d][\w.$-]{1,40})(?![\w\\])|(?<![\w.@\\/-])([A-Za-z\d][\w-]{1,40})(?=\.\[DOMAIN_)/g)){const v=m[1]||m[2]||m[3];if(!/^(?:www|mail|smtp|imap|ftp|api|cdn|static|autodiscover|login|sso|ns\d?|mx\d?|info|noreply|no-reply|admin|root|sha256|v?\d+)$/i.test(v)&&!IdentityRules.genericUser(v))add('medium',m[3]?'Possible device name':'Possible account name',m.index+m[0].length-v.length,m.index+m[0].length)}
+  // What `last`, `who` and `quser` print: an account and its terminal.
+  for(const m of text.matchAll(/(?<![\w.@\\/-])([A-Za-z\d][\w.-]{1,40})(?= +(?:pts\/\d|tty\d|rdp-tcp#\d|ica-tcp#\d|console\b))/g))if(!Lexicon.certain(m[1])&&!/^\d{1,4}$/.test(m[1]))add('medium',/^\d+$/.test(m[1])?'Possible account number':'Possible account name',m.index,m.index+m[1].length);
   // An adjective and a thing, joined as people and systems do it to get a name: rusty-anvil.
   for(const m of text.matchAll(/(?<![\w.@\\/$%&=-])(?:[a-z]{3,}(?:[-_][a-z]{3,}){1,2}|[A-Z][a-z]{2,}[A-Z][a-z]{2,})\d{0,4}(?![\w@\\(-]|\.\w|\s?=(?!=)|["']\s*:)/g))if(MadeUpPairs.has(m[0])&&!fact(m.index)&&!Roles.labelled(text.slice(Math.max(0,m.index-48),m.index),text.slice(m.index+m[0].length,m.index+m[0].length+24)))add('medium','Possible device name',m.index,m.index+m[0].length);
   // A given name with a capital in front of another word with one.
