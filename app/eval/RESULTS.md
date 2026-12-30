@@ -2,9 +2,80 @@
 
 **Lees dit eerst.** Alle documenten zijn synthetisch en gemaakt door dezelfde ontwikkelaar als de regels. De cijfers zijn dus geen voorspelling voor echte klantlogs. Per document staan er meerdere vergelijkbare regels in, daarom is per document herbemonsterd voor het 95%-interval.
 
+## v14.2.3 op onbekende bronnen
+
+**Dit is het cijfer om op te sturen.** Set R: 864 korte logs uit 72 verzonnen bronnen, waarvan 720 met gevoelige waarden, samen 2.359 waarden en 1.117 onschuldige termen. Eén keer gemeten met GLiNER op commit `9bf66df`, gewone tekst. Vooraf stond vast dat dit de laatste set zou zijn, wat de uitkomst ook was. Tussen haakjes staat het 95%-interval, met hele bronnen als eenheid.
+
+| Maat | v14.1 | v14.2 | v14.2.1 | v14.2.2 | v14.2.3 | Doel tegenover v14.1 | Gehaald |
+| --- | --- | --- | --- | --- | --- | --- | --- |
+| Waarden volledig verborgen | 75,1% | 86,9% | 88,9% | 92,2% | **95,5%** (93,1 - 97,3) | Per type niet lager | Ja |
+| Logs waarin iets leesbaar bleef | 53,6% | 31,9% | 28,5% | 21,0% | **12,4%** (8,3 - 16,5) | | |
+| Logs met een rest zonder waarschuwing | 206 | 110 | 67 | 51 | **27** van 720 | Hooguit de helft | Ja |
+| Gemiste waarden met een gerichte melding | 29,8% | 35,6% | 52,9% | 56,2% | **60,7%** (50,0 - 69,7) | Minstens 60% | Ja, net |
+| Status "klaar" met een rest | 192 van 509 | 5 van 59 | 3 van 26 | 1 van 27 | **2 van 30** | Hooguit 5% | **Nee**, 6,7% |
+| Technische context behouden | 82,8% | 93,2% | 92,1% | 92,2% | **93,7%** | Hooguit 0,5 punt lager | Ja |
+| Valse meldingen, op 1.845 regels | 85 | 113 | 182 | 166 | **81** | Niet meer dan v14.1 | Ja |
+| Onschuldige termen gemaskeerd | 17,2% | 6,8% | 7,9% | 7,8% | **6,3%** (4,3 - 8,6) | Hooguit 6% | **Nee**, net niet |
+| Onschuldige termen gemeld | 6,3% | 8,8% | 9,6% | 6,1% | **4,8%** | Hooguit 10% | Ja |
+
+In aantallen: v14.2.2 miste 185 waarden en wees er 104 aan, v14.2.3 mist er 107 en wijst er 65 aan. Zonder gerichte melding bleven er 81 en nu 42. Van de 103 waarden die beide versies missen, wijst v14.2.2 er 53 aan en v14.2.3 63. Er zijn 82 waarden extra verborgen en 4 niet meer, alle vier systeemnamen.
+
+**De twee onterechte "klaar":** beide logs komen uit dezelfde bron, een XML-bericht van personeelszaken. Het personeelsnummer staat in een attribuut `nummer` van een element met een naam voor een collega. De naam van de persoon is verborgen, het nummer niet. v14.2.2 had dezelfde fout in één van de twee. In een log zonder gevoelige waarden weigerde v14.2.2 de uitvoer, omdat het maskeren de structuur zou breken. Dat gebeurt nu niet meer. Dit is niet hersteld, omdat de detectie na deze meting dicht bleef.
+
+| Type | v14.1 | v14.2 | v14.2.1 | v14.2.2 | v14.2.3 |
+| --- | --- | --- | --- | --- | --- |
+| Systemen | 49,5% | 77,0% | 77,5% | 81,7% | 88,7% |
+| Accounts | 52,9% | 71,8% | 77,7% | 87,5% | 94,0% |
+| Personen | 97,0% | 97,6% | 99,8% | 99,8% | 99,8% |
+| Organisaties | 96,6% | 97,2% | 98,7% | 98,7% | 99,1% |
+| IP, MAC, e-mail en domein | 97,0% tot 100% | 100% | 100% | 100% | 100% |
+
+Zonder GLiNER, op dezelfde logs: 93,4% verborgen, 33 logs met een stille rest, 65,8% aangewezen, 2 van 29 keer onterecht "klaar" en 4,4 valse meldingen per 100 regels. v14.2.2 haalde 89,1%, 64, 57,4%, 1 van 26 en 9,4. Verpakt in JSON, JSON in JSON en CSV ligt het aandeel verborgen waarden op 93,2% tot 93,5%. Geen enkel bestand raakte beschadigd.
+
+**Na deze meting is één ding gewijzigd:** kolomnamen blijven nu ook staan in tabellen die dubbel zijn ingepakt (commit `11cdedf`). Op set R is de uitvoer van alle 864 logs daarna gelijk gebleven, met en zonder GLiNER en in elke verpakking.
+
+### Alle eerste metingen van deze versie
+
+Elke set is één keer gemeten voordat ik hem opende. M tot en met Q zijn daarna gebruikt om van te leren. De cijfers van elke rij horen dus bij een tussenstand, niet bij de definitieve code.
+
+| Set | Commit | Verborgen, v14.2.2 en nieuw | Stille logs | Gericht gemeld | Valse meldingen, v14.1, v14.2.2 en nieuw | Termen gemaskeerd | "Klaar" met rest |
+| --- | --- | --- | --- | --- | --- | --- | --- |
+| M | `03ed137` | 84,9% en 88,5% | 78 en 78 | 47,5% en 43,3% | 127, 265 en 122 | 8,9% | 0 van 4 |
+| N | `16e5151` | 86,7% en 91,7% | 89 en 66 | 45,2% en 40,4% | 62, 128 en 59 | 7,8% | 0 van 21 |
+| O | `7544660` | 82,9% en 88,0% | 116 en 92 | 39,9% en 44,4% | 67, 86 en 79 | 4,0% | 0 van 7 |
+| P | `4704c8c` | 88,9% en 92,7% | 61 en 38 | 53,2% en 59,9% | 87, 112 en 40 | 5,2% | 0 van 35 |
+| Q | `e4ca196` | 84,2% en 89,9% | 97 en 70 | 54,1% en 53,4% | 79, 218 en 86 | 8,4% | 0 van 21 |
+| R | `9bf66df` | 92,2% en 95,5% | 51 en 27 | 56,2% en 60,7% | 85, 166 en 81 | 6,3% | 2 van 30 |
+
+**Het percentage aangewezen missers schommelt sterk per set.** Alleen op R is 60% gehaald, en het interval loopt daar van 50 tot 70. Reken op ongeveer 50% tot 60% bij nieuwe bronnen.
+
+Set K, de slotmeting van v14.2.2, is nooit geopend. De definitieve code verbergt daar 95,9% (v14.2.2: 94,3%), met 49 stille logs (60), 50,0% aangewezen (54,8%), 0 van 13 onterecht "klaar", 6,8% termen gemaskeerd en 89 valse meldingen (v14.1: 52, v14.2.2: 112). Drie doelen zijn daar niet gehaald: aanwijzen, valse meldingen en overmaskering.
+
+De sets zijn gemaakt door losse Claude-agenten die de broncode, rapporten en andere sets niet mochten lezen. Hun startinformatie bevatte wel de opdracht van de gebruiker, met de prioriteiten. Dat is geen onafhankelijke partij. De sets verschillen in moeilijkheid, dus vergelijk alleen versies op dezelfde set.
+
+## v14.2.3 op de set van Codex
+
+Dit is bekend materiaal: de 864 oorspronkelijke logs van de eindmeting op v14.2.2, met het ongewijzigde scorescript van Codex, nieuwe modelplannen en verse antwoorden van GLiNER. De uitvoer van de eerdere versies komt uit de meetgegevens van Codex. De scores daarvan zijn opnieuw berekend en exact gelijk. De cijfers bewaken alleen regressies en voorspellen niets over nieuwe logs.
+
+| Maat | v14.1 | v14.2 | v14.2.1 | v14.2.2 | v14.2.3 | Doel gehaald |
+| --- | --- | --- | --- | --- | --- | --- |
+| Waarden volledig verborgen, van 2.928 | 72,2% | 83,8% | 86,6% | 89,3% | 97,5% | Ja, per type |
+| Logs met een rest zonder waarschuwing, van 720 | 366 | 244 | 165 | 129 | 12 | Ja |
+| Gericht gemeld, van de gemiste waarden | 213 van 815 | 143 van 475 | 159 van 393 | 136 van 314 | 60 van 74 | Ja, 81,1% |
+| Status "klaar" met een rest | 366 van 523 | 16 van 101 | 5 van 57 | 2 van 54 | 0 van 78 | Ja |
+| Technische context behouden | 99,2% | 99,7% | 99,6% | 99,2% | 99,4% | Ja |
+| Valse meldingen op 1.368 regels | 14 | 17 | 65 | 83 | 8 | Ja |
+| Onschuldige termen gemaskeerd, van 1.008 | 8 | 3 | 4 | 8 | 6 | Ja |
+| Onschuldige termen gemeld | 2 | 5 | 41 | 25 | 8 | Ja |
+| Afwijkende structuur of kolomkop, alle 1.512 logs | 75 | 36 | 28 | 21 | 0 | |
+
+Tegenover v14.2.2 zijn 241 waarden extra verborgen en is er één verloren: een systeemnaam van één woord achter "kiosk" in een zin, zonder melding. Van de 73 waarden die beide versies missen, wees v14.2.2 er 29 aan en v14.2.3 60. Er kwamen 32 meldingen bij en er ging er één verloren.
+
+Zonder GLiNER: 96,2% verborgen (v14.2.2: 86,8%), 25 stille logs (143), 71,4% aangewezen (40,7%), 0 van 74 onterecht "klaar" en 9 valse meldingen (83).
+
 ## v14.2.2 op onbekende bronnen
 
-**Dit is het cijfer om op te sturen.** 720 korte logs uit 72 verzonnen bronnen, waarvan 600 met gevoelige waarden, samen 3.846 waarden en 2.027 onschuldige termen. Eén keer gemeten met GLiNER op commit `f16c265`, gewone tekst. Na deze meting is de detectie niet meer gewijzigd. Tussen haakjes staat het 95%-interval, met hele bronnen als eenheid.
+720 korte logs uit 72 verzonnen bronnen, waarvan 600 met gevoelige waarden, samen 3.846 waarden en 2.027 onschuldige termen. Eén keer gemeten met GLiNER op commit `f16c265`, gewone tekst. Na deze meting is de detectie niet meer gewijzigd. Tussen haakjes staat het 95%-interval, met hele bronnen als eenheid.
 
 | Maat | v14.1 | v14.2 | v14.2.1 | v14.2.2 | Doel tegenover v14.1 | Gehaald |
 | --- | --- | --- | --- | --- | --- | --- |
@@ -243,6 +314,20 @@ De gevonden gaten zijn daarna gedicht. Op dezelfde soorten documenten is de reca
 spaCy en GLiNER samen gaven in een eerdere vergelijking geen hogere recall dan GLiNER alleen. De int8-variant vond niets extra's en was niet sneller.
 
 ## Snelheid
+
+v14.2.3 tegenover v14.2.2, zonder GLiNER, analyse en eindcontrole samen, na elkaar op dezelfde computer. Eén meting per bestand.
+
+| Invoer | v14.2.2 | v14.2.3 |
+| --- | --- | --- |
+| 30.000 regels syslog, herhalend, 2,9 MB | 7,6 s | 10,1 s |
+| 1.200 regels, elke regel anders | 16,6 s | 16,8 s |
+| Eén regel JSON met 6.000 records, 586 KB | 2,8 s | 3,1 s |
+| 6.000 regels met JSON in JSON, 1 MB | 5,3 s | 7,0 s |
+| CSV met 4.000 cellen van drie regels | 2,7 s | 3,0 s |
+
+v14.2.3 is dus 1% tot 33% trager.
+
+### v14.2.2 tegenover v14.2.1
 
 v14.2.2 tegenover v14.2.1, met de opdrachtregel, na elkaar op dezelfde computer. Eén meting per bestand, totale tijd inclusief laden.
 

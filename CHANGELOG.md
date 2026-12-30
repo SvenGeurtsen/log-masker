@@ -23,3 +23,4 @@
 | v14.2 | Read fields by the role of their name, recognize ordinary words as names in the right place, read packed messages like plain text and never call an unknown source ready |
 | v14.2.1 | Judge every table cell by itself so the order of columns cannot change the status, keep JSON inside JSON valid and point at more values that stay readable |
 | v14.2.2 | Recognize accounts that are only a number, keep tables, JSON and XML valid in every packing, tell technical terms from names by their words and answer refused requests completely |
+| v14.2.3 | Judge a number by the object or sentence around it, keep the names of columns in every packing, look for the account or machine that a record misses and halve the false warnings |

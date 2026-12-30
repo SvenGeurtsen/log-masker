@@ -40,6 +40,17 @@ Het rapport noemt status, dekking per model, aantallen en waarschuwingen met doc
 
 Projecten tot 16 MiB en 64 bestanden worden in één keer verwerkt, precies zoals in de app. Grotere projecten gaan in delen. Gevonden identiteiten worden tussen de delen gedeeld. De uitkomst kan dan toch op enkele waarden afwijken van de app.
 
+## Gewijzigd sinds v14.2.2
+
+| Was | Is nu |
+| --- | --- |
+| Een nummer in een object over een persoon, of in een zin, kon met code 0 blijven staan | Het nummer wordt gemaskeerd. Een nummer dat niemand verklaart, geeft code 2 |
+| De naam van een kolom zoals `CreatedBy` kon worden gemaskeerd | Kolomnamen blijven staan, ook in ingepakte tabellen |
+| Labels uit een eerdere run konden opnieuw worden gemaskeerd | `[USER_001]` en andere labels blijven zoals ze zijn |
+| In JSON werden alleen waarden gemaskeerd | Als elke veldnaam een systeem is met een uitslag erachter, worden die veldnamen gemaskeerd |
+
+Exitcodes, opties en het rapport zijn gelijk.
+
 ## Gewijzigd sinds v14.2.1
 
 | Was | Is nu |
