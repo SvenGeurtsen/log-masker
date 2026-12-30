@@ -331,7 +331,7 @@ const LogMasker = (() => {
       let fi=0,gi=0;
       const outside=[],covered=Shortened.of(inner?.ranges);
       const coverage=policy.coverage,templates=policy.templates||coverage?.templates;
-      for(const row of source.matchAll(/[^\r\n]+/g)){
+      for(const row of Lines.all(source)){
         // Messages that were read on their own leave a mark, the models read the rest.
         const {line,back,into}=covered.line(row[0],row.index),from=0,start=row.index,to=start+row[0].length,pairs=[];
         while(fi<fixed.length&&fixed[fi].end<=start)fi++;
@@ -419,7 +419,7 @@ const LogMasker = (() => {
       for(const c of predicted)record(c);
       matches.sort((a,b)=>a.start-b.start);
     }
-    else if (policy.coverage) for (const row of source.matchAll(/[^\r\n]+/g)) if (row[0].trim()) policy.coverage.lines++;
+    else if (policy.coverage) for (const row of Lines.all(source)) if (row[0].trim()) policy.coverage.lines++;
     // The legal form belongs to the name in front of it: "[ORG] b.v.".
     for(const m of matches)if(m.type==='ORG'){const form=/^(?:[ ]\p{Lu}[\p{L}'\u2019&-]+){0,3},?[ ](?:[bBnN]\.[vV]\.|[BN]V|Inc\.?|Ltd\.?|LLC|LLP|PLC|GmbH|S\.A\.|SARL|U\.A\.|AG|AB|Oyj?|Sp\. z o\.o\.|(?:& |en )(?:Zn\.|Zonen|Zoon|Co\.?|Sons))(?![\p{L}\d])/u.exec(source.slice(m.end,m.end+64));if(form)m.end+=form[0].length}
     if(policy.hybrid)complete(source,matches);

@@ -59,7 +59,7 @@ const OutputVerifier=(()=>{
   const fact=at=>{let l=0,h=facts.length;while(l<h){const m=(l+h)>>1;if(facts[m][0]<=at)l=m+1;else h=m}for(let i=l-1;i>=0&&i>l-8;i--)if(facts[i][1]>at)return true;return false};
   // The names of the columns of a table: a row without numbers, above a row with as many cells.
   const heads=[];{
-   const rows=[...text.matchAll(/[^\r\n\u2028]+/g)].slice(0,4000);
+   const rows=[...Lines.all(text,true)].slice(0,4000);
    for(let i=0;i+1<rows.length;i++){
     const a=rows[i][0],b=rows[i+1][0];if(a.length>2000||/[\d@=[\]{}:]/.test(a)||/^[\s|:+-]*$/.test(a))continue;
     const n=x=>/[;\t|]/.test(a)?x.split(/[;\t|]/).length:a.includes(',')?x.split(',').length:x.trim().split(/ {2,}/).length;
@@ -159,7 +159,7 @@ const OutputVerifier=(()=>{
   // Twelve hexadecimal digits in a slot of their own can be a hardware address.
   for(const m of text.matchAll(/(?<=^|[\s;|,(<[])(?=[\da-f]*\d[\da-f]*\d)(?=[\da-f]*[a-f][\da-f]*[a-f])[\da-f]{12}(?=[\s;|,)>\]]|$)/gim))if(!/(?:commit|hash|digest|sha\d*|rev|revision|build|image|layer|id|token|key|serial|container)["']?\s*[:=#]?\s*["'(]?$/i.test(text.slice(Math.max(0,m.index-20),m.index)))add('medium','Possible hardware address',m.index,m.index+12);
   // An initial in front of a surname makes a beginning that no word has: mvos, tvermond.
-  for(const row of text.matchAll(/[^\r\n\u2028]+/g)){
+  for(const row of Lines.all(text,true)){
    if(row[0].length>2000)continue;
    for(const m of row[0].matchAll(/(?<![\w[\].@\\/$%&=:"'-])([a-z])([a-z]{3,13})\d{0,3}(?![\w=(@\\/-]|\.\w|["']?\s*[:=])/g)){
     const v=m[1]+m[2];
@@ -264,7 +264,7 @@ const OutputVerifier=(()=>{
   // Names in sentences: after a greeting, in message headers, or unknown capitalised words.
   each('medium','Possible person name',/^(?:beste|hoi|hallo|dag|hi|hello|dear|geachte(?: heer| mevrouw|\/mevrouw| heer\/mevrouw)*)[ \t]+(\p{Lu}[\p{L}'-]+|(?:van|de|der|den|ter|ten|el|al)\b[^,\r\n\u2028]{2,40})/gimu,v=>!/^(?:heer|mevrouw)/i.test(v)&&(!Lexicon.known(v)||Lexicon.name(v)));
   each('medium','Possible person name',/^(?:from|to|cc|van|aan|caller|opened by|assigned to|requested for|toegewezen aan|aanvrager|melder|contactpersoon)[ \t]*:[ \t]*["']?(\p{Lu}[^<"'\[\r\n]{2,60}?)(?=["']?\s*(?:<|\[|$))/gimu,v=>v.split(/[ ,]+/).some(w=>/^\p{Lu}/u.test(w)&&!Lexicon.known(w)));
-  for(const row of text.matchAll(/[^\r\n\u2028]+/g)){
+  for(const row of Lines.all(text,true)){
    if(row[0].length>4000)continue;
    const words=row[0].match(/(?<![\w[=:"./\\-])[a-zà-ÿ]{2,}(?![\w\]=:"/\\-])/g)||[];
    if(words.length<3||(row[0].match(/[={}"|]/g)||[]).length>words.length/2)continue;

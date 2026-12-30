@@ -72,7 +72,7 @@ const SocFields = (() => {
     }
     let header=null;
     if(/(?:device|firewall|fw)[ _.-]*(?:host[ _.-]*)?name|serial[ _.-]*(?:number|#|no)|\b(?:TRAFFIC|THREAT)\b/i.test(text)){
-      for(const m of text.matchAll(/[^\r\n]+/g)){
+      for(const m of Lines.all(text)){
         const line=m[0],offset=m.index;
         if(!line.includes(',')){header=null;continue}
         const row=cells(line.replace(/^\uFEFF/,'').replace(/[ \t]+$/,''),offset+Number(line.startsWith('\uFEFF')));
@@ -123,7 +123,7 @@ const SocFields = (() => {
     // Validate the default prefix independently of Device Name.
     // The tail may be truncated after the action (or the THREAT name).
     if (/,"?(?:TRAFFIC|THREAT)"?,|\bdev(?:name|id)=/i.test(text)) {
-      for (const match of text.matchAll(/[^\r\n]+/g)) {
+      for (const match of Lines.all(text)) {
         const line = match[0], offset = match.index;if(paused.has(offset))continue;
         if (/,"?(?:TRAFFIC|THREAT)"?,/i.test(line)) {
           const row = cells(line,offset);

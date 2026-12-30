@@ -30,7 +30,7 @@ const ContextNER = (() => {
     if (model?.version !== 1) throw Error('Local model missing or incompatible');
     const spans = [];
     let total = 0;
-    for (const line of text.matchAll(/[^\r\n]+/g)) {
+    for (const line of Lines.all(text)) {
       if (line[0].length > 65536) throw RangeError('Hybrid mode supports up to 65,536 characters per line.');
       const pieces = tokenize(line[0]);
       const tokens = pieces.map(piece=>piece[0]);

@@ -48,7 +48,7 @@ const Positions=(()=>{
  // loose: for the final check one known value in a column is enough to doubt its numbers.
  function columns(text,spans,fits,put,loose=false){
   const groups=new Map(),busy=finder(spans),types=new Map(spans.map(s=>[s.start,s]));
-  for(const row of text.matchAll(/[^\r\n\u2028]+/g)){
+  for(const row of Lines.all(text,true)){
    const line=row[0];if(line.length>4000)continue;
    let sep=['|','\t',';',','].find(x=>line.split(x).length>3);if(/^\s*[{[]/.test(line))continue;
    // Words in a row without separators, unless they make a sentence.

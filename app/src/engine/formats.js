@@ -1,5 +1,20 @@
-
 'use strict';
+// The lines of a text that hold something, as {0: line, index}. A pattern for a whole line can
+// fail on one line of more than 16 million characters: after a lot of work V8 no longer
+// optimizes new patterns and then keeps a step for every character. wide: U+2028 ends a line too.
+const Lines={*all(text,wide=false){
+  const signs=wide?['\n','\r','\u2028']:['\n','\r'],next=signs.map(()=>-1);
+  for(let from=0;from<text.length;){
+    let to=text.length;
+    for(let k=0;k<signs.length;k++){
+      if(next[k]<from){const at=text.indexOf(signs[k],from);next[k]=at<0?text.length:at}
+      if(next[k]<to)to=next[k];
+    }
+    if(to>from){const line=[text.slice(from,to)];line.index=from;yield line}
+    from=to+1;
+  }
+}};
+
 
 const LogFormats = (() => {
   const keys = new Map(Object.entries({
@@ -35,7 +50,7 @@ const LogFormats = (() => {
 
   function csv(source, record) {
     let header;
-    for (const match of source.matchAll(/[^\r\n]+/g)) {
+    for (const match of Lines.all(source)) {
       const line = match[0];
       if (!line.includes(',')) { header = null; continue; }
       const row = cells(line);

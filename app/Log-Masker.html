@@ -3,7 +3,7 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-IFZoYO0ktSZI7h3VnLqUkPTU6epn10QcgVpF35kSf6M=' 'sha256-1s0hefoRdSg+TjMafre8KZ5i3iROIk91nVWPH864VW8=' 'sha256-r0HcqXYd/BjhH1U9yCnqsXfWHep3hDfPnovmj1KKZtE=' 'sha256-KM5raSI9M47TE8dT94f27dYTP3HzufOh4D8wHwmaXwM=' 'sha256-yRpxrovcikfPYuX8tmsqYwiKn3U/8WH2JDk9Lcc8wsI=' 'sha256-HvGin83AjotSeWsV+2dNKpX+jF+LzMh4dhsYkqjn/hQ=' 'sha256-NeibtXFyzjUi7PWQ4ApIX+FDjNnwpNyEil1dI5gQIYw=' 'sha256-klRjupmeyBFPGe/LzXXUJU6lh8w4VghS2gooHr4KtR4=' 'sha256-JAXO/lcClIrzQKYOH9BohlGcn46LW1xAlNDBDuSq6BM=' 'sha256-8C8hT21Zzdj9KZBzWdg+PmD1S3GaCUrvHGbULv7yc9U='; style-src 'sha256-Y+gmjO2QBJa27zQ+sp1okNmhDZHKWytd40dYIa6NEBw='; connect-src 'self'; worker-src blob:; form-action 'none'; base-uri 'none'; object-src 'none'">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-IFZoYO0ktSZI7h3VnLqUkPTU6epn10QcgVpF35kSf6M=' 'sha256-dVCVQ70xA2gPBLpqrlWdF94vYHb9PmbCRO33YepFnvI=' 'sha256-wkLeNGWGBgQkpLWGEIOn1qjhRVUGtGABJtckdEjYpLk=' 'sha256-KM5raSI9M47TE8dT94f27dYTP3HzufOh4D8wHwmaXwM=' 'sha256-yRpxrovcikfPYuX8tmsqYwiKn3U/8WH2JDk9Lcc8wsI=' 'sha256-951puwFZnKnjIvl29lZo3HsZDT6KwYR5zHzXVct2cl8=' 'sha256-NeibtXFyzjUi7PWQ4ApIX+FDjNnwpNyEil1dI5gQIYw=' 'sha256-C0fiNeqEtqHRcJmpGcrh894CLlvhwdP9GRnQwHUZU2Y=' 'sha256-kxj/bziaezUZGy3EYJMlSS9fcFB6W7WokzVSxOkjSHQ=' 'sha256-8C8hT21Zzdj9KZBzWdg+PmD1S3GaCUrvHGbULv7yc9U='; style-src 'sha256-Y+gmjO2QBJa27zQ+sp1okNmhDZHKWytd40dYIa6NEBw='; connect-src 'self'; worker-src blob:; form-action 'none'; base-uri 'none'; object-src 'none'">
   <title>Log Masker · v14.2.3</title>
   <style>
 * { box-sizing: border-box }
@@ -559,7 +559,7 @@ const SocFields = (() => {
     }
     let header=null;
     if(/(?:device|firewall|fw)[ _.-]*(?:host[ _.-]*)?name|serial[ _.-]*(?:number|#|no)|\b(?:TRAFFIC|THREAT)\b/i.test(text)){
-      for(const m of text.matchAll(/[^\r\n]+/g)){
+      for(const m of Lines.all(text)){
         const line=m[0],offset=m.index;
         if(!line.includes(',')){header=null;continue}
         const row=cells(line.replace(/^\uFEFF/,'').replace(/[ \t]+$/,''),offset+Number(line.startsWith('\uFEFF')));
@@ -610,7 +610,7 @@ const SocFields = (() => {
     // Validate the default prefix independently of Device Name.
     // The tail may be truncated after the action (or the THREAT name).
     if (/,"?(?:TRAFFIC|THREAT)"?,|\bdev(?:name|id)=/i.test(text)) {
-      for (const match of text.matchAll(/[^\r\n]+/g)) {
+      for (const match of Lines.all(text)) {
         const line = match[0], offset = match.index;if(paused.has(offset))continue;
         if (/,"?(?:TRAFFIC|THREAT)"?,/i.test(line)) {
           const row = cells(line,offset);
@@ -692,8 +692,23 @@ const SocFields = (() => {
 if (typeof module !== 'undefined') module.exports = SocFields;
 
 </script>
-  <script data-engine>
-'use strict';
+  <script data-engine>'use strict';
+// The lines of a text that hold something, as {0: line, index}. A pattern for a whole line can
+// fail on one line of more than 16 million characters: after a lot of work V8 no longer
+// optimizes new patterns and then keeps a step for every character. wide: U+2028 ends a line too.
+const Lines={*all(text,wide=false){
+  const signs=wide?['\n','\r','\u2028']:['\n','\r'],next=signs.map(()=>-1);
+  for(let from=0;from<text.length;){
+    let to=text.length;
+    for(let k=0;k<signs.length;k++){
+      if(next[k]<from){const at=text.indexOf(signs[k],from);next[k]=at<0?text.length:at}
+      if(next[k]<to)to=next[k];
+    }
+    if(to>from){const line=[text.slice(from,to)];line.index=from;yield line}
+    from=to+1;
+  }
+}};
+
 
 const LogFormats = (() => {
   const keys = new Map(Object.entries({
@@ -729,7 +744,7 @@ const LogFormats = (() => {
 
   function csv(source, record) {
     let header;
-    for (const match of source.matchAll(/[^\r\n]+/g)) {
+    for (const match of Lines.all(source)) {
       const line = match[0];
       if (!line.includes(',')) { header = null; continue; }
       const row = cells(line);
@@ -1300,7 +1315,7 @@ function predict(rows){
 }
 function detect(text){
  const spans=[];let total=0;
- for(const line of text.matchAll(/[^\r\n]+/g)){
+ for(const line of Lines.all(text)){
  const tokens=[...line[0].matchAll(/\p{L}[\p{L}\p{M}]*|\p{Nd}+|[^\s]/gu)];
  if((total+=tokens.length)>32000)throw RangeError('Split log for v10');
  let end=0,prev=0;
@@ -1355,7 +1370,7 @@ const ContextNER = (() => {
     if (model?.version !== 1) throw Error('Local model missing or incompatible');
     const spans = [];
     let total = 0;
-    for (const line of text.matchAll(/[^\r\n]+/g)) {
+    for (const line of Lines.all(text)) {
       if (line[0].length > 65536) throw RangeError('Hybrid mode supports up to 65,536 characters per line.');
       const pieces = tokenize(line[0]);
       const tokens = pieces.map(piece=>piece[0]);
@@ -7292,7 +7307,7 @@ const Fields=(()=>{
  // An open value is read up to 2,000 characters, or a long line would take quadratic time.
  const pair=new RegExp('(?<![\\w\\u00c0-\\u024f.%&?/\\\\"\'<-])('+word+'(?:[ ]'+word+'){0,3})(\\t*[ ]{0,24}(?:(?:\\.[ ]?){3,60}[ ]{0,24})?(?::=|=|:|>>|=>)[ \\t]*)(?:"([^"\\r\\n\\u2028]*)"|\'([^\'\\r\\n\\u2028]*)\'|([^\\s"\'=:<>{}[\\]|;,][^\\r\\n\\u2028]{0,2000}))','g');
  function pairs(text,visit){
-  for(const row of text.matchAll(/[^\r\n\u2028]+/g)){
+  for(const row of Lines.all(text,true)){
    const line=row[0];
    if(line.length>200000||!/[=:]|>>/.test(line))continue;
    // Between semicolons or pipes a value may hold spaces: bedrijf=Vlier Foods;status=ok.
@@ -7327,7 +7342,7 @@ const Fields=(()=>{
  // Columns that repeat their name in capitals: "LOGIN mbos   STATUS OK". And options of
  // a command: --user mbos, -ComputerName maple.
  function labelled(text,visit){
-  for(const row of text.matchAll(/[^\r\n\u2028]+/g)){
+  for(const row of Lines.all(text,true)){
    const line=row[0];if(line.length>4000)continue;
    if(/\S {2,}\S/.test(line)){
     const list=[...line.matchAll(/(?<=^|\s{2})([A-Z][A-Z_-]{2,24}) ((?:[^\s=:]\S*)(?: \S+)*?)(?=\s{2,}|\s*$)/g)];
@@ -7365,7 +7380,7 @@ const Fields=(()=>{
    else for(const c of line.split(sep)){const q=/^"[^"]*"$/.test(c)?1:0;rows.push([at+q,q?c.slice(1,-1):c]);at+=c.length+1}
    return sep==='|'&&/^\s*\|.*\|\s*$/.test(line)?rows.slice(1,-1):rows;
   };
-  const lines=[...text.matchAll(/[^\r\n\u2028]+/g)];
+  const lines=[...Lines.all(text,true)];
   for(const [at,m] of lines.entries()){
    const line=m[0];if(line.length>4000){header=null;continue}
    if(/^[\s|:+-]*-{2,}[\s|:+-]*$/.test(line))continue;
@@ -7800,7 +7815,7 @@ const SourceLayouts=(()=>{
   if(text.includes('#fields')){
    const kind={user:'USER',username:'USER',client_name:'USER',cname:'USER',hostname:'HOST',host_name:'HOST',server_nb_computer_name:'HOST',client:null,domainname:'DOMAIN',domain:'DOMAIN',host:'DOMAIN',query:'DOMAIN',server_name:'DOMAIN',mailfrom:'EMAIL',from:'EMAIL'};
    let columns=null;
-   for(const m of text.matchAll(/[^\r\n\u2028]+/g)){
+   for(const m of Lines.all(text,true)){
     if(m[0].startsWith('#fields')){columns=m[0].split('\t').slice(1).map(k=>kind[k.trim().toLowerCase()]||null);protect(m.index,m.index+m[0].length);continue}
     if(m[0].startsWith('#')||!columns)continue;
     const cells=m[0].split('\t');if(cells.length!==columns.length)continue;
@@ -7882,7 +7897,7 @@ const SourceLayouts=(()=>{
   for(const m of text.matchAll(/(?<![\w.@\\/$%&-])([a-z])_([a-z]{4,})(?![\w.@\\(-]|\s?=|["']\s*:)/g))if(!isFact(m.index)&&!Lexicon.known(m[2])&&!Terms.strong(m[2])&&!activity.test(m[2])&&!Roles.thing(m[2])&&!Roles.field(m[2])&&!Products.known(m[2]))value('USER',m.index,m[0],'Account name');
   // A cell with two or three words that no dictionary holds, each with a capital: the name
   // of a person, or of an organization without a form.
-  for(const row of text.matchAll(/[^\r\n\u2028]+/g)){
+  for(const row of Lines.all(text,true)){
    const line=row[0],commas=(line.match(/,/g)||[]).length>3;if(line.length>4000||!/[|;\t]|::/.test(line)&&!commas)continue;
    for(const m of line.matchAll(new RegExp('(?<=^|::|[|;\\t'+(commas?',':'')+'][ ]?"?)(\\p{Lu}\\p{Ll}{2,}(?:[ ](?:(?:van|de|der|den|het|ter|ten|te|op|el|al|von|du|da|di|del)[ ]){0,3}\\p{Lu}\\p{Ll}[\\p{L}\'\u2019-]+){1,2})(?="?[ ]*(?:::|[|;\\t'+(commas?',':'')+']|$))','gu'))){
     const words=m[1].split(' ').filter(w=>/^\p{Lu}/u.test(w));
@@ -8325,7 +8340,7 @@ const SourceRules=(()=>{
    }
   }
   // key=value lines. CEF and LEEF values may contain spaces.
-  for(const row of text.matchAll(/[^\r\n\u2028]+/g)){
+  for(const row of Lines.all(text,true)){
    if(!row[0].includes('='))continue;
    const line=row[0],cef=/\b(?:CEF|LEEF):\d/.test(line);
    const re=cef?/(?<![\w.])([A-Za-z][\w.]{1,60})=([^=]*?)(?=\s+[\w.]+=|\s*$)/g:/(?<![\w.%&?/-])([A-Za-z][\w.]{1,60})=(?:"([^"]*)(?=")|([^\s"',;|&]+))/g;
@@ -8345,7 +8360,7 @@ const SourceRules=(()=>{
   });
   for(const m of text.matchAll(/\buid=([^,;"\\+<>=\r\n|\s]{2,40})(?=,\s*(?:ou|cn|dc|o)=)/gi))value('USER',at(m,1),m[1],'Directory name');
   // Directory names. The last DC part is usually a public suffix or "local".
-  if(/\bDC=/i.test(text))for(const row of text.matchAll(/[^\r\n\u2028]+/g)){
+  if(/\bDC=/i.test(text))for(const row of Lines.all(text,true)){
    const line=row[0];
    if(!/\bDC=/i.test(line))continue;
    for(const m of line.matchAll(/(?<![\w])(CN|DC)=((?:\\.|[^,;"\\+<>=\r\n|])+)/gi)){
@@ -8378,7 +8393,7 @@ const SourceRules=(()=>{
   for(const m of text.matchAll(/(?<![\w.\/\\@-])(?=[A-Z0-9-]*\d)[A-Z]{2,}[A-Z0-9]*(?:-[A-Z0-9]{2,}){1,4}(?![\w-]|\.\w)/g))
    if(!/^(?:SHA|MD|AES|RSA|DES|HMAC|UTF|ISO|IEC|NEN|RFC|CVE|CWE|KB|MS\d|TLS|SSL|USB|HTTP|PAN|ASA|FTD|XDR|EDR|GPO|WIN|IPV|EVENT|ERROR|CODE|TA|COM|LPT|PORT|VLAN|ECDSA|ECDHE|DHE|TA\d|ID|NO|NR|COVID|WPA|HMACSHA|S|X)-/.test(m[0])&&!facts.has(m.index)&&!Roles.object(m[0])&&(DeviceNames.kind(m[0])==='host'||/^(?:[A-Z]{2,5}-)+(?:[A-Z]{1,4}\d{2,}|\d*[A-Z]\d[A-Z\d]*)$/.test(m[0])))value('HOST',m.index,m[0],'Device name');
   // GlobalProtect logs have a fixed column order.
-  for(const row of text.matchAll(/^[^\r\n\u2028]*,GLOBALPROTECT,[^\r\n\u2028]*/gmi)){
+  if(/,GLOBALPROTECT,/i.test(text))for(const row of Lines.all(text,true)){
    const cells=row[0].split(',');if(cells.length<15||cells[3].toUpperCase()!=='GLOBALPROTECT')continue;
    let p=row.index;cells.forEach((c,i)=>{const t={2:'SERIAL',12:'USER',14:'HOST'}[i];if(t==='SERIAL'){if(/^[\w-]{6,31}$/.test(c))put('SERIAL',p,p+c.length,'GlobalProtect')}else if(t)value(t,p,c,'GlobalProtect');p+=c.length+1});
   }
@@ -8435,7 +8450,7 @@ const SourceRules=(()=>{
    }
   }
   let header=null;
-  for(const m of text.matchAll(/[^\r\n\u2028]+/g)){
+  for(const m of Lines.all(text,true)){
    const line=m[0].replace(/^\uFEFF/,''),base=m.index+m[0].length-line.length;
    if(header){
     // The header returns above every page or part.
@@ -8924,7 +8939,7 @@ const LogMasker = (() => {
       let fi=0,gi=0;
       const outside=[],covered=Shortened.of(inner?.ranges);
       const coverage=policy.coverage,templates=policy.templates||coverage?.templates;
-      for(const row of source.matchAll(/[^\r\n]+/g)){
+      for(const row of Lines.all(source)){
         // Messages that were read on their own leave a mark, the models read the rest.
         const {line,back,into}=covered.line(row[0],row.index),from=0,start=row.index,to=start+row[0].length,pairs=[];
         while(fi<fixed.length&&fixed[fi].end<=start)fi++;
@@ -9012,7 +9027,7 @@ const LogMasker = (() => {
       for(const c of predicted)record(c);
       matches.sort((a,b)=>a.start-b.start);
     }
-    else if (policy.coverage) for (const row of source.matchAll(/[^\r\n]+/g)) if (row[0].trim()) policy.coverage.lines++;
+    else if (policy.coverage) for (const row of Lines.all(source)) if (row[0].trim()) policy.coverage.lines++;
     // The legal form belongs to the name in front of it: "[ORG] b.v.".
     for(const m of matches)if(m.type==='ORG'){const form=/^(?:[ ]\p{Lu}[\p{L}'\u2019&-]+){0,3},?[ ](?:[bBnN]\.[vV]\.|[BN]V|Inc\.?|Ltd\.?|LLC|LLP|PLC|GmbH|S\.A\.|SARL|U\.A\.|AG|AB|Oyj?|Sp\. z o\.o\.|(?:& |en )(?:Zn\.|Zonen|Zoon|Co\.?|Sons))(?![\p{L}\d])/u.exec(source.slice(m.end,m.end+64));if(form)m.end+=form[0].length}
     if(policy.hybrid)complete(source,matches);
@@ -9290,7 +9305,7 @@ const Positions=(()=>{
  // loose: for the final check one known value in a column is enough to doubt its numbers.
  function columns(text,spans,fits,put,loose=false){
   const groups=new Map(),busy=finder(spans),types=new Map(spans.map(s=>[s.start,s]));
-  for(const row of text.matchAll(/[^\r\n\u2028]+/g)){
+  for(const row of Lines.all(text,true)){
    const line=row[0];if(line.length>4000)continue;
    let sep=['|','\t',';',','].find(x=>line.split(x).length>3);if(/^\s*[{[]/.test(line))continue;
    // Words in a row without separators, unless they make a sentence.
@@ -9481,11 +9496,11 @@ const Slots=(()=>{
  // find(text, spans): spans are the masked values in their order.
  function find(text,spans){
   const out=[],taken=new Set(),shapes=new Map();let k=0;
-  for(const m of text.matchAll(/[^\r\n\u2028]+/g)){const n=shape(m[0]);if(n)shapes.set(n,(shapes.get(n)||0)+1)}
+  for(const m of Lines.all(text,true)){const n=shape(m[0]);if(n)shapes.set(n,(shapes.get(n)||0)+1)}
   // Where the text is about people and their access. Lines within 2,000 characters belong to it.
   const talk=[...text.matchAll(access)].map(m=>m.index);let near=0;
   const put=(t,type,sure,why)=>{if(t.type||t.sign||taken.has(t.s))return;taken.add(t.s);t.taken=type;out.push({start:t.s,end:t.e,type,sure,why})};
-  for(const m of text.matchAll(/[^\r\n\u2028]+/g)){
+  for(const m of Lines.all(text,true)){
    const from=m.index,to=from+m[0].length;
    while(k<spans.length&&spans[k].end<=from)k++;
    if(m[0].length>4000)continue;
@@ -10006,7 +10021,7 @@ const OutputVerifier=(()=>{
   const fact=at=>{let l=0,h=facts.length;while(l<h){const m=(l+h)>>1;if(facts[m][0]<=at)l=m+1;else h=m}for(let i=l-1;i>=0&&i>l-8;i--)if(facts[i][1]>at)return true;return false};
   // The names of the columns of a table: a row without numbers, above a row with as many cells.
   const heads=[];{
-   const rows=[...text.matchAll(/[^\r\n\u2028]+/g)].slice(0,4000);
+   const rows=[...Lines.all(text,true)].slice(0,4000);
    for(let i=0;i+1<rows.length;i++){
     const a=rows[i][0],b=rows[i+1][0];if(a.length>2000||/[\d@=[\]{}:]/.test(a)||/^[\s|:+-]*$/.test(a))continue;
     const n=x=>/[;\t|]/.test(a)?x.split(/[;\t|]/).length:a.includes(',')?x.split(',').length:x.trim().split(/ {2,}/).length;
@@ -10106,7 +10121,7 @@ const OutputVerifier=(()=>{
   // Twelve hexadecimal digits in a slot of their own can be a hardware address.
   for(const m of text.matchAll(/(?<=^|[\s;|,(<[])(?=[\da-f]*\d[\da-f]*\d)(?=[\da-f]*[a-f][\da-f]*[a-f])[\da-f]{12}(?=[\s;|,)>\]]|$)/gim))if(!/(?:commit|hash|digest|sha\d*|rev|revision|build|image|layer|id|token|key|serial|container)["']?\s*[:=#]?\s*["'(]?$/i.test(text.slice(Math.max(0,m.index-20),m.index)))add('medium','Possible hardware address',m.index,m.index+12);
   // An initial in front of a surname makes a beginning that no word has: mvos, tvermond.
-  for(const row of text.matchAll(/[^\r\n\u2028]+/g)){
+  for(const row of Lines.all(text,true)){
    if(row[0].length>2000)continue;
    for(const m of row[0].matchAll(/(?<![\w[\].@\\/$%&=:"'-])([a-z])([a-z]{3,13})\d{0,3}(?![\w=(@\\/-]|\.\w|["']?\s*[:=])/g)){
     const v=m[1]+m[2];
@@ -10211,7 +10226,7 @@ const OutputVerifier=(()=>{
   // Names in sentences: after a greeting, in message headers, or unknown capitalised words.
   each('medium','Possible person name',/^(?:beste|hoi|hallo|dag|hi|hello|dear|geachte(?: heer| mevrouw|\/mevrouw| heer\/mevrouw)*)[ \t]+(\p{Lu}[\p{L}'-]+|(?:van|de|der|den|ter|ten|el|al)\b[^,\r\n\u2028]{2,40})/gimu,v=>!/^(?:heer|mevrouw)/i.test(v)&&(!Lexicon.known(v)||Lexicon.name(v)));
   each('medium','Possible person name',/^(?:from|to|cc|van|aan|caller|opened by|assigned to|requested for|toegewezen aan|aanvrager|melder|contactpersoon)[ \t]*:[ \t]*["']?(\p{Lu}[^<"'\[\r\n]{2,60}?)(?=["']?\s*(?:<|\[|$))/gimu,v=>v.split(/[ ,]+/).some(w=>/^\p{Lu}/u.test(w)&&!Lexicon.known(w)));
-  for(const row of text.matchAll(/[^\r\n\u2028]+/g)){
+  for(const row of Lines.all(text,true)){
    if(row[0].length>4000)continue;
    const words=row[0].match(/(?<![\w[=:"./\\-])[a-zà-ÿ]{2,}(?![\w\]=:"/\\-])/g)||[];
    if(words.length<3||(row[0].match(/[={}"|]/g)||[]).length>words.length/2)continue;

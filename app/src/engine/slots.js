@@ -107,11 +107,11 @@ const Slots=(()=>{
  // find(text, spans): spans are the masked values in their order.
  function find(text,spans){
   const out=[],taken=new Set(),shapes=new Map();let k=0;
-  for(const m of text.matchAll(/[^\r\n\u2028]+/g)){const n=shape(m[0]);if(n)shapes.set(n,(shapes.get(n)||0)+1)}
+  for(const m of Lines.all(text,true)){const n=shape(m[0]);if(n)shapes.set(n,(shapes.get(n)||0)+1)}
   // Where the text is about people and their access. Lines within 2,000 characters belong to it.
   const talk=[...text.matchAll(access)].map(m=>m.index);let near=0;
   const put=(t,type,sure,why)=>{if(t.type||t.sign||taken.has(t.s))return;taken.add(t.s);t.taken=type;out.push({start:t.s,end:t.e,type,sure,why})};
-  for(const m of text.matchAll(/[^\r\n\u2028]+/g)){
+  for(const m of Lines.all(text,true)){
    const from=m.index,to=from+m[0].length;
    while(k<spans.length&&spans[k].end<=from)k++;
    if(m[0].length>4000)continue;

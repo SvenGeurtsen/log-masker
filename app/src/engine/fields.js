@@ -83,7 +83,7 @@ const Fields=(()=>{
  // An open value is read up to 2,000 characters, or a long line would take quadratic time.
  const pair=new RegExp('(?<![\\w\\u00c0-\\u024f.%&?/\\\\"\'<-])('+word+'(?:[ ]'+word+'){0,3})(\\t*[ ]{0,24}(?:(?:\\.[ ]?){3,60}[ ]{0,24})?(?::=|=|:|>>|=>)[ \\t]*)(?:"([^"\\r\\n\\u2028]*)"|\'([^\'\\r\\n\\u2028]*)\'|([^\\s"\'=:<>{}[\\]|;,][^\\r\\n\\u2028]{0,2000}))','g');
  function pairs(text,visit){
-  for(const row of text.matchAll(/[^\r\n\u2028]+/g)){
+  for(const row of Lines.all(text,true)){
    const line=row[0];
    if(line.length>200000||!/[=:]|>>/.test(line))continue;
    // Between semicolons or pipes a value may hold spaces: bedrijf=Vlier Foods;status=ok.
@@ -118,7 +118,7 @@ const Fields=(()=>{
  // Columns that repeat their name in capitals: "LOGIN mbos   STATUS OK". And options of
  // a command: --user mbos, -ComputerName maple.
  function labelled(text,visit){
-  for(const row of text.matchAll(/[^\r\n\u2028]+/g)){
+  for(const row of Lines.all(text,true)){
    const line=row[0];if(line.length>4000)continue;
    if(/\S {2,}\S/.test(line)){
     const list=[...line.matchAll(/(?<=^|\s{2})([A-Z][A-Z_-]{2,24}) ((?:[^\s=:]\S*)(?: \S+)*?)(?=\s{2,}|\s*$)/g)];
@@ -156,7 +156,7 @@ const Fields=(()=>{
    else for(const c of line.split(sep)){const q=/^"[^"]*"$/.test(c)?1:0;rows.push([at+q,q?c.slice(1,-1):c]);at+=c.length+1}
    return sep==='|'&&/^\s*\|.*\|\s*$/.test(line)?rows.slice(1,-1):rows;
   };
-  const lines=[...text.matchAll(/[^\r\n\u2028]+/g)];
+  const lines=[...Lines.all(text,true)];
   for(const [at,m] of lines.entries()){
    const line=m[0];if(line.length>4000){header=null;continue}
    if(/^[\s|:+-]*-{2,}[\s|:+-]*$/.test(line))continue;

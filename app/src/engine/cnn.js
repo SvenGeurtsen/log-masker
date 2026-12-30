@@ -66,7 +66,7 @@ function predict(rows){
 }
 function detect(text){
  const spans=[];let total=0;
- for(const line of text.matchAll(/[^\r\n]+/g)){
+ for(const line of Lines.all(text)){
  const tokens=[...line[0].matchAll(/\p{L}[\p{L}\p{M}]*|\p{Nd}+|[^\s]/gu)];
  if((total+=tokens.length)>32000)throw RangeError('Split log for v10');
  let end=0,prev=0;

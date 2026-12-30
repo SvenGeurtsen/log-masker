@@ -64,7 +64,7 @@ const SourceLayouts=(()=>{
   if(text.includes('#fields')){
    const kind={user:'USER',username:'USER',client_name:'USER',cname:'USER',hostname:'HOST',host_name:'HOST',server_nb_computer_name:'HOST',client:null,domainname:'DOMAIN',domain:'DOMAIN',host:'DOMAIN',query:'DOMAIN',server_name:'DOMAIN',mailfrom:'EMAIL',from:'EMAIL'};
    let columns=null;
-   for(const m of text.matchAll(/[^\r\n\u2028]+/g)){
+   for(const m of Lines.all(text,true)){
     if(m[0].startsWith('#fields')){columns=m[0].split('\t').slice(1).map(k=>kind[k.trim().toLowerCase()]||null);protect(m.index,m.index+m[0].length);continue}
     if(m[0].startsWith('#')||!columns)continue;
     const cells=m[0].split('\t');if(cells.length!==columns.length)continue;
@@ -146,7 +146,7 @@ const SourceLayouts=(()=>{
   for(const m of text.matchAll(/(?<![\w.@\\/$%&-])([a-z])_([a-z]{4,})(?![\w.@\\(-]|\s?=|["']\s*:)/g))if(!isFact(m.index)&&!Lexicon.known(m[2])&&!Terms.strong(m[2])&&!activity.test(m[2])&&!Roles.thing(m[2])&&!Roles.field(m[2])&&!Products.known(m[2]))value('USER',m.index,m[0],'Account name');
   // A cell with two or three words that no dictionary holds, each with a capital: the name
   // of a person, or of an organization without a form.
-  for(const row of text.matchAll(/[^\r\n\u2028]+/g)){
+  for(const row of Lines.all(text,true)){
    const line=row[0],commas=(line.match(/,/g)||[]).length>3;if(line.length>4000||!/[|;\t]|::/.test(line)&&!commas)continue;
    for(const m of line.matchAll(new RegExp('(?<=^|::|[|;\\t'+(commas?',':'')+'][ ]?"?)(\\p{Lu}\\p{Ll}{2,}(?:[ ](?:(?:van|de|der|den|het|ter|ten|te|op|el|al|von|du|da|di|del)[ ]){0,3}\\p{Lu}\\p{Ll}[\\p{L}\'\u2019-]+){1,2})(?="?[ ]*(?:::|[|;\\t'+(commas?',':'')+']|$))','gu'))){
     const words=m[1].split(' ').filter(w=>/^\p{Lu}/u.test(w));

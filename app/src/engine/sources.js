@@ -189,7 +189,7 @@ const SourceRules=(()=>{
    }
   }
   // key=value lines. CEF and LEEF values may contain spaces.
-  for(const row of text.matchAll(/[^\r\n\u2028]+/g)){
+  for(const row of Lines.all(text,true)){
    if(!row[0].includes('='))continue;
    const line=row[0],cef=/\b(?:CEF|LEEF):\d/.test(line);
    const re=cef?/(?<![\w.])([A-Za-z][\w.]{1,60})=([^=]*?)(?=\s+[\w.]+=|\s*$)/g:/(?<![\w.%&?/-])([A-Za-z][\w.]{1,60})=(?:"([^"]*)(?=")|([^\s"',;|&]+))/g;
@@ -209,7 +209,7 @@ const SourceRules=(()=>{
   });
   for(const m of text.matchAll(/\buid=([^,;"\\+<>=\r\n|\s]{2,40})(?=,\s*(?:ou|cn|dc|o)=)/gi))value('USER',at(m,1),m[1],'Directory name');
   // Directory names. The last DC part is usually a public suffix or "local".
-  if(/\bDC=/i.test(text))for(const row of text.matchAll(/[^\r\n\u2028]+/g)){
+  if(/\bDC=/i.test(text))for(const row of Lines.all(text,true)){
    const line=row[0];
    if(!/\bDC=/i.test(line))continue;
    for(const m of line.matchAll(/(?<![\w])(CN|DC)=((?:\\.|[^,;"\\+<>=\r\n|])+)/gi)){
@@ -242,7 +242,7 @@ const SourceRules=(()=>{
   for(const m of text.matchAll(/(?<![\w.\/\\@-])(?=[A-Z0-9-]*\d)[A-Z]{2,}[A-Z0-9]*(?:-[A-Z0-9]{2,}){1,4}(?![\w-]|\.\w)/g))
    if(!/^(?:SHA|MD|AES|RSA|DES|HMAC|UTF|ISO|IEC|NEN|RFC|CVE|CWE|KB|MS\d|TLS|SSL|USB|HTTP|PAN|ASA|FTD|XDR|EDR|GPO|WIN|IPV|EVENT|ERROR|CODE|TA|COM|LPT|PORT|VLAN|ECDSA|ECDHE|DHE|TA\d|ID|NO|NR|COVID|WPA|HMACSHA|S|X)-/.test(m[0])&&!facts.has(m.index)&&!Roles.object(m[0])&&(DeviceNames.kind(m[0])==='host'||/^(?:[A-Z]{2,5}-)+(?:[A-Z]{1,4}\d{2,}|\d*[A-Z]\d[A-Z\d]*)$/.test(m[0])))value('HOST',m.index,m[0],'Device name');
   // GlobalProtect logs have a fixed column order.
-  for(const row of text.matchAll(/^[^\r\n\u2028]*,GLOBALPROTECT,[^\r\n\u2028]*/gmi)){
+  if(/,GLOBALPROTECT,/i.test(text))for(const row of Lines.all(text,true)){
    const cells=row[0].split(',');if(cells.length<15||cells[3].toUpperCase()!=='GLOBALPROTECT')continue;
    let p=row.index;cells.forEach((c,i)=>{const t={2:'SERIAL',12:'USER',14:'HOST'}[i];if(t==='SERIAL'){if(/^[\w-]{6,31}$/.test(c))put('SERIAL',p,p+c.length,'GlobalProtect')}else if(t)value(t,p,c,'GlobalProtect');p+=c.length+1});
   }
@@ -299,7 +299,7 @@ const SourceRules=(()=>{
    }
   }
   let header=null;
-  for(const m of text.matchAll(/[^\r\n\u2028]+/g)){
+  for(const m of Lines.all(text,true)){
    const line=m[0].replace(/^\uFEFF/,''),base=m.index+m[0].length-line.length;
    if(header){
     // The header returns above every page or part.

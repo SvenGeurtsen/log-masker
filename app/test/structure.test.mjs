@@ -1,6 +1,7 @@
 // The status of a table may not depend on the order of its columns, and JSON inside JSON
 // must stay readable after masking, on every level.
 import test from 'node:test'
+import fs from 'node:fs'
 import assert from 'node:assert/strict'
 import {engine,run} from './engine.mjs'
 const {CaseTools,KnownSource,LogFormats,LogMasker,RunStatus}=engine
@@ -96,4 +97,11 @@ test('long lines without a break do not take quadratic time',()=>{
   for(const line of ['A'+'a'.repeat(100000)+' x','Aa'.repeat(50000)+', B','aaaa: '.repeat(16000),'aaa-'.repeat(25000),'Vermond, '.repeat(11000),JSON.stringify(Array.from({length:5000},(_,i)=>({b:JSON.stringify({user:70418832+i})})))]){
     const start=performance.now();run(line);assert.ok(performance.now()-start<20000,line.slice(0,12)+' '+Math.round(performance.now()-start)+' ms')
   }
+})
+test('lines are read without a pattern, so one very long line cannot fail',()=>{
+  const {Lines}=engine,plain=x=>[...x].map(m=>[m.index,m[0]])
+  for(const text of ['','a','\n','\r\n\r\n','a\nb','a\r\nb\r\n','\n\na\r\rb\u2028c\n','\u2028x\u2028\u2028y','one\ntwo\r\n\r\nthree\u2028four'])for(const wide of [false,true])assert.deepEqual(plain(Lines.all(text,wide)),plain(text.matchAll(wide?/[^\r\n\u2028]+/g:/[^\r\n]+/g)),JSON.stringify(text)+wide)
+  // After a lot of work V8 no longer optimizes a pattern and [^\r\n]+ then fails above 16 million characters.
+  const folder=new URL('../src/engine/',import.meta.url)
+  for(const f of fs.readdirSync(folder))assert.ok(!/(?:text|source|original)\.matchAll\(\/\[\^\\r\\n(?:\\u2028)?\][+*]\/g\)/.test(fs.readFileSync(new URL(f,folder),'utf8')),f)
 })
