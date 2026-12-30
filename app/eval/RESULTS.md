@@ -32,7 +32,12 @@ In aantallen: v14.2.2 miste 185 waarden en wees er 104 aan, v14.2.3 mist er 107 
 
 Zonder GLiNER, op dezelfde logs: 93,4% verborgen, 33 logs met een stille rest, 65,8% aangewezen, 2 van 29 keer onterecht "klaar" en 4,4 valse meldingen per 100 regels. v14.2.2 haalde 89,1%, 64, 57,4%, 1 van 26 en 9,4. Verpakt in JSON, JSON in JSON en CSV ligt het aandeel verborgen waarden op 93,2% tot 93,5%. Geen enkel bestand raakte beschadigd.
 
-**Na deze meting is één ding gewijzigd:** kolomnamen blijven nu ook staan in tabellen die dubbel zijn ingepakt (commit `11cdedf`). Op set R is de uitvoer van alle 864 logs daarna gelijk gebleven, met en zonder GLiNER en in elke verpakking.
+**Na deze meting zijn twee dingen gewijzigd, en geen van beide verandert iets aan de uitkomst op set R:**
+
+- Kolomnamen blijven nu ook staan in tabellen die dubbel zijn ingepakt (commit `11cdedf`). De set van Codex liet zien dat daar nog zes van de 21 koppen misgingen.
+- Regels worden zonder patroon gelezen (commit `913ee15`). Op één regel van meer dan 16 miljoen tekens kon de verwerking anders met een foutmelding stoppen. Dat hing af van wat er eerder in hetzelfde proces was gedaan. v14.2.2 heeft dezelfde fout.
+
+De uitvoer van alle 864 logs van set R is voor en na deze wijzigingen gelijk, zonder GLiNER en in elke verpakking. Na de eerste wijziging is dat ook met GLiNER nagegaan.
 
 ### Alle eerste metingen van deze versie
 
@@ -319,13 +324,13 @@ v14.2.3 tegenover v14.2.2, zonder GLiNER, analyse en eindcontrole samen, na elka
 
 | Invoer | v14.2.2 | v14.2.3 |
 | --- | --- | --- |
-| 30.000 regels syslog, herhalend, 2,9 MB | 7,6 s | 10,1 s |
-| 1.200 regels, elke regel anders | 16,6 s | 16,8 s |
-| Eén regel JSON met 6.000 records, 586 KB | 2,8 s | 3,1 s |
-| 6.000 regels met JSON in JSON, 1 MB | 5,3 s | 7,0 s |
-| CSV met 4.000 cellen van drie regels | 2,7 s | 3,0 s |
+| 30.000 regels syslog, herhalend, 2,9 MB | 7,7 s | 10,3 s |
+| 1.200 regels, elke regel anders | 16,4 s | 16,3 s |
+| Eén regel JSON met 6.000 records, 586 KB | 2,7 s | 3,0 s |
+| 6.000 regels met JSON in JSON, 1 MB | 5,4 s | 6,7 s |
+| CSV met 4.000 cellen van drie regels | 2,4 s | 3,0 s |
 
-v14.2.3 is dus 1% tot 33% trager.
+v14.2.3 is dus tot 34% trager. Een logbestand van 18 MiB met 186.358 regels duurt 89 seconden.
 
 ### v14.2.2 tegenover v14.2.1
 

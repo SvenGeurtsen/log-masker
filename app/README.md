@@ -42,6 +42,7 @@ Onder **Wat is verwerkt** staat hoeveel regels elk model heeft gelezen.
 - **Kolomnamen:** blijven altijd leesbaar, bij elke volgorde en elk scheidingsteken, ook als de tabel in JSON of in een cel zit.
 - **Eindcontrole:** kijkt nu ook wat een regel mist. Staat er wel een tijd en een adres maar geen account of systeem, dan wijst ze de waarde aan die daar het meest op lijkt.
 - **Minder onnodige meldingen:** ongeveer de helft van v14.2.2, op ongeziene logs.
+- **Zeer lange regels:** één regel van meer dan 16 miljoen tekens kon soms met een foutmelding stoppen. Dat is hersteld.
 - **Tweede keer maskeren:** labels die al in de tekst staan, zoals `[USER_001]`, blijven zoals ze zijn.
 
 ## Nieuw in v14.2.2
