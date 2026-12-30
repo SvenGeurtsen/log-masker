@@ -69,6 +69,9 @@ const Slots=(()=>{
   // hoeksma88, evelien61: a family name or a given name with a number.
   {const m=/^([a-z]{3,})\d{1,4}$/.exec(v);if(m&&(Surnames.has(m[1])&&!Lexicon.certain(m[1])||Lexicon.name(m[1])))return 'person'}
   if(/^[A-Z\d]+(?:_[A-Z\d]+)+$/.test(v)&&!DeviceNames.kind(v)||/^[A-Z]{3,}\d{1,2}$/.test(v)&&(Lexicon.certain(v.replace(/\d+$/,''))||Roles.technical(v.replace(/\d+$/,'').toLowerCase())))return '';
+  // hrm_larkspur, edge4c1d7e02: a short prefix in front of such a word or of a code.
+  {const m=/^([a-z]{2,4})[-_]([a-z]{4,})$/.exec(v);if(m&&NameThemes.has(m[2])&&!Terms.strong(m[1])&&!Roles.technical(m[1])&&!Lexicon.small(m[1])&&!MadeUpPairs.adjective(m[1]))return 'code'}
+  if(/^[a-z]{3,6}(?=[\da-f]*\d[\da-f]*\d)(?=[\da-f]*[a-f])[\da-f]{6,10}$/.test(v)&&!/^[\da-f]+$/.test(v))return 'code';
   {const m=/^([a-z]{3,})[-_]\d{1,4}$/.exec(v);if(m&&(GivenNames.has(m[1])||Lexicon.name(m[1])))return 'person'}
   if(/^[a-z]{1,3}[-_]\d{4}$/.test(v)&&!Roles.fixed(v)&&!/^(?:v|x|p|q|r|w|wk|kw|fy|cy|h|mt|po|so|nr|no|id)[-_](?:19|20)\d\d$/.test(v)&&!Terms.strong(v.replace(/[-_].*/,'')))return 'code';
   if(/\d/.test(v))return Roles.asset(v)||Roles.odd(v)||Roles.doubtful(v)&&!Roles.fixed(v)||DeviceNames.kind(v)&&!Roles.object(v)?'code':'';
@@ -181,6 +184,7 @@ const Slots=(()=>{
    // "704188 IN larkspur", "kvermond LOGOUT": what a door or a session writes behind a person.
    if(first&&n1&&!n1.sign&&!n1.type&&/^(?:IN|OUT|UIT|ENTER|EXIT|LOGIN|LOGOUT|LOGON|LOGOFF|JOIN|LEAVE)$/.test(n1.v)&&(known||labelled)){put(t,'USER',known,'event');continue}
    // "IN 704188 [HOST]", "[HOST] 704188 aangemeld".
+   if(!/^(?:num|service)$/.test(what)&&nobody&&p1&&!p1.sign&&/^(?:LOGIN|LOGON|LOGOUT|LOGOFF|SIGNON|SIGNOFF|CHECKIN|CHECKOUT)$/.test(p1.v||'')){put(t,'USER',known,'event');continue}
    if(what==='num'&&nobody&&p1&&!p1.sign&&(/^(?:IN|OUT|UIT|DENY|DENIED|ALLOW|GRANTED|OPEN|LOGIN|LOGON|LOGOUT|LOGOFF)$/.test(p1.v||'')&&n1&&!n1.sign||/^(?:aangemeld|afgemeld|ingelogd|uitgelogd|ingeklokt|uitgeklokt)$/.test(next))){put(t,'USER',/ge(?:meld|logd|klokt)$/.test(next),'event');continue}
    // "tunneld[88]: kvermond disconnected after 50 s".
    if(first&&/^(?:dis)?connected$|^(?:dis|re)?connects$/.test(next)&&(known||what==='word')){put(t,'USER',known,'subject');continue}
@@ -218,7 +222,7 @@ const Slots=(()=>{
  // Rows of one table look alike. What a column holds then follows from its other rows.
  const shape=line=>{const sep=['|','\t',';','::','~','^',','].find(x=>line.split(x).length>2);return sep?sep+line.split(sep).length:''};
  function record(text,line,list,put,row){
-  const types=new Set(list.filter(t=>id.has(t.type)).map(t=>t.type)),forms=list.filter(t=>!t.type&&!t.sign&&!t.glued&&(Roles.formed(t.v)||kind(t.v)==='person')).length;if(types.size+forms<(types.size||event.test(line)?1:2))return;
+  const types=new Set(list.filter(t=>id.has(t.type)).map(t=>t.type)),forms=list.filter(t=>!t.type&&!t.sign&&!t.glued&&(Roles.formed(t.v)||Roles.asset(t.v)||kind(t.v)==='person')).length;if(types.size+forms<(types.size||event.test(line)||/\d\d:\d\d|\d{4}-\d\d-\d\d/.test(line)?1:2))return;
   if(/"\s*:|<\/?[A-Za-z]/.test(line)||(line.match(/[\w\]"]=[\w["']/g)||[]).length>1)return;
   const seps=list.filter(t=>t.sign&&/^(?:[|;\t~^*]|::)$/.test(t.v)).length,slashes=(line.match(/ \/ /g)||[]).length,commas=(line.match(/,/g)||[]).length,tabs=(line.match(/\t| {2,}/g)||[]).length;
   const cut=(line.match(/\]\s?(?=\[)/g)||[]).length>1?/^\]$/:seps>1?/^(?:[|;~^*]|::)$/:slashes>1?/^\/$/:commas>2?/^,$/:null,small=list.filter(t=>t.w&&Lexicon.small(t.w)).length;
@@ -243,6 +247,7 @@ const Slots=(()=>{
   if(types.has('HOST')&&!types.has('USER'))for(const c of cells)if(c.length===2&&Roles.host(c[0].w||'')&&!c[1].type&&kind(c[1].v||'')==='num')put(c[1],'USER',false,'cell-role');
   const user=types.has('USER'),host=types.has('HOST'),table=!!cut||tabs>1;
   for(const t of alone){
+   if(table&&!user&&service(t.v)&&!Roles.formed(t.v)){put(t,'USER',false,'cell-service');continue}
    const what=kind(t.v);if(!what)continue;
    if(what==='num'){
     // Next to the machine or the person it belongs to, and not at the end, where counters stand.

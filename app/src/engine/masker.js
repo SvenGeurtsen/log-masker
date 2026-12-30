@@ -12,7 +12,7 @@ const LogMasker = (() => {
     ['IPV6', /(?:(?<![\w:])|(?<=\b(?:src|dst|ip|host|hostname|addr|address|source|destination|client|server):))(?=[\da-f]{0,4}:)[\da-f:.]{2,45}(?![\w:])/gi],
     ['USER', /\b(?:user(?:name)?|account|actor|principal)\b["']?[ \t]*[:=][ \t]*("(?:\\[^\r\n]|[^"\\\r\n])*"|'(?:\\[^\r\n]|[^'\\\r\n])*'|\[?[^\s,;"}'\][]+)/gi],
     ['HOST', /\b(?:host(?:name)?|computer|device)\b["']?[ \t]*[:=][ \t]*("(?:\\[^\r\n]|[^"\\\r\n])*"|'(?:\\[^\r\n]|[^'\\\r\n])*'|[^\s,;"}']+)/gi],
-    ['DOMAIN', /\b(?:https?|ldaps?|ftps?):\/\/(?:[^\s/@]{1,256}@)?((?:[a-z0-9-]{1,63}\.)+[a-z]{2,63})\b/gi],
+    ['DOMAIN', /\b(?:https?|ldaps?|ftps?|sftp|ssh|scp|smb|nfs|rsync|git|svn|imaps?|smtps?|amqps?|mqtts?|redis|postgres(?:ql)?|mysql|mongodb|wss?|rtsp|tcp|udp):\/\/(?:[^\s/@]{1,256}@)?((?:[a-z0-9-]{1,63}\.)+[a-z]{2,63})\b/gi],
     ['DOMAIN', /\b(?:domain|dns|qname|fqdn)\b["']?[ \t]*[:=][ \t]*["']?([\w.-]+)/gi],
     ['ORG', /\b(?:org|company|organization|organisation)\b["']?[ \t]*[:=][ \t]*("(?:\\[^\r\n]|[^"\\\r\n])*"|'(?:\\[^\r\n]|[^'\\\r\n])*'|[^\s,;"}']+)/gi],
     ['PERSON', /\b(?:full_name|displayname|person)\b["']?[ \t]*[:=][ \t]*("(?:\\[^\r\n]|[^"\\\r\n])*"|'(?:\\[^\r\n]|[^'\\\r\n])*'|[^\s,;"}']+)/gi],

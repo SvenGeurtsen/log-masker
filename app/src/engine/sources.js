@@ -129,7 +129,7 @@ const SourceRules=(()=>{
    if(Roles.port(v)||Products.certain(v)||strong&&Products.known(v)&&/^[A-Z]+-?\d+$/.test(v)&&/^(?:ORA|MSB|NU|AADSTS|ERR|KB|CVE|CRC)/.test(v))return false;
    // No machine is called nightly-merge.log. A collector or a sensor can be a program, which
    // has a name of technical words.
-   if(Roles.file(v)&&!DomainNames.real(v)||soft&&(Roles.term(v)||Roles.fixed(v)&&!Roles.foreign(v))&&!Roles.asset(v)&&!Roles.formed(v))return false;
+   if(Roles.file(v)&&!DomainNames.real(v)||soft&&(Roles.term(v)||Roles.fixed(v)&&!Roles.foreign(v))&&!Roles.asset(v)&&!Roles.formed(v)&&!(strong&&/^[A-Z]{3,8}-?\d{2,5}$/.test(v)&&!Products.known(v)))return false;
    // A screen can be a page of a program: INVOICE.overview, debtor_card.
    if(soft&&/[._]/.test(v)&&!DeviceNames.kind(v)&&!Slots.kind(v)&&!DomainNames.real(v))return false;
    if(!strong&&v.includes('_')&&DeviceNames.kind(v)!=='host'&&!/^[A-Z][A-Z\d]*(?:_[A-Z\d]+)*[-_]\d{1,3}$/.test(v))return false;
@@ -145,7 +145,7 @@ const SourceRules=(()=>{
    // A job or a rule can start something too: triggered_by=nightly-sync.
    // With a word that belongs to no vocabulary and a number it is an account: job-velvet-25.
    if(!Roles.login(key)&&(Roles.settled(name)&&/[-_.]/.test(name)&&!(Roles.foreign(name)&&/\d/.test(name)&&!Products.known(name))||Roles.term(name)&&/[-_.]/.test(name)&&!/^(?:svc|sa|adm|admin|srv)[-_.]/i.test(name))||Roles.file(name)&&!Surnames.personal(name))return;
-   if(name.length<2||/^[\d.,:%+-]+$/.test(name)||/[\/=<>{}"]/.test(name)||Lexicon.certain(name)&&!Lexicon.name(name)||/^[\da-f-]{24,}$/i.test(name)||/^(?:cron|scheduler|automatic|automatisch|manual|handmatig|auto|self|any|all|yes|no|ja|nee)$/i.test(name))return;
+   if(name.length<2||/^[\d.,:%+-]+$/.test(name)||/[\/=<>{}"]/.test(name)||Lexicon.certain(name)&&!Lexicon.name(name)&&!(Roles.field(key)?.strong&&name===v&&/^(?:[a-z]{3}|[A-Z]{3,4})$/.test(name)&&!/^(?:any|all|yes|no|not|new|old|off|on|none|null|auto|self|cron|root|sys|the|and|for|nee|ja|oud|geen|elk|n\/a|tbd|tba|bot|api|app|web|ftp|ssh|dns|vpn|sql|job|run|end|ok|set|get|add|low|high|open|done|test|user|host)$/i.test(name))||/^[\da-f-]{24,}$/i.test(name)||/^(?:cron|scheduler|automatic|automatisch|manual|handmatig|auto|self|any|all|yes|no|ja|nee)$/i.test(name))return;
    value('USER',start,name,key);
   }
   const plausible=(type,v)=>type==='HOST'?machine((/^\s*([^\s,;()[\]]+)/.exec(v)||[,''])[1],true):type==='USER'?/^\s*[\w.\\@$-]+\s*$/.test(v)&&!Lexicon.certain(v.trim()):v.trim().length>1&&!v.trim().split(/\s+/).every(w=>Lexicon.certain(w));

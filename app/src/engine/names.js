@@ -66,15 +66,15 @@ const NameThemes=(()=>{
 // Given names in lower case, as people use them for an account. Names that are a common word
 // as well, such as mark and rose, are left out.
 const GivenNames=(()=>{
- const words=new Set(`agnieszka alexander annelies annemarie arjan babette barend bernadette carolien catharina christiaan christina cornelia corinne daphne diederik dominique elisabeth esmeralda evelien everdien floortje florian frederique gabriela gerard gerardus giacomo gerlinde godfried hanneke hubert jacoba jacqueline jeanette johanneke jozef katharina leendert liesbeth lisette madelief magda margaretha marianne marijke marleen martijn mathilde maurits monique natasja nicole patricia philippine reinier roderick rosemarie rutger sebastiaan stefanie suzanne theodoor valentijn veronique wendeline wilhelmina willemien wendy yolanda aad aart abby abe ada ady aida aldo alec alfie ali alia alina allie alma alva aly amir amos amy ana andre andy anil anita anja anka anna ans anya arend arie arlo armin arne artie arun asa asha asif astrid ate
+ const words=new Set(`agnieszka alexander annelies annemarie arjan babette barend bernadette carolien catharina christiaan christina cornelia corinne daphne diederik dominique elisabeth esmeralda evelien everdien floortje florian frederique gabriela gerard gerardus giacomo gerlinde godfried hanneke hubert jacoba jacqueline jeanette johanneke jozef katharina leendert liesbeth lisette madelief magda margaretha marianne marijke marleen martijn mathilde maurits monique natasja nicole patricia philippine reinier roderick rosemarie rutger sebastiaan stefanie suzanne theodoor valentijn veronique wendeline wilhelmina willemien wendy yolanda aad aart abby abe ady aida aldo alec alfie ali alia alina allie alma alva aly amir amos amy ana andre andy anil anita anja anka anna ans anya arend arie arlo armin arne artie arun asa asha asif astrid ate
   auke aya ayla azra baba basil bauke bea becky bella benji benny beno bep bert bess beth bets betsy bette bianca bilal bob bodil bogdan bonne boris brent brett brit britt bruno buddy caleb camila candy cara carla
   carlo carol cas cassie cato cecil cees celia chad chen cher chico chloe cindy ciro claire clara cleo cliff clive cobi cody cokky colin connor cor cora corey corry cyril cyrus dado dalia damian dana dani danny
   dario darren dave david dawid dean debby dela denis denise dev devi dex diana dido diego dies dieuw dik dina dino dirk dixie donna dora dorian doris doug douwe dre duncan dylan eamon edda eddie eddy edgar edith
-  edwin eef eefje eelco eelke eeltje efe egon eileen einar elena elia elias elijah elio elisa eliza elke ella elle ellen ellie elliot ellis elly elma elmer elmo elsa elton elvis emiel emil emin emir emma emmy emre
+  edwin eefje eelco eelke eeltje efe egon eileen einar elena elia elias elijah elio elisa eliza elke ella elle ellen ellie elliot ellis elly elma elmer elmo elsa elton elvis emiel emil emin emir emma emmy emre
   engel ennio enzo erica erin erna ernie erwin esra ester ethan etta eugen eva evan evi evie evren ewoud ezra fabio faith fatih fatma fay fedde feike felix fem fenna fidel fieke fien filip fiona flip flora floyd
   fokke fokko fopke foske frans fred freek freya frida frieda frits froukje gabby gareth gary gavin gea geesje geke gemma geno georg gepke gerben gerd gerda gerrie gerry gianni giel gigi gina gino gitta gitte
   giulia glenn gloria goos goran greet greg gregor greta grietje gunnar gus gustav gwenn gwyn hajo hakan hamid hamza hank hanna hanne hannie hans harald harm harrie hasan hassan hedda heidi hein heino heinz
-  heleen helen helga hella helmut henk henny hessel hetty hielke hilda hiro hiske holger homer horst huda hugh hugo huib ian ibo idris idske iefke ieke igor ilan ilse ilya imke ina ineke inga inge ioan ira
+  heleen helen helga hella helmut henk henny hessel hetty hielke hilda hiro hiske holger homer horst huda hugh hugo huib ian ibo idris idske iefke ieke igor ilan ilse ilya imke ineke inga inge ioan ira
   irena irene irina irma isa isaac ismail ite ivan ivana ivo jaap jabari jacek jacob jaime jamal jamie jan jana janek janis jannie jantje jared jarno jasmijn jason javier jaya jean jed jef jeff jelte jenna jenny
   jens jeremy jerry jess jesse jesus jetske jetta jikke jip jiri jitske joan jochem jodie joel joey john joke jolien jon jonah jonas joost jordi jorge jorn jort jose josef josje juan judith judy jules julia julio
   jurgen juul kaan kaat kai kamal kara karel kari karin karl karla karol kasia kasper katie katja kavya kayla keith kelly kemal ken kenny kerry kevin khalid kian kick kiki kim kira klaas klaske kofi koji kojo koos
@@ -91,7 +91,7 @@ const GivenNames=(()=>{
   sue suki sunil suus suze suzy svenja sybe sylvie taco tadas tamar tamara tania tanja tara tarik ted teddy teo teresa terry tessa teunis thea thelma theo theresa thom thor tia tiago tibbe tieme ties tilda tilly
   tim timon tina tine tinus titia tjalling tjerk tobey todd tom tomas tommy ton toni tony toon toos tore tove tracy trees trevor trijntje trish troy trudi trudy truus tuomas tycho tyler tyra ubbo udo ulf ulla uma
   umar uwe vadim valerie vanya vasco veerle velma vera vesna vicky victor vidar vijay viktor vince vincent viola vito vlad volker wade wally walter wanda warren wayne wendy wiebe wieke wies wil wilbur willeke
-  willem willy wilma wineke winnie wobbe wolf wubbo xavi xenia yael yan yana yann yannis yara yaron yasin yasmin yde ymke yorick yosef yuri yvo yvon yvonne zach zahra zane zara zeki zelda ziad zita zola zora zwaan`.split(/\s+/));
+  willem willy wilma wineke winnie wobbe wolf wubbo xavi xenia yael yan yana yann yannis yara yaron yasin yasmin yde ymke yorick yosef yuri yvon yvonne zach zahra zane zara zeki zelda ziad zita zola zora zwaan`.split(/\s+/));
  return {has:w=>words.has(w)};
 })();
 
@@ -166,8 +166,8 @@ const Surnames=(()=>{
   const single=/^(?:[a-z][._-]([a-z]{4,})|([a-z]{4,})[._][a-z])(?:[._-](?:ext|extern|adm|admin|beheer|svc|priv|da))?\d{0,3}$/.exec(v),stem=single&&(single[1]||single[2]);
   if(stem&&!Lexicon.known(stem)&&!Roles.strong(stem)&&!Roles.weak(stem)&&!Roles.seam(stem)&&!Roles.field(stem)&&!Products.known(stem))return true;
   const parts=v.replace(/\d+$/,'').split(/[._-]/),core=parts.filter(p=>!tail.test(p)&&p.length>1);
-  if(!core.length||core.length<parts.length-3||!core.some(p=>Lexicon.name(p)&&!Roles.strong(p)&&!Roles.weak(p)||words.has(p)&&!Lexicon.known(p)||account(p)))return false;
-  return core.every(p=>Lexicon.name(p)||words.has(p)||account(p)||!Roles.strong(p)&&!Roles.weak(p)&&!Lexicon.known(p));
+  if(!core.length||core.length<parts.length-3||!core.some(p=>(Lexicon.name(p)||GivenNames.has(p))&&!Roles.strong(p)&&!Roles.weak(p)||words.has(p)&&!Lexicon.known(p)||account(p)))return false;
+  return core.every(p=>Lexicon.name(p)||GivenNames.has(p)||words.has(p)||account(p)||!Roles.strong(p)&&!Roles.weak(p)&&!Lexicon.known(p));
  }
  return {has:w=>words.has(w),account,personal};
 })();

@@ -45,7 +45,7 @@ const Fields=(()=>{
     let k=stack.length-1;while(k>0&&(!stack[k]||grouping.test(stack[k])||generic.test(stack[k])))k--;
     if(stack[k]&&!grouping.test(stack[k]))visit(member(stack[k]),name,text1?m[1]:t,m.index+(text1?1:0),!text1);
    }
-   // A list that mixes texts and numbers: "members":["kvermond",572290].
+   // A list that mixes texts and numbers: "members":["kvermond",704188].
    if(!name&&stack.length&&stack.at(-1)&&(last==='['||last===',')&&!text1&&/^\d{4,18}$/.test(t))visit(member(stack.at(-1)),'',t,m.index,true,true);
    last='value';
   }

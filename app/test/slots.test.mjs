@@ -49,3 +49,18 @@ test('repeated numbers follow the account, numbers of other things do not',()=>{
   assert.equal(new Set(r.reviewSpans.filter(s=>s.type==='USER').map(s=>s.label)).size,1)
   assert.ok(view('user 58123 signed in, listening on port 58123').r.text.endsWith('port 58123'))
 })
+test('names in an address, in pairs of a name and a value, and joined to other values',()=>{
+  gone('GET /till/close?terminal=larkspur_sw5&cashier=mvermond&receipts=68&total=704188',['larkspur_sw5','mvermond'])
+  assert.ok(view('GET /till/close?terminal=larkspur_sw5&cashier=mvermond&receipts=68&total=704188').r.text.includes('total=704188'))
+  gone('{"attributes":[{"name":"machine","value":"larkspur"},{"name":"borrower","value":"704188"}]}',['larkspur','704188'])
+  gone('Link: sftp://larkspur.example/vault7',['larkspur.example'])
+  gone('Mila Vermond (QVRM) belde over velvet-harp-61',['QVRM'])
+  gone('<copy startedBy="mvermond"><source>larkspur_sw5</source><target>D:\\export\\larkspur_sw5_20260325\\menu.yaml</target></copy>',['larkspur_sw5'])
+  gone('Mila Bos: larkspur_sw5.vermond.example is weer bereikbaar',['larkspur_sw5','vermond.example'])
+})
+test('the final check looks for the account or the machine that a record misses',()=>{
+  // Text as it is after masking, so only the check can point at the value.
+  const check=text=>engine.OutputCheck.run(text).filter(f=>f.severity!=='info').flatMap(f=>f.items.map(i=>text.slice(i.start,i.end)))
+  for(const [text,v] of [['12:31 | [HOST_001] | 704188 | [IP_001] | queue_wait_ms | gesloten','704188'],['2026-05-07 10:51:11|[HOST_001]|run-planning|scherm vergrendeld|x','run-planning'],['mvermond@[HOST_001]::nightly-merge','mvermond'],['update from larkspur ([IP_001]) denied','larkspur'],['[PERSON_001] (kvrm) signed the form','kvrm'],['kvermond   pts/4   [HOST_001]','kvermond']])assert.ok(check(text).includes(v),v+' in '+text+' gives '+check(text))
+  for(const text of ['12:31 | [HOST_001] | [USER_001] | [IP_001] | queue_wait_ms | 704188','[HOST_001] nightly-merge finished 704188 rows in 12 s','{"host":"[HOST_001]","user":"[USER_001]","elapsed":704188,"estimate":58123}'])assert.deepEqual(check(text),[],text)
+})

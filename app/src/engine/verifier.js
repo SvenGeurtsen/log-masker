@@ -112,7 +112,7 @@ const OutputVerifier=(()=>{
    add('medium',kind==='host'?'Possible device name':'Possible account name',m.index,end);
   }
   // A machine keeps the form of its name, also in a field about something else.
-  for(const m of text.matchAll(/(?<![\w.@\\/$%&?-])[A-Za-z][\w-]*\d?[A-Za-z\d](?![\w@\\(-]|\.\w|\s?=(?!=)|["']\s*:)/g))if(fact(m.index)&&DeviceNames.kind(m[0])==='host'&&(DeviceNames.strong(m[0])||DeviceNames.formal(m[0])||Roles.theme(m[0].replace(/[-_]?(?:\d{1,3}|[a-z])$/,'')))&&!Roles.term(m[0])&&!Products.known(m[0])&&!Roles.port(m[0]))add('medium','Possible device name',m.index,m.index+m[0].length);
+  for(const m of text.matchAll(/(?<![\w.@\\/$%&?-])[A-Za-z][\w-]*\d?[A-Za-z\d](?![\w@\\(-]|\.\w|\s?=(?!=)|["']\s*:)/g))if(fact(m.index)&&(DeviceNames.kind(m[0])==='host'||/^[a-z]+-[a-z]+$/.test(m[0]))&&(DeviceNames.strong(m[0])||DeviceNames.formal(m[0])||Roles.theme(m[0].replace(/[-_]?(?:\d{1,3}|[a-z])$/,''))||/^[a-z]+-[a-z]+$/.test(m[0])&&m[0].split('-').every(w=>NameThemes.has(w)))&&!Roles.term(m[0])&&!Products.known(m[0])&&!Roles.port(m[0]))add('medium','Possible device name',m.index,m.index+m[0].length);
   // The same forms anywhere else, also in a path or in a field about something else: a role
   // with a place, a theme with a number, the name of a person, a letter with a long number.
   for(const m of text.matchAll(/(?<![\w@%&?-]|[A-Za-z]\.)[A-Za-z][\w-]*(?:\.[a-z][\w-]*)*(?![\w@-]|\.\w|\s?=(?!=)|["']\s*:)/g)){
