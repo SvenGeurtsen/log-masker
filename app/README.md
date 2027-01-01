@@ -1,125 +1,155 @@
 # Log Masker v14.2.3
 
-Maskeert gevoelige waarden in logs op je eigen computer. **Lees elke uitvoer na voordat je hem deelt.** De uitvoer is gepseudonimiseerd en niet gegarandeerd anoniem.
+Masks sensitive values in logs on your own computer. **Read every output before you share it.** The output is pseudonymized and not guaranteed to be anonymous.
 
-Op logs uit bronnen die Log Masker nog niet had gezien, bleef in onze laatste meting in 12% van de logs minstens één gevoelige waarde staan. In 4% gebeurde dat zonder enige waarschuwing. Op dezelfde logs was dat bij v14.2.2 21% en 7%. Hoe goed het gaat, verschilt per bron: op een moeilijkere set, één ronde eerder gemeten, was het 28% en 10%. Alle logs zijn verzonnen. Zie [de resultaten](eval/RESULTS.md).
+On logs from sources that Log Masker had never seen, our last measurement left at least one sensitive value readable in 12% of the logs. In 4% there was no warning at all. On the same logs v14.2.2 had 21% and 7%. Results differ per source: on a harder set, measured one round earlier, it was 28% and 10%. All logs were made up. See [the measurements](eval/RESULTS.md).
 
-## Starten
+## Start
 
-| Versie | Zo start je | Wat je krijgt |
+| Edition | How to start | What you get |
 | --- | --- | --- |
-| **Alleen de browser** | Open `Log-Masker.html` | Regels en ingebouwde modellen. Geen installatie. |
-| **Volledig, Windows** | Dubbelklik op `Start-Log-Masker.bat` | Ook het lokale model GLiNER. |
-| **Volledig, Mac met Apple Silicon** | `bash Start-Log-Masker.command` | Ook het lokale model GLiNER. |
-| **Opdrachtregel** | Zie [CLI.md](CLI.md) | Grote bestanden en automatisering. |
+| **Browser only** | Open `Log-Masker.html` | Rules and built-in models. No installation |
+| **Full, Windows** | Double-click `Start-Log-Masker.bat` | Adds the local model GLiNER |
+| **Full, Mac with Apple Silicon** | `bash Start-Log-Masker.command` | Adds the local model GLiNER. Not tested on a Mac |
+| **Command line** | See [CLI.md](CLI.md) | Large files and automation. Needs Node.js 24 |
 
-De volledige versie vraagt Python 3.11 of 3.12 en 3 GB schijfruimte. Zie [INSTALL.md](INSTALL.md). Na de installatie is geen internet meer nodig. Laat het venster open terwijl je werkt en stop met Ctrl+C.
+The full version needs Python 3.11 or 3.12 and 3 GB of disk space. See [INSTALL.md](INSTALL.md). After the installation no internet is needed. Keep the terminal window open while you work, and stop with Ctrl+C.
 
-## Werken met de app
+The app is in English or Dutch. It follows your browser, and the **NL** or **EN** button switches. This manual uses the English names.
 
-1. **Invoer:** plak een log of open bestanden (UTF-8 of UTF-16). Kies voor wie de uitvoer is.
-2. **Controle:** bekijk wat is gevonden. Zet waarden uit die zichtbaar mogen blijven.
-3. **Resultaat:** bekijk de waarschuwingen en lees de tekst na. Vink per bestand aan dat je het hebt gecontroleerd. Pas dan kun je kopiëren of downloaden.
+## Mask a log
 
-Je keuzes worden toegepast op de analyse die je hebt bekeken. Er wordt niet opnieuw gezocht. Verander je de invoer of de instellingen, dan vervalt de controle en is een nieuwe analyse nodig.
+1. **Input:** paste a log, drag files into the window or browse for them (UTF-8 or UTF-16). Choose the **Recipient** and select **Analyze**.
+2. **Review:** look at what was found. Switch off values that may stay visible, then select **Anonymize log**.
+3. **Result:** look at the warnings and read the text. Confirm per file that you reviewed it. Only then can you copy or download.
 
-| Status | Betekenis |
+Did it miss a value? Select it in the input and choose **+ Mask selection**, or choose **Mask value** at a warning.
+
+The file window only lists `.txt`, `.log`, `.json`, `.jsonl` and `.csv`. Drag other text files, such as `.xml`, into the window.
+
+Your choices apply to the analysis that you looked at. Nothing is detected again. Changing the input or the settings ends the review and needs a new analysis.
+
+| Status | Meaning |
 | --- | --- |
-| Klaar voor jouw controle | Alles wat gevraagd was is gelezen, er zijn geen open waarschuwingen en Log Masker kent elk veld. Geen bewijs dat de tekst veilig is. |
-| Controle nodig | Er zijn waarschuwingen, er is niets gemaskeerd, of de tekst bevat regels of velden die Log Masker niet kent. Lopende tekst valt daar altijd onder. |
-| Gedeeltelijk gelezen | Een model heeft niet alle regels gelezen. |
-| Model niet beschikbaar | GLiNER draait niet terwijl je de volledige versie gebruikt. |
-| Alleen regels | Ook de ingebouwde modellen werken niet. |
-| Export geblokkeerd | Er is mogelijk nog een geheim leesbaar. |
-| Door jou goedgekeurd | Jij hebt dit bestand gecontroleerd. |
+| Ready for your review | Everything that was requested was read, no warnings are open and Log Masker knows every field. This does not prove that the text is safe |
+| Review required | There are warnings, nothing was masked, or the text has lines or fields that Log Masker does not know. Running text always falls in this group |
+| Partial coverage | A model did not read every line |
+| Model unavailable | GLiNER does not run while you use the full version |
+| Rules only | The built-in models do not work either. Names in sentences are then mostly missed |
+| Export blocked | A credential may still be readable. Mask it first. You cannot approve this file |
+| Approved by you | You reviewed this file |
 
-Onder **Wat is verwerkt** staat hoeveel regels elk model heeft gelezen.
+**What was processed** shows how many lines each model read.
 
-## Nieuw in v14.2.3
+## Settings
 
-- **Accounts:** ook een nummer in een object over een persoon, zoals `{"assignee":{"alias":"704188"}}`, en een nummer in een zin, zoals "toegewezen aan 704188". Korte accounts van drie of vier letters worden vaker herkend.
-- **Systemen:** ruimtes, balies, machines en apparaten met een eigen naam, codes zoals `B7QK52`, en systemen die zelf de veldnaam zijn, zoals in `{"larkspur":"ok"}`.
-- **Kolomnamen:** blijven altijd leesbaar, bij elke volgorde en elk scheidingsteken, ook als de tabel in JSON of in een cel zit.
-- **Eindcontrole:** kijkt nu ook wat een regel mist. Staat er wel een tijd en een adres maar geen account of systeem, dan wijst ze de waarde aan die daar het meest op lijkt.
-- **Minder onnodige meldingen:** ongeveer de helft van v14.2.2, op ongeziene logs.
-- **Zeer lange regels:** één regel van meer dan 16 miljoen tekens kon soms met een foutmelding stoppen. Dat is hersteld.
-- **Tweede keer maskeren:** labels die al in de tekst staan, zoals `[USER_001]`, blijven zoals ze zijn.
+**Recipient** decides which categories stay visible:
 
-## Nieuw in v14.2.2
+| Choice | Stays visible |
+| --- | --- |
+| Mask everything (default) | Nothing |
+| Vendor support | Public and special-purpose IP addresses, serial numbers, GUIDs and event IDs |
+| Internal handover | All IP and MAC addresses, hosts, firewalls, domains, serial numbers, SIDs, GUIDs, event IDs and case numbers |
 
-- **Accounts die alleen een nummer zijn:** worden herkend in velden als `executor`, `afgehandeld_door` en `medewerkernr`, in lijsten en achter woorden als "medewerker". Een lang nummer in een veld dat Log Masker niet kent, krijgt een melding en maakt de status nooit "klaar".
-- **CSV, JSON en XML blijven heel:** een masker stopt bij de rand van een cel, ook als een cel meer regels heeft of JSON bevat. De uitvoer wordt op elke laag gecontroleerd. Zou er iets breken, dan krijg je een foutmelding met de plek en geen uitvoer.
-- **Technische termen:** woordparen als `patch_group_736` en `packetloss246` worden herkend aan hun woorden en krijgen geen melding meer. Bestandsnamen zoals `import.log` blijven leesbaar.
-- **Eindcontrole:** let ook op dieren, planten en stenen als systeemnaam, accounts die uit een achternaam bestaan, sprekers in een chat en namen in paden.
-- **Rapport van de opdrachtregel:** geeft per melding ook de kolom en de lengte.
-- **Lokale server:** een geweigerd verzoek krijgt altijd antwoord. Op Windows viel de verbinding soms weg met fout 10053.
+| Setting | What it does | Default |
+| --- | --- | --- |
+| Private, public and special-purpose IPs | Three separate switches, see below | On |
+| More masking settings | Switches the other categories, such as amounts, phone numbers or domains | On |
+| Preserve subnet groups in labels | Labels become `[NET001_IP001]`, so you can see which addresses share a subnet | Off, /24 for IPv4 and /64 for IPv6 |
+| Time limit for GLiNER | **Continue without the rest** stops earlier. The status then becomes "Partial coverage" | 10 minutes |
+| Values to keep visible | Keeps an indicator readable, such as the address of an attacker. One per line. A domain includes its subdomains, and `203.0.113.0/24` all its addresses | Empty |
+| Customer names & aliases | Masks the names you enter. One customer per line, aliases separated by `\|` share a label. At least 2 characters each | Empty |
+| Custom terms | Masks exactly these texts, case-sensitive, one per line | Empty |
 
-## Nieuw in v14.2.1
+| Switch | IPv4 | IPv6 |
+| --- | --- | --- |
+| Private IPs | `10.0.0.0/8`, `172.16.0.0/12`, `192.168.0.0/16` | Unique local, `fc00::/7` |
+| Public IPs | Every other address | The rest of `2000::/3` |
+| Special-purpose IPs | The IANA special-purpose ranges, multicast and reserved space. This includes loopback, link-local, `100.64.0.0/10` and the documentation ranges | The same for IPv6, such as `fe80::1`, `::1`, `ff02::1` and `2001:db8::/32` |
 
-- **Status van tabellen:** de volgorde van de kolommen bepaalt niet meer of een bestand "klaar" is. Elke cel wordt apart beoordeeld.
-- **JSON in JSON:** het maskeren beschadigt de binnenste lagen niet meer. Getest tot vier lagen diep. Accountnummers zonder aanhalingstekens krijgen een geldig label.
-- **Eindcontrole:** wijst vaker de plek aan van een waarde die is blijven staan. Dat geeft ook meer onnodige meldingen.
-- **Meer namen:** `Bos, Mila`, accounts met een accent of een nummer, MAC-adressen zonder scheidingstekens en organisatienamen als geheel.
+An IPv4 address in IPv6 notation counts as IPv4. `0.0.0.0` and `255.255.255.255` always stay readable, because they point at no one.
 
-## Nieuw in v14.2
+**Always masked:** detected passwords, tokens and keys become `[REDACTED]`, whatever you choose. Custom terms and customer names are locked in the review. IP, MAC and email addresses cannot be switched off one by one there. Use the settings above.
 
-- **Velden:** een veld wordt gelezen aan de opbouw van de naam. `lastLoggedOnUser` en `aangemaakt_door` bevatten een account, `user_agent` niet. Dat werkt in JSON, XML, tabellen, RADIUS-lijsten en gewone tekst.
-- **Gewone woorden als naam:** `finance-03` of `red-oak-12` wordt gemaskeerd als de plek om een systeem vraagt.
-- **Technische namen blijven leesbaar:** regels, taken, releases, protocollen, foutcodes en modelnummers zoals `exit-code-5` en `EAP-TTLS`.
-- **Leren van andere regels:** een kolom of persoon die in één regel bekend is, telt ook in de andere regels van je project.
-- **Verpakte berichten:** GLiNER en de ingebouwde modellen lezen de tekst in JSON en CSV nu ook als origineel. De uitkomst is vrijwel gelijk aan die van gewone tekst.
-- **Onbekende bronnen:** een tekst met onbekende regels of velden is nooit meer "klaar". Op de opdrachtregel krijg je dan code 2, ook met `--unattended`. Zie de [wijzigingen](CLI.md#gewijzigd-sinds-v141).
-- **Eén label per apparaat:** ook als het ene veld het een firewall noemt en het andere een host.
+## Using the result
 
-## Nieuw in v14.1
+- **Labels:** the same value gets the same label in the whole project, also in other files. Other spellings of an address, such as `0x0A010203`, are included. Labels start again in every project.
+- **Copy with legend:** puts an explanation and a list of labels in front of the text, without original values. Useful for a colleague or an AI assistant.
+- **Show originals:** shows in the app which value belongs to which label. They are hidden again when you leave the tab.
+- **Download:** the file is called `masked-1.txt`. With more files you can download all approved files at once.
 
-- **Vaste controle:** een wijziging in je selectie start geen nieuwe scan. Wat je zag, is wat je krijgt.
-- **Eerlijke status:** geen groen meer bij een onvolledige scan. Goedkeuren doe je per bestand.
-- **Lange regels:** worden in stukken gelezen in plaats van overgeslagen. Getest tot 20 MiB op één regel.
-- **Verpakte berichten:** een logregel die als tekst in JSON, CSV of XML zit, zoals in exports van Sentinel, Splunk en Docker, wordt uitgepakt en gelezen als het origineel.
-- **Eindcontrole:** kijkt met eigen kenmerken naar de eindtekst, in vier niveaus, met bestand en regelnummer.
-- **Logbronnen:** betere herkenning voor onder meer Veeam, Check Point, Zeek, CloudTrail, Teams, Exchange, ServiceNow, ESXi, MySQL en Squid.
-- **Context:** alarmnamen, acties, regio's en standaardmappen blijven leesbaar.
-- **Opdrachtregel:** nieuwe exitcodes, neutrale bestandsnamen en geen verouderde uitvoer. Let op de [wijzigingen](CLI.md#gewijzigd-sinds-v140).
+Under **Advanced tools**:
 
-## Bekende beperkingen
+| Tool | What it does |
+| --- | --- |
+| AI response | Paste an answer that contains labels and read it with the original values. Labels that are not in this project stay as they are and are counted as unknown. Only works while the project is open |
+| Mapping | Save an encrypted mapping (`.lmmap`) to restore a masked file exactly later. The masked text may not have changed. Credentials do not come back |
+| Project | Save the labels (`.lmcase`) to use them again for new files. Load them into an empty project and use the same settings |
 
-- Onbekende logformaten zijn het grootste risico, vooral accounts en systeemnamen die een gewoon woord zijn, zoals `maple` of `fox`, op een plek zonder veld of aanduiding.
-- Organisaties in technische namen, zoals `bedrijf-prod` in een project of namespace, blijven vaak staan. Je krijgt dan meestal een waarschuwing.
-- Een regel, taak of product met een ongebruikelijke naam kan als systeem worden gemaskeerd.
-- Projecten boven 16 MiB of 64 bestanden gaan op de opdrachtregel in delen. Daarbij kan een waarde blijven staan die de app wel maskeert.
-- De eindcontrole mist een groot deel van wat de detectie ook mist. Op ongeziene logs wees ze 53% tot 61% van de gemiste waarden aan. Geen waarschuwing betekent niet dat alles is gevonden.
-- **"Klaar" is geen garantie.** In de laatste meting kregen 30 van de 720 logs met gevoelige waarden de status "klaar". In 2 daarvan stond nog een personeelsnummer, in een XML-attribuut `nummer` bij een persoon.
-- Schrijf je één systeem op twee manieren als veldnaam in hetzelfde JSON-object, dan krijgen beide hetzelfde label. De tekst blijft geldig, maar een programma leest dan maar één van de twee.
-- Namen van programma's, meetwaarden en tabellen krijgen soms onnodig een waarschuwing, vooral in het Nederlands.
-- De meeste teksten krijgen de status "controle nodig", omdat bijna elke log een veld of zin bevat die Log Masker niet volledig kent.
-- GLiNER is traag op een gewone laptop. Bij veel verschillende tekst is de dekking na de tijdslimiet gedeeltelijk. De app toont dat.
-- Een naam in lopende tekst wordt niet gekoppeld aan een account. `Sanne Bakker` en `sbakker` krijgen elk een eigen label.
-- Labels zoals `[USER_001]` beginnen in elk project opnieuw. Gebruik antwoorden alleen in het project waar ze bij horen.
-- Gecodeerde inhoud, zoals `powershell -enc`, wordt gemeld maar niet gelezen.
-- De herkomst van de trainingsdata van de ingebouwde modellen is niet gedocumenteerd.
-- De pakketten zijn niet ondertekend. Er is nog geen licentie gekozen.
+A passphrase has at least 12 characters. Without it a mapping cannot be opened.
 
-Meer informatie: [privacy](PRIVACY.md), [beveiliging](SECURITY.md) en [opdrachtregel](CLI.md).
+## Limits
 
-## Ontwikkelen
+| Part | Limit |
+| --- | --- |
+| Project in the app | 64 files, 64 MiB together |
+| Values found per project | 1,500,000 |
+| Editing in the input box | Up to 2 MiB of text. Of a longer file you see the start, but all of it is processed |
+| Preview of the output | 96,000 characters. The download is complete |
+| Custom terms | 100 terms, 16,384 characters together |
+| Customer names | 200 aliases, 8,192 characters together |
+| AI response | 262,144 characters |
+| Loading a mapping in the app | 48 MiB. Use the command line for larger mappings |
+| Project labels | 32 MiB |
 
-De app wordt gebouwd uit `src/`. Wijzig `Log-Masker.html` niet met de hand. Node.js 24 en Python 3.11 of 3.12 zijn genoeg, er zijn geen npm-pakketten.
+Use the [command line](CLI.md) for larger files.
+
+## Known limitations
+
+**Missed values**
+
+- Unknown log formats are the largest risk, mostly accounts and hosts that are an ordinary word, such as `maple` or `fox`, in a place without a field or a hint.
+- **"Ready" is no guarantee.** In the last measurement 30 of the 720 logs with sensitive values got the status "ready". Two of them still showed a personnel number, in an XML attribute `nummer` next to a person.
+- **A number can stay visible with the status "ready".** A ticket number such as `INC0012345` in a field `number`, and a serial number in `serial=` or `serial_number`, stay readable without a warning. Fields such as `incident_id` and `device_serial` and CSV exports of Palo Alto Networks are recognized. Enter such numbers as a custom term.
+- Organizations in technical names, such as `company-prod` in a project or a namespace, often stay. You usually get a warning.
+- The final check misses much of what the detection misses. On unseen logs it pointed at 53% to 61% of the missed values. No warning does not mean that everything was found.
+- Encoded content, such as `powershell -enc`, is reported but not read.
+- Above 16 MiB or 64 files the command line works in parts. A value can then stay that the app would mask.
+
+**Too much masked or reported**
+
+- A rule, a job or a product with an unusual name can be masked as a host.
+- **IPv6 with a category switched off:** an address such as `fe80::1` can be masked in part, as `[HOST_001]::1`. With all IP switches on this does not happen. A mapping still restores it.
+- An IPv4 address that you left visible with a switch or a recipient always gives a warning. So such a log never gets the status "Ready for your review".
+- Names of programs, metrics and tables sometimes get a needless warning, mostly in Dutch text.
+- Most texts get the status "Review required", because almost every log has a field or a sentence that Log Masker does not fully know.
+
+**Other**
+
+- GLiNER is slow on an ordinary laptop. With much varied text the coverage is partial after the time limit. The app shows that.
+- A name in running text is not linked to an account. `Mila Vermond` and `mvermond` each get their own label.
+- Two spellings of one host as field names in the same JSON object get the same label. The text stays valid, but a program then reads only one of the two.
+- The origin of the training data of the built-in models is not documented.
+- The packages are not signed. No license has been chosen.
+
+More information: [privacy](PRIVACY.md), [security](SECURITY.md) and [command line](CLI.md).
+
+## Develop
+
+The app is built from `src/`. Do not edit `Log-Masker.html` by hand. Node.js 24 and Python 3.11 or 3.12 are enough, there are no npm packages.
 
 ```sh
-node --test test/*.test.mjs             # browsertests gebruiken Chrome of Edge
+node --test test/*.test.mjs             # browser tests use Chrome or Edge
 python -m unittest discover -s test
 node build.mjs
-python package.py                       # maakt release/
-node test/full-stack.mjs                # na installatie van het model
+python package.py                       # writes release/
+node test/full-stack.mjs                # after installing the model
 ```
 
-De stappen zijn gescheiden: `analyze` zoekt en labelt één keer, `review.js` past keuzes toe, `check.js` controleert de eindtekst en `status.js` bepaalt de status voor app en opdrachtregel.
-
-Pakketten bijwerken: pas `requirements.in` aan en draai
+To update packages, edit `requirements.in` and run:
 
 ```sh
 uv pip compile requirements.in --universal --python-version 3.11 --generate-hashes --torch-backend cpu -o requirements.lock
 ```
 
-Zet nooit echte logs, mappings of modelbestanden in Git.
+Never put real logs, mappings or model files in Git.

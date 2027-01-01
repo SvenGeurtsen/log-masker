@@ -1,57 +1,70 @@
 # Log Masker
 
-**[Log Masker v14.2.3](app/README.md)** is the current version: a standalone browser app with an optional local GLiNER model and a command line version. [v11](v11/README.md) remains available for comparison. [Download the repository](https://github.com/SvenGeurtsen/log-masker/archive/refs/heads/main.zip), extract it, then open the app folder.
+Log Masker replaces sensitive values in security logs with consistent labels, on your own computer. It is for SOC analysts who want to share a log with a colleague, a vendor or an AI assistant and still be able to follow what happened.
 
-## Original browser edition
+**Read every output before you share it.** The result is pseudonymized, not anonymous. On logs from sources it had never seen, v14.2.3 left at least one sensitive value readable in 12% of the logs, and in 4% without any warning. On a harder set that was 28% and 10%. See [Measurements](app/eval/RESULTS.md).
 
-Prepare a copy of security events for a ticket or handover. Repeated values keep a consistent label within a masking run, so a reviewer can still follow a connection across events.
+## Example
 
-Open **index.html** in a modern browser. No server, npm install or account is required.
-Select **Load example**, then **Mask log**. Compare the original with the result.
+Two made-up lines from two different systems:
 
-~~~text
-08:41:06  src=192.0.2.18 user=alex action=deny
-08:41:23  src=192.0.2.18 user=alex action=allow
+```text
+08:41:06 VPN login_failed src=10.1.2.3 user=alex host=lab-west
+08:41:23 PROXY deny src=0x0A010203 user=ALEX dst=203.0.113.9 token=demo-value-1234
+```
 
-08:41:06  src=[IP_001] user=[USER_001] action=deny
-08:41:23  src=[IP_001] user=[USER_001] action=allow
-~~~
+```text
+08:41:06 VPN login_failed src=[IP_001] user=[USER_001] host=[HOST_001]
+08:41:23 PROXY deny src=[IP_001] user=[USER_001] dst=[IP_002] token=[REDACTED]
+```
 
-## Review before sharing
+What survives:
 
-1. Paste text or use **Open files**. Multiple UTF-8 files are joined with a newline without their filenames. The browser normalizes line endings.
-2. Run **Mask log**. Review the counts and compare both panes. Rules cover common IPv4 and IPv6 addresses, MAC addresses, emails, user and host fields, passwords, tokens and authorization headers.
-3. Select missed text in the original pane and click **+ Mask selection**. Check **Custom terms** and rerun. Terms match exact case and punctuation anywhere in the input.
-4. Use **Download** to save a text copy of the masked output. **Restore** displays the unmasked text. Clear the workspace when done.
+- **The same value keeps the same label**, across lines and files. Here the address is recognized in both spellings, and the account in both cases.
+- **Times, actions, ports, event IDs and field names stay readable**, so the order of events remains clear. Terms with an unusual name can still be masked by mistake.
+- **Credentials do not survive.** They become `[REDACTED]` and cannot be restored.
 
-This is reversible pseudonymization. Unquoted multiword fields, unusual encodings, names and other contextual details may survive. Some values may also be overmasked. Treat output as unreviewed until you have checked it. Output is text and may require adjustment for structured parsers.
+## Status
 
-## Private mapping
+| | |
+| --- | --- |
+| Version in this checkout | 14.2.3, see `app/VERSION` |
+| Released | v14.0.0 is the latest tag. Versions 14.1 to 14.2.3 are [unreleased](CHANGELOG.md#unreleased) |
+| Tested | Windows 11 with Node.js 24 and Edge |
+| Not tested | macOS, Linux, Firefox and Safari. A macOS package is built, but was never started on a Mac |
+| License | None chosen yet |
 
-The browser keeps the current mapping in memory. Editing the input, clearing the workspace or reloading it discards this mapping.
-If restoration is necessary, save **Private mapping → Save private mapping** first.
-The JSON contains the masked text and original values in plain text. Keep it private, separate from the shared copy and out of Git.
-To restore later, open the masked file, then choose **Load mapping and restore** with the corresponding JSON. Only use trusted files. Different sessions can produce identical masked text, so keep each pair together.
+## Quick start
 
-## Scope and limits
+**In the browser, without installation:** open `app/Log-Masker.html`, choose **Load sample**, then **Analyze**, review the values and choose **Anonymize log**.
 
-- The page has no external assets, analytics or remote model calls. The browser, clipboard and downloaded files are outside the app's control.
-- The scanner processes up to 1,048,576 input characters, 100 custom terms (16,384 characters combined) and 40,000 candidate matches. File import accepts a 1 MiB batch or one file up to 4 MiB to reopen a masked result. Split long logs into smaller inputs.
-- [Optional local spaCy helper](LOCAL-ML.md) suggests terms from a separate Python command. The web page uses deterministic rules.
-- Keep real data outside the repository. Use synthetic input in issues and tests.
+**On the command line, with Node.js 24:**
 
-## Development
+```sh
+cd app
+node cli.mjs mask example.log --out masked --model off
+```
 
-Run from the root with Node.js 22+ and Python 3.11+. The tests use built-in libraries. The Python tests check candidate filtering using synthetic objects and do not require a model.
+With the two lines above in `example.log`, the command prints this and writes `masked/masked-001.log`:
 
-~~~sh
-node --test
-python -m unittest discover -s test
-node build.js
-~~~
+```text
+Document 1: Review required. 2 lines, 7 values masked, 0 open warnings. masked-001.log
+Read by built-in models: 100% of 2 lines. GLiNER: not used.
+Read every output before you share it.
+```
 
-Open **dist/Log-Masker.html** for a standalone copy. The same checks and build are configured in GitHub Actions.
+The exit code is 2: a person has to read the output. For better recognition of names in sentences, install the [full version](app/INSTALL.md) with the local model GLiNER.
 
-The matcher in **mask.js** collects spans in the original string, merges overlaps, skips existing labels and writes a new string in one pass. **app.js** handles browser events and uses text nodes to display untrusted log content.
+## How it stays local
 
-[Release history](CHANGELOG.md)
+Processing makes no requests outside your computer. Only the one-time installation of GLiNER downloads packages and model files. [How this was tested](docs/security/offline-verification.md) includes what the test does not prove.
+
+## Documentation
+
+Start with the [manual](app/README.md), or find a page by task in the [documentation index](docs/DOCUMENTATION_INDEX.md).
+
+| Folder | Edition |
+| --- | --- |
+| `app/` | The current version, described on this page |
+| root | The [original browser edition](docs/original-edition.md), v1.0.0 |
+| `v11/` | The imported [v11 release](v11/README.md), kept for comparison |

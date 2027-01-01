@@ -1,37 +1,44 @@
-# Privacy en levensloop van gegevens
+# Privacy and the life of your data
 
-Dit document beschrijft wat de software doet. Het is geen juridisch advies.
+This page describes what the software does. It is not legal advice.
 
-## Waar staan je gegevens?
+## Where is your data?
 
-| Plek | Wat | Hoe lang |
+| Place | What | How long |
 | --- | --- | --- |
-| Browsertabblad | Invoer, analyse, uitvoer, koppelingen | Tot je wist, herlaadt of sluit |
-| Lokale server | Tekstdelen die GLiNER leest | Niet opgeslagen. Resten kunnen in het geheugen staan tot je de server stopt |
-| Uitvoermap | Gemaskeerde tekst | Tot jij die verwijdert |
-| Mapping (`.lmmap`) | Originele waarden, versleuteld met AES-256-GCM | Tot jij die verwijdert |
-| Projectlabels (`.lmcase`) | Waarden en labels, versleuteld | Tot jij die verwijdert |
-| Klembord | Gekopieerde tekst | Tot je iets anders kopieert |
+| Browser tab | Input, analysis, output and mappings, in memory | Until you clear, reload or close it |
+| Local server | The pieces of text that GLiNER reads | Not stored. Remains can stay in memory until you stop the server |
+| Output folder | Masked text | Until you delete it |
+| Mapping (`.lmmap`) | The masked text and the original values, encrypted with AES-256-GCM | Until you delete it |
+| Project labels (`.lmcase`) | Values and labels, encrypted | Until you delete it |
+| Report (`--report`) | State, counts and places. No original values and no file names | Until you delete it |
+| List of names (`--names`) | Original file names, **not encrypted** | Until you delete it |
+| Restored file | Original values, **not encrypted** | Until you delete it |
+| Temporary files (`.log-masker-*.part`) | Masked text that was not reviewed yet, in the output folder | Until the run is done. After a hard stop until the next run in that folder |
+| Clipboard | Copied text | Until you copy something else |
 
-De app gebruikt geen cookies of browseropslag. Er zijn geen logbestanden met invoer, geen telemetrie en na de installatie geen verzoeken naar internet. De server luistert alleen op `127.0.0.1`.
+Reports, lists of names and temporary files are only made by the command line.
 
-## Wat de software niet kan garanderen
+The app uses no cookies or browser storage. There are no log files with input, there is no telemetry, and after the installation processing makes no requests to the internet. The server only listens on `127.0.0.1`.
 
-- Het besturingssysteem kan geheugen naar schijf schrijven (wisselbestand, slaapstand, geheugendump).
-- Klembordgeschiedenis en synchronisatie van Windows of macOS vallen buiten de app. Zet die uit voor gevoelig werk.
-- Browserextensies met toegang tot lokale pagina's kunnen meelezen. Gebruik een profiel zonder extensies.
-- Verwijderde bestanden kunnen herstelbaar zijn. Gebruik schijfversleuteling.
-- Python en JavaScript kunnen geheugen niet gegarandeerd wissen. Stop de server na gevoelig werk.
+## What the software cannot guarantee
 
-## Voor je organisatie
+- The operating system can write memory to disk (page file, hibernation, memory dump).
+- Clipboard history and synchronization of Windows or macOS are outside the app. Switch them off for sensitive work.
+- Browser extensions with access to local pages can read along. Use a profile without extensions.
+- The passphrase for the command line is in an environment variable. Other programs of the same user can read it.
+- Deleted files may be recoverable. Use disk encryption.
+- Python and JavaScript cannot be made to erase memory with certainty. Stop the server after sensitive work.
 
-Gemaskeerde logs blijven persoonsgegevens voor wie de mapping heeft. Ook zonder mapping kan de combinatie van tijden, rollen en gebeurtenissen iemand herkenbaar maken. Leg daarom vast:
+## For your organization
 
-1. **Doel en grondslag:** waarom worden logs gedeeld, en is maskeren genoeg of kan het met minder gegevens?
-2. **Ontvanger:** is er een verwerkersovereenkomst? Worden gegevens buiten de EER verwerkt of gebruikt om modellen te trainen?
-3. **Mappings:** wie mag ze openen, waar staan ze en wanneer worden ze verwijderd? Bewaar ze apart van gedeelde logs.
-4. **Controle:** wie leest de uitvoer na, en hoe wordt dat vastgelegd?
-5. **DPIA:** beoordeel of die nodig is, bijvoorbeeld bij grootschalige monitoring van medewerkers.
-6. **Fouten:** wat doe je als er toch een persoonsgegeven is gedeeld?
+Masked logs remain personal data for whoever has the mapping. Even without a mapping, the combination of times, roles and events can make someone recognizable. So decide on:
 
-Laat je privacy officer dit beoordelen voordat je klantlogs deelt.
+1. **Purpose and legal basis:** why are logs shared, and is masking enough or can it be done with less data?
+2. **Recipient:** is there a processing agreement? Is data processed outside the EEA or used to train models?
+3. **Mappings:** who may open them, where are they and when are they deleted? Keep them apart from shared logs.
+4. **Review:** who reads the output, and how is that recorded?
+5. **DPIA:** judge whether one is needed, for example for large-scale monitoring of employees.
+6. **Mistakes:** what do you do when personal data was shared after all?
+
+Let your privacy officer judge this before you share customer logs.

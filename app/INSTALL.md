@@ -1,14 +1,18 @@
-# Installeren
+# Installation
 
-## Alleen de browser
+## Browser only
 
-Open `Log-Masker.html` in Chrome, Edge, Firefox of Safari. Klaar. Deze vorm mist het model GLiNER, dat namen in lopende tekst vindt.
+Open `Log-Masker.html` in a recent browser. That is all. This edition does not have the GLiNER model, which finds names in running text.
 
-## Volledige versie
+The tests run in Edge or Chrome. Firefox and Safari are not tested.
 
-**Nodig:** Windows 10 of 11 (64-bit) of een Mac met Apple Silicon, Python 3.11 of 3.12, 3 GB schijfruimte en 4 GB vrij geheugen. Internet alleen tijdens de installatie.
+## Full version
 
-1. Controleer de download. De uitkomst moet gelijk zijn aan de regel in `SHA256SUMS`.
+**You need:** Windows 10 or 11 (64-bit) or a Mac with Apple Silicon, Python 3.11 or 3.12, 3 GB of disk space and 4 GB of free memory. Internet is only needed during the installation. The [command line](CLI.md) also needs Node.js 24.
+
+Version 14.2.3 was only started on Windows 11. Windows 10 and macOS are not tested.
+
+1. Check the download. The result has to equal the line in `SHA256SUMS`.
 
    Windows:
    ```powershell
@@ -18,21 +22,29 @@ Open `Log-Masker.html` in Chrome, Edge, Firefox of Safari. Klaar. Deze vorm mist
    ```sh
    shasum -a 256 Log-Masker-v14.2.3-Mac.zip
    ```
-2. Pak het zipbestand uit in een map waar je mag schrijven.
-3. **Windows:** dubbelklik op `Start-Log-Masker.bat`. **Mac:** open Terminal in de map en typ `bash Start-Log-Masker.command`.
-4. Kies de eerste keer Y. De browser opent zodra alles klaar is.
+2. Unpack the ZIP in a folder where you may write.
+3. **Windows:** double-click `Start-Log-Masker.bat`. **Mac:** open Terminal in the folder and type `bash Start-Log-Masker.command`.
+4. Choose Y the first time. The installation downloads the packages and the model. The browser opens when everything is ready. With N the app starts without GLiNER.
 
-De pakketten zijn niet ondertekend. Windows of macOS kan daarom een waarschuwing tonen.
+The packages are not signed, so Windows or macOS can show a warning.
 
-## Als iets niet lukt
+## Check that it works
 
-| Melding | Doe dit |
+1. The terminal prints `Ready engines ['GLiNER']`. Before it says so, the model has read a test sentence and found the name in it. `Ready engines []` means that GLiNER does not work.
+2. The app shows **Local model ready** at the top.
+3. Choose **Load sample** and **Analyze**, and finish the review. Under **What was processed**, "Read by GLiNER" shows the number of lines. Only this tells you that the model read your text.
+
+## When something fails
+
+| Message | What to do |
 | --- | --- |
-| Install Python 3.11 or 3.12 | Installeer Python van python.org, inclusief de Python launcher |
-| Incomplete setup | Start opnieuw. Wat al gedownload is, blijft bewaard |
-| De app meldt dat het model niet beschikbaar is | Sluit het venster en start opnieuw. Verwijder anders de map `.venv` en installeer opnieuw |
-| Download geblokkeerd | Sta `pypi.org`, `files.pythonhosted.org`, `download.pytorch.org`, `huggingface.co` en `*.hf.co` toe tijdens de installatie |
+| Install Python 3.11 or 3.12 | Install Python from python.org, including the Python launcher |
+| Incomplete setup or Setup incomplete | Start again. What was downloaded is kept |
+| The app says that the model is unavailable | Close the window and start again. Otherwise remove the folder `.venv` and install again |
+| A download is blocked | Allow `pypi.org`, `files.pythonhosted.org`, `download.pytorch.org`, `huggingface.co` and `*.hf.co` during the installation |
 
-## Bijwerken en verwijderen
+## Update and remove
 
-Pak een nieuwe versie uit in een nieuwe map. Verwijderen is de map weggooien. Bewaar eerst je mappings (`.lmmap`) als je die nog nodig hebt.
+Unpack a new version in a new folder. The models are downloaded again there. Mappings of v14.1 and later can still be used.
+
+To remove Log Masker, delete the folder. First save the mappings (`.lmmap`) and project labels (`.lmcase`) that you still need.

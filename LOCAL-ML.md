@@ -1,6 +1,8 @@
 # Optional local name suggestions on Windows
 
-The browser uses rules. This separate Python helper uses a pretrained spaCy model to
+This helper belongs to the original browser edition in the root of this repository. The current app in `app/` does not use it: there the local model is GLiNER, see [app/INSTALL.md](app/INSTALL.md).
+
+The original page uses rules. This separate Python helper uses a pretrained spaCy model to
 suggest people, organisations and locations. It does not train a model or run a server.
 The model is loaded for each invocation and exits when the command finishes.
 
