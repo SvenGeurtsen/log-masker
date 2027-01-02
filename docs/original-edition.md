@@ -48,7 +48,7 @@ python -m unittest discover -s test
 node build.js
 ~~~
 
-Open **dist/Log-Masker.html** for a standalone copy. A bare `node --test` in the root also runs the tests of the app, which need Node.js 24 and take several minutes. The workflow `checks.yml` runs that, the Python tests and this build.
+Open **dist/Log-Masker.html** for a standalone copy. A bare `node --test` in the root also runs the tests of the app, which take several minutes. Those are meant for Node.js 24, and also pass with 22. The workflow `checks.yml` runs that, the Python tests and this build.
 
 The matcher in **mask.js** collects spans in the original string, merges overlaps, skips existing labels and writes a new string in one pass. **app.js** handles browser events and uses text nodes to display untrusted log content.
 

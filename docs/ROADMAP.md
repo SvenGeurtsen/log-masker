@@ -23,8 +23,8 @@ On other unseen sets the final check pointed at less than 60% of the missed valu
 
 ## Not tested yet
 
-- macOS, Linux, Firefox and Safari.
-- The workflows on GitHub for versions after v14.0.0.
+- The installation, the start script and GLiNER on macOS and Linux. The automated tests pass there, without the model.
+- Firefox and Safari.
 - Real logs. Every measurement used made-up logs.
 
 ## Needs a decision

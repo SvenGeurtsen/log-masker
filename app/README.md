@@ -10,7 +10,7 @@ On logs from sources that Log Masker had never seen, our last measurement left a
 | --- | --- | --- |
 | **Browser only** | Open `Log-Masker.html` | Rules and built-in models. No installation |
 | **Full, Windows** | Double-click `Start-Log-Masker.bat` | Adds the local model GLiNER |
-| **Full, Mac with Apple Silicon** | `bash Start-Log-Masker.command` | Adds the local model GLiNER. Not tested on a Mac |
+| **Full, Mac with Apple Silicon** | `bash Start-Log-Masker.command` | Adds the local model GLiNER. The start script and the model were never tried on a Mac |
 | **Command line** | See [CLI.md](CLI.md) | Large files and automation. Needs Node.js 24 |
 
 The full version needs Python 3.11 or 3.12 and 3 GB of disk space. See [INSTALL.md](INSTALL.md). After the installation no internet is needed. Keep the terminal window open while you work, and stop with Ctrl+C.

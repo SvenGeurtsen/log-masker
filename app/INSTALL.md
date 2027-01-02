@@ -10,7 +10,7 @@ The tests run in Edge or Chrome. Firefox and Safari are not tested.
 
 **You need:** Windows 10 or 11 (64-bit) or a Mac with Apple Silicon, Python 3.11 or 3.12, 3 GB of disk space and 4 GB of free memory. Internet is only needed during the installation. The [command line](CLI.md) also needs Node.js 24.
 
-Version 14.2.3 was only started on Windows 11. Windows 10 and macOS are not tested.
+The full version was only installed and started on Windows 11. The automated tests also pass on macOS, but the installation, the start script and GLiNER were never tried on a Mac. Windows 10 is not tested.
 
 1. Check the download. The result has to equal the line in `SHA256SUMS`.
 
