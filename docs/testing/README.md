@@ -36,11 +36,12 @@ Use invented values only. Never add real logs, mappings or model files to Git.
 
 | Where | What | Result |
 | --- | --- | --- |
+| Windows 11, v14.2.4, commit `15ee24a` | All 201 Node.js tests, 12 Python tests and the test with the real GLiNER model | Passed |
 | Windows 11, commit `67aa7bc` | All 186 Node.js tests, 12 Python tests and the test with the real GLiNER model | Passed |
 | GitHub, [app.yml](https://github.com/SvenGeurtsen/log-masker/actions/runs/53219155177), commit `2717f1a` | All tests of the app on Linux, Windows and macOS, with a real browser, the build check and the packages | Passed |
 | GitHub, [checks.yml](https://github.com/SvenGeurtsen/log-masker/actions/runs/53219155178), commit `2717f1a` | `node --test` in the root with Node.js 22 on Linux, the Python tests and the build of the original edition | Passed |
 
-Both commits have the same code. The test with the real model was skipped on GitHub, because it only runs when someone starts it by hand. So GLiNER was only tested on Windows.
+Commits `67aa7bc` and `2717f1a` have the same code, that of v14.2.3. v14.2.4 was not tested on GitHub. The test with the real model was skipped there, because it only runs when someone starts it by hand. So GLiNER was only tested on Windows.
 
 The original edition has its own tests in the root: `node --test test/mask.test.js` and `python -m unittest discover -s test`.
 
