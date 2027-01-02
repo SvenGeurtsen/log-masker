@@ -4,7 +4,11 @@
 // "Syslog Field Descriptions" (DECRYPTION: 11.0).
 import test from 'node:test'
 import assert from 'node:assert/strict'
+import fs from 'node:fs'
+import os from 'node:os'
+import path from 'node:path'
 import {engine,run} from './engine.mjs'
+import {maskFiles} from '../cli.mjs'
 const {CaseTools,LogMasker,OutputCheck}=engine
 const view=(text,options={},terms=[])=>{const b=run(text,{hybrid:true,...options},terms),r=b.results[0];assert.equal([].concat(text).map((t,i)=>LogMasker.restore(b.results[i].text,CaseTools.mapping(b.results[i]))).join('\0'),[].concat(text).join('\0'),'restore');return {b,r,flags:r.findings.filter(f=>f.severity!=='info').flatMap(f=>f.items.map(i=>r.text.slice(i.start,i.end)))}}
 const gone=(text,...names)=>{const {r}=view(text);for(const n of names)assert.ok(!r.text.toLowerCase().includes(n.toLowerCase()),n+' in '+r.text);return r}
@@ -40,6 +44,15 @@ test('a name with a hyphen counts, and a word of computing gives a warning',()=>
   const {r,flags}=view('user=delta\\jvermond action=allow\nrule=DELTA-VPN-Policy action=allow');assert.ok(!r.text.includes('DELTA')||flags.includes('DELTA'),r.text)
   // The same word in lower case is mostly the word itself.
   assert.deepEqual(view('user=delta\\jvermond action=allow\njob=delta-sync action=allow').flags,[])
+})
+test('files that are read in parts give the same labels as the app',async t=>{
+  const d=fs.mkdtempSync(path.join(os.tmpdir(),'log masker joined '));t.after(()=>fs.rmSync(d,{recursive:true,force:true}))
+  const filler=i=>Array.from({length:12},(_,k)=>'10:'+(10+k)+' status=ok bytes='+(i*100+k)).join('\n'),same=x=>{const n=new Map();return x.replace(/\[([A-Z0-9]+)_\d+\]/g,(l,k)=>k+(n.get(l)??n.set(l,n.size).get(l)))}
+  for(const [i,lines] of [['rule=TARNHOLT-VPN-Policy action=allow','dst=portal.tarnholt.example status=ok','job sync_tarnholt_daily state=ok'],['agent UIA07_EAST4_TARNHOLT status=ok','user=tarnholt\\jvermond','mail from=jvermond@tarnholt.example']].entries()){
+    const text=lines.map((l,k)=>l+'\n'+filler(k)).join('\n'),f=path.join(d,i+'.log');fs.writeFileSync(f,text)
+    const r=await maskFiles([f],path.join(d,'out'+i),{whole:0,size:300}),out=fs.readFileSync(path.join(d,'out'+i,r.documents[0].output),'utf8')
+    assert.ok(!/tarnholt/i.test(out),out);assert.equal(same(out),same(run(text,{hybrid:true}).results[0].text))
+  }
 })
 test('names of fields stay, and the check points at what stays readable',()=>{
   const {r}=view('{"user":"tarnholt\\\\jvermond","tarnholt_id":5}');assert.ok(JSON.parse(r.text))

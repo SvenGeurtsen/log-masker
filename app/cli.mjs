@@ -173,7 +173,8 @@ export async function maskFiles(files,out,options={}){
       // Pass 1 analyses every part and collects what other parts need to know.
       const seen=new Map(),reserved=new Set();let secrets=new Set()
       const learn=(text,spans)=>{for(const s of spans){
-        if(s.type==='SECRET'||s.hex||s.ml&&['PERSON','ORG'].includes(s.type)&&!(s.score>=.8))continue
+        // A name found inside a longer one is a result of evidence, and no evidence itself.
+        if(s.type==='SECRET'||s.hex||s.part||s.ml&&['PERSON','ORG'].includes(s.type)&&!(s.score>=.8))continue
         const v=text.slice(s.start,s.end);if(v.length<3||v.length>120)continue
         const kind=s.ml?'model':s.sure?'sure':'rule',k=kind+'/'+s.type+'/'+v,e=seen.get(k);if(e)e[3]++;else if(seen.size<500000)seen.set(k,[s.type,v,kind,1])
       }}
