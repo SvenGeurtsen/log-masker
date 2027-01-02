@@ -35,6 +35,12 @@ test('ordinary and technical words are no company inside another word',()=>{
   // Public mail providers say nothing about a company.
   assert.ok(view('from=jan.vos@gmail.com\nrule=gmail-block action=deny').r.text.includes('gmail-block'))
 })
+test('a name with a hyphen counts, and a word of computing gives a warning',()=>{
+  for(const name of ['BRUGMORA-TECH-VPN-Policy','vpn_brugmora-tech_prod'])gone('user=brugmora-tech\\jvermond\nrule='+name,'brugmora')
+  const {r,flags}=view('user=delta\\jvermond action=allow\nrule=DELTA-VPN-Policy action=allow');assert.ok(!r.text.includes('DELTA')||flags.includes('DELTA'),r.text)
+  // The same word in lower case is mostly the word itself.
+  assert.deepEqual(view('user=delta\\jvermond action=allow\njob=delta-sync action=allow').flags,[])
+})
 test('names of fields stay, and the check points at what stays readable',()=>{
   const {r}=view('{"user":"tarnholt\\\\jvermond","tarnholt_id":5}');assert.ok(JSON.parse(r.text))
   const check=(text,known)=>OutputCheck.run(text,{dictionary:new Map(Object.entries(known).map(([v,type])=>[v,{type,exact:null}]))}).filter(f=>f.severity!=='info').flatMap(f=>f.items.map(i=>text.slice(i.start,i.end)))

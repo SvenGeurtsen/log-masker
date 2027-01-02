@@ -106,6 +106,15 @@ const LogMasker = (() => {
           record({type:'SERIAL',start,end:start+m[1].length,field:'Device serial'});
       }
     }
+    // The number of a device or a ticket in a field with that name. A date with a counter is
+    // the serial number of a DNS zone.
+    const numbered=f=>{
+      const k=f.key.toLowerCase().replace(/[\s_.-]/g,''),v=f.value.trim(),start=f.start+f.value.indexOf(v);
+      if(/^(?:hardware|system|chassis|asset|unit|machine|bios|appliance)?(?:serial(?:number|no|nr|num)|serienummer|serienr)$/.test(k)&&/^[a-z\d][a-z\d-]{5,39}$/i.test(v)&&(v.match(/\d/g)||[]).length>3&&!zoneSerial(v))record({type:'SERIAL',start,end:start+v.length,field:'Serial number'});
+      else if(policy.hybrid&&/^(?:number|nummer|nr|ticket|ticketnumber|ticketid|ticketnummer|incident|incidentnumber|change|changenumber|reference|ref|referentie|case|request)$/.test(k)&&ticketNumber.test(v))record({type:'INCIDENT',start,end:start+v.length,field:'Ticket number'});
+    };
+    Fields.each(text,numbered);Fields.table(text,numbered);
+    if(policy.hybrid)for(const m of text.matchAll(/(?<![\w-])(?:INC|RITM|CHG|PRB|SCTASK|CTASK)\d{7,10}(?![\w-])/g))record({type:'INCIDENT',start:m.index,end:m.index+m[0].length,field:'Ticket number'});
     for(const m of text.matchAll(/\b(?:account|user|gebruiker)\s+([\w.%-]{2,64})(?=\s+(?:authenticated|logged (?:in|on|out)|signed in|failed to|heeft zich|is ingelogd)\b)/gi)){
       const start=m.index+m[0].length-m[1].length;
       if(!/^(?:name|status|login|account|user|authentication)$/i.test(m[1]))consider('USER',start,start+m[1].length);
@@ -431,6 +440,10 @@ const LogMasker = (() => {
     const heads=[...Fields.heads(text),...Fields.headsWithin(original)].sort((x,y)=>x[0]-y[0]||x[1]-y[1]);
     if(heads.length){let h=0;for(let i=0;i<matches.length;i++){const m=matches[i];while(h<heads.length&&heads[h][1]<=m.start)h++;if(h<heads.length&&heads[h][0]<m.end&&!['SECRET','CUSTOM','CLIENT'].includes(m.type)&&(m.start>=heads[h][0]||m.end<=heads[h][1]))m.drop=true}}
     const spans = [];
+    // An address that stays readable on purpose stays whole. No other rule masks a part of it.
+    const open = [];
+    if (policy.keep || ['PRIVATE','PUBLIC','SPECIAL'].some(k=>policy[k]===false)) ip.each(source,(start,end,scope,value)=>{if(policy[scope]===false||policy.keep?.(value))open.push([start,end])});
+    let shown = 0;
     const protectedFields = schema.protectedSpans.sort((a,b) => a.start-b.start);
     let at = 0;
     let addressEnd = -1;
@@ -439,6 +452,8 @@ const LogMasker = (() => {
       while (at < protectedFields.length && protectedFields[at].end <= match.start) at++;
       const evidence = protectedFields[at];
       if (evidence && evidence.start < match.end && match.type !== 'SECRET' && !match.hex) continue;
+      while (shown < open.length && open[shown][1] <= match.start) shown++;
+      if (shown < open.length && open[shown][0] <= match.start && match.end <= open[shown][1] && !['SECRET','CUSTOM','CLIENT'].includes(match.type)) continue;
       // A MAC-like fragment inside an IPv6 literal must respect IP policy.
       if (match.type === 'MAC' && match.end <= addressEnd) continue;
       if (match.hex) addressEnd = Math.max(addressEnd, match.end);
@@ -463,6 +478,10 @@ const LogMasker = (() => {
       if(s.type!=='SECRET'&&s.type!=='CUSTOM'&&!s.hex&&!/[\p{L}\d]/u.test(original.slice(s.start,s.end)))return false;
       end=s.end;return true});
   }
+
+  // INC0012345: the form in which service desks number their tickets.
+  const ticketNumber=/^(?:INC|RITM|REQ|CHG|PRB|SCTASK|CTASK|TASK|CASE)[-_]?\d{5,12}$/;
+  const zoneSerial=v=>/^(?:19|20)\d\d(?:0[1-9]|1[0-2])(?:0[1-9]|[12]\d|3[01])\d{0,2}$/.test(v);
 
   // The found values without overlap, in their order.
   function solid(matches) {
@@ -643,7 +662,7 @@ const LogMasker = (() => {
     return restore(text, mapping);
   }
 
-  return { find, label, restore, pack, unpack, parseIP:ip.parse };
+  return { find, label, restore, pack, unpack, parseIP:ip.parse, addresses:ip.each };
 })();
 if (typeof module !== 'undefined') module.exports = LogMasker;
 

@@ -25,7 +25,7 @@ Options for mask
   --model-minutes <n>          Time limit for the model, 0 for none (default 10)
   --report <file.json>         Status, coverage and warnings without original values
   --unattended                 Allow exit code 0 when nothing is open
-  --force                      Replace existing output
+  --force                      Replace existing output, an existing report or list of names
 The passphrase for mappings comes from LOG_MASKER_PASSPHRASE (12 characters or more).
 
 Exit codes
@@ -107,6 +107,7 @@ export async function connectModel(){
 }
 
 const extension=f=>/^\.(?:log|txt|json|jsonl|ndjson|csv|tsv|xml|evtx\.txt|cef|leef|out)$/i.test(path.extname(f))?path.extname(f).toLowerCase():'.txt'
+const outputName=(f,i)=>'masked-'+String(i+1).padStart(3,'0')+extension(f)
 const inside=(child,parent)=>{const r=path.relative(path.resolve(parent),path.resolve(child));return r===''||!r.startsWith('..')&&!path.isAbsolute(r)}
 const temporaryName=/^\.log-masker-\d+-\d+\.part$/
 
@@ -117,7 +118,7 @@ export async function maskFiles(files,out,options={}){
   if(!files.length)throw RangeError('No input files.')
   if(mapping&&passphrase.length<12)throw RangeError('Set LOG_MASKER_PASSPHRASE to at least 12 characters.')
   if(mapping&&(inside(mapping,out)||inside(out,mapping)))throw RangeError('Keep mappings outside the output folder. They reverse the masking.')
-  const targets=files.map((f,i)=>{const n=String(i+1).padStart(3,'0');return {file:f,name:'masked-'+n+extension(f),map:'mapping-'+n+'.lmmap'}})
+  const targets=files.map((f,i)=>({file:f,name:outputName(f,i),map:'mapping-'+String(i+1).padStart(3,'0')+'.lmmap'}))
   for(const [i,t] of targets.entries()){
     if(!fs.statSync(t.file).isFile())throw RangeError('Document '+(i+1)+' is not a file.')
     if(mapping&&fs.statSync(t.file).size>200*1024*1024)throw RangeError('Mappings support files up to 200 MiB. Split document '+(i+1)+' or leave out --mapping.')
@@ -230,6 +231,25 @@ export async function restoreFile(masked,mapping,out,passphrase){
   let original;try{original=LogMasker.unpack(text,json)}catch{throw RangeError('This mapping belongs to another file, or the masked file was changed.')}
   fs.writeFileSync(out,original,{mode:0o600})
 }
+// The report and the list of names are written beside the output. They never replace a file
+// that this command reads or writes, and replace another file only with --force.
+function sideFiles(v,files){
+  const id=f=>{const s=fs.statSync(f,{bigint:true,throwIfNoEntry:false});return s?s.dev+'/'+s.ino:null}
+  const fold=f=>process.platform==='linux'?path.resolve(f):path.resolve(f).toLowerCase(),same=(a,b)=>fold(a)===fold(b)||id(a)!==null&&id(a)===id(b)
+  const list=[['--report',v.report],['--names',v.names]].filter(([,f])=>f),used=[...files,v.keep,v.customers,v.terms].filter(Boolean)
+  for(const [option,f] of list){
+    if(used.some(x=>same(x,f)))throw RangeError(option+' would replace a file that this command reads. Choose another path.')
+    if(files.some((x,i)=>same(path.join(v.out,outputName(x,i)),f)))throw RangeError(option+' has the name of an output file. Choose another path.')
+    if(v.mapping&&inside(f,v.mapping))throw RangeError('Keep '+option+' outside the folder with mappings.')
+    if(option==='--names'&&inside(f,v.out))throw RangeError('Keep the list of names outside the output folder. It holds the original file names.')
+    const now=fs.statSync(f,{throwIfNoEntry:false})
+    if(now&&!now.isFile())throw RangeError(option+' needs the path of a file.')
+    if(now&&!v.force)throw RangeError('The file for '+option+' already exists. Choose another path or use --force.')
+    if(!inside(f,v.out)&&!fs.statSync(path.dirname(path.resolve(f)),{throwIfNoEntry:false})?.isDirectory())throw RangeError('The folder for '+option+' does not exist.')
+  }
+  if(list.length>1&&same(v.report,v.names))throw RangeError('Use different files for --report and --names.')
+  return (f,text,more={})=>{fs.mkdirSync(path.dirname(path.resolve(f)),{recursive:true});fs.writeFileSync(f,text,{flag:v.force?'w':'wx',...more})}
+}
 const stateText={ready:'Ready for review','review-required':'Review required',partial:'Partial coverage','model-unavailable':'Model unavailable: rules and built-in models only','rules-only':'Rules only',cancelled:'Cancelled',blocked:'BLOCKED: a credential may still be readable'}
 async function main(){
   const {values:v,positionals:[command,...files]}=parseArgs({allowPositionals:true,options:{out:{type:'string'},profile:{type:'string',default:'full'},keep:{type:'string'},customers:{type:'string'},terms:{type:'string'},mapping:{type:'string'},names:{type:'string'},model:{type:'string',default:'auto'},'model-minutes':{type:'string',default:'10'},report:{type:'string'},unattended:{type:'boolean'},force:{type:'boolean'},help:{type:'boolean'},version:{type:'boolean'}}})
@@ -245,13 +265,14 @@ async function main(){
   if(!['off','auto','required'].includes(v.model)||!(Number(v['model-minutes'])>=0))throw RangeError('Check the --model options.')
   const read=f=>f?TextInput.decode(fs.readFileSync(f)).replace(/^\uFEFF/,''):''
   const visible=Object.fromEntries(profiles[v.profile].split(' ').filter(Boolean).map(k=>[k,false]))
+  const save=sideFiles(v,files)
   const abort=new AbortController(),stop=()=>{note('Stopping and cleaning up...');abort.abort()}
   process.once('SIGINT',stop);process.once('SIGTERM',stop)
   const model=v.model==='off'?null:await connectModel()
   try{
     const report=await maskFiles(files,v.out,{...visible,keep:read(v.keep),customerNames:read(v.customers),terms:read(v.terms).split(/\r?\n/).filter(Boolean),mapping:v.mapping||null,passphrase,model,modelMode:v.model,minutes:Number(v['model-minutes']),force:!!v.force,unattended:!!v.unattended,signal:abort.signal})
-    if(v.report)fs.writeFileSync(v.report,JSON.stringify(report,null,1)+'\n')
-    if(v.names)fs.writeFileSync(v.names,JSON.stringify(files.map((f,i)=>({document:i+1,output:report.documents[i].output,file:path.basename(f)})),null,1)+'\n',{mode:0o600})
+    if(v.report)save(v.report,JSON.stringify(report,null,1)+'\n')
+    if(v.names)save(v.names,JSON.stringify(files.map((f,i)=>({document:i+1,output:report.documents[i].output,file:path.basename(f)})),null,1)+'\n',{mode:0o600})
     for(const d of report.documents)note(`Document ${d.document}: ${stateText[d.state]}. ${d.lines} lines, ${Object.values(d.masked).reduce((a,b)=>a+b,0)} values masked, ${d.warnings.critical+d.warnings.high+d.warnings.medium} open warnings.${d.output?' '+d.output:' No output written.'}`)
     const c=report.coverage;note(`Read by built-in models: ${c.embedded.percent}% of ${c.lines} lines. GLiNER: ${!c.model.requested?'not used':!c.model.available?'not available':c.model.percent+'%'+(c.model.stopped?' ('+c.model.stopped+')':'')}.`)
     note('Read every output before you share it.');return report.exitCode

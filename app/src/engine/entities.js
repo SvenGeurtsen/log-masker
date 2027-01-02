@@ -13,16 +13,22 @@ const KnownNames=(()=>{
   if(v.length<least||v.length>40||!/^[\p{L}\d][\p{L}\d-]*$/u.test(v)||/^\d+$/.test(v)||general.has(v))return false;
   return !(Lexicon.certain(v)||Lexicon.small(v)||Terms.strong(v)||Terms.weak(v)||Roles.technical(v)||Roles.thing(v)||Roles.host(v)||Roles.field(v)||Products.known(v)||IdentityRules.genericUser(v));
  }
+ // Of a name with hyphens one telling part is enough: tarnholt-tech.
+ const specific=(w,least)=>telling(w,least)||w.includes('-')&&!/^(?:srv|ws|pc|dc|lt|vm|fw)\d*-/i.test(w)&&w.split('-').some(p=>/^\p{L}{5,}$/u.test(p)&&telling(p));
+ // A name that is a word of computing as well, such as delta. Only good for a warning.
+ const doubtful=w=>{const v=w.toLowerCase();return v.length>3&&/^\p{L}+$/u.test(v)&&!general.has(v)&&!Lexicon.certain(v)&&!Roles.field(v)&&!Roles.thing(v)};
  const owner=name=>{
   const p=name.toLowerCase().split('.').filter(Boolean);p.pop();
   if(p.length>1&&/^(?:co|com|org|net|ac|gov|edu)$/.test(p.at(-1)))p.pop();
   return p.at(-1)||'';
  };
- // The short name that a masked value gives, or null.
- function root(type,value){
+ // The short name that a masked value gives, or null. With unsure also a name that could be
+ // another word.
+ function root(type,value,unsure=false){
+  const telling=(w,least)=>specific(w,least)||unsure&&doubtful(w);
   const v=value.trim();
   // tarnholt\jvermond and jvermond@tarnholt.example hold a domain as well.
-  if(type==='USER'){const m=/^([^\\/\s@]+)\\+[^\\]|@([\w.-]+\.[a-z]{2,})$/i.exec(v);return m?root('DOMAIN',m[1]||m[2]):null}
+  if(type==='USER'){const m=/^([^\\/\s@]+)\\+[^\\]|@([\w.-]+\.[a-z]{2,})$/i.exec(v);return m?root('DOMAIN',m[1]||m[2],unsure):null}
   if(type==='CLIENT')return v.length>1&&!/\s/.test(v)?v.toLowerCase():null;
   if(type==='DOMAIN'||type==='EMAIL'||type==='HOST'||type==='FIREWALL'){
    const name=type==='EMAIL'?v.split('@')[1]||'':v;
@@ -33,7 +39,7 @@ const KnownNames=(()=>{
   if(type==='ORG'){
    // The first word that is no legal form. An ordinary word alone says too little.
    const w=v.split(/\s+/).filter(x=>!legal.test(x))[0]||'';
-   return telling(w,5)&&!Lexicon.known(w)?w.toLowerCase():null;
+   return telling(w,5)&&!Lexicon.known(w)&&!Lexicon.name(w)&&!Surnames.has(w.toLowerCase())&&!GivenNames.has(w.toLowerCase())?w.toLowerCase():null;
   }
   return null;
  }
@@ -157,7 +163,7 @@ const Entities=(()=>{
   const single=new Map(),exact=new Map(),numbers=new Set(),phrases=new Map(),phrase=/^\p{Lu}[\p{L}.'-]*(?: [\p{L}.'-]+)+$/u;
   const learn=(type,v,sure)=>{
    const k=low(v);
-   if(!['USER','HOST','FIREWALL','SERIAL'].includes(type)||!/^[\w.$-]+$/.test(v)||policy[type]===false)return false;
+   if(!['USER','HOST','FIREWALL','SERIAL','INCIDENT'].includes(type)||type==='INCIDENT'&&!/^[a-z]{3,6}[-_]?\d{5,12}$/.test(k)||!/^[\w.$-]+$/.test(v)||policy[type]===false)return false;
    if(IdentityRules.genericUser(k)||/^\d+$/.test(k)&&k.length<8){if(type==='USER'&&/^\d{5,7}$/.test(k)&&!Numbers.date(k))numbers.add(k);return true}
    if(/[\d_.-]/.test(k)&&/[a-z\d]{3}/.test(k)?k.length>=4:k.length>=5&&!IC.isWord(k))single.set(k,type);
    // An ordinary word in a named field, such as user=paprika. Repeated only in that spelling,
@@ -182,8 +188,9 @@ const Entities=(()=>{
    else if(old.type==='DOMAIN'&&own.type==='DOMAIN'&&old.canon!==own.canon)old.canon=r;
    else if(old.type==='ORG'&&own.type==='DOMAIN')names.set(r,own);
   };
-  evidence.forEach(([t,v,kind])=>{if(kind!=='model')call(t,v)});
-  all.forEach((spans,i)=>spans.forEach(s=>{if(!s.hex&&s.detector!=='ner')call(s.type,docs[i].slice(s.start,s.end),s.client)}));
+  // Of a model only an organization counts, when it is sure of it.
+  evidence.forEach(([t,v,kind])=>{if(kind!=='model'||t==='ORG')call(t,v)});
+  all.forEach((spans,i)=>spans.forEach(s=>{if(!s.hex&&(s.detector!=='ner'||s.type==='ORG'&&s.score>=.8))call(s.type,docs[i].slice(s.start,s.end),s.client)}));
   for(const [alias,group] of policy.catalog?.entries||[])call('CLIENT',alias,group);
   docs.forEach((text,i)=>{
    const spans=all[i],found=[],heads=Fields.headsWithin(text);let at=0;

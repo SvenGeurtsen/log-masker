@@ -8,6 +8,8 @@ const OutputCheck=(()=>{
  const severityOrder=['critical','high','medium','info'];
  const legacy={critical:'Blocked',high:'Review',medium:'Review',info:'Excluded'};
  const kinds={USER:'Readable account',HOST:'Readable device',DOMAIN:'Readable domain',PERSON:'Readable name',ORG:'Readable organization',EMAIL:'Email address',IP:'IP address',IPV6:'IP address',MAC:'MAC address',SID:'Windows SID',GUID:'GUID',SECRET:'Readable credential',FIREWALL:'Readable device',SERIAL:'Serial number'};
+ // PRIVATE, PUBLIC or SPECIAL for an address with or without a port, a mask or a zone.
+ const addressScope=v=>/[\d:]/.test(v)&&v.length<64&&LogMasker.parseIP(v.replace(/\[\.\]|\(\.\)|\[dot\]/gi,'.').replace(/^\[|\](?::\d+)?$|\/\d{1,3}$|%[\w.-]+$/g,'').replace(/^([\d.]+):\d{1,5}$/,'$1'))?.scope||'';
  // context: {visible, keep, dictionary, secrets, catalog, off}. dictionary maps masked
  // values in lower case to their type.
  function run(finished,context={}){
@@ -18,6 +20,9 @@ const OutputCheck=(()=>{
   const placeIn=(list,a)=>place(list,a);
   const place=(list,a,b)=>{let l=0,h=list.length;while(l<h){const m=(l+h)>>1;if(list[m][1]<=a)l=m+1;else h=m}return l};
   const hits=(list,a,b)=>{const i=place(list,a,b);return i<list.length&&list[i][0]<b};
+  // Addresses that stay readable on purpose. A part of one is no device either.
+  const shown=[];LogMasker.addresses(text,(a,b,scope,v)=>{if(off(scope)||keep?.(v))shown.push([a,b,off(scope)])});
+  const within=(a,b)=>{const i=place(shown,a,b);return i<shown.length&&shown[i][0]<=a&&b<=shown[i][1]?shown[i]:null};
   const chosen=visible.map(v=>[v.start,v.end]),heads=Fields.headsWithin(folded);
   function flag(severity,type,start,end,scope=''){
    // Trim quotes and brackets first. A label with a trailing quote is still a label.
@@ -35,7 +40,8 @@ const OutputCheck=(()=>{
    if(severity!=='critical'){
     if(hits(chosen,start,end)){severity='info';type='Left visible by reviewer'}
     else if(keep?.(raw)){severity='info';type='On the keep-visible list'}
-    else if(scope&&off(scope)){severity='info';type='Category switched off'}
+    else if(scope&&off(scope)||off(addressScope(raw))){severity='info';type='Category switched off'}
+    else if(within(start,end)){severity='info';type=within(start,end)[2]?'Category switched off':'On the keep-visible list'}
    }
    if(hits(taken,start,end))return;
    taken.splice(place(taken,start,end),0,[start,end]);
@@ -73,10 +79,12 @@ const OutputCheck=(()=>{
   }
   // A company or a domain that was masked elsewhere, inside a longer name.
   if(dictionary.size||catalog){
-   const names=new Map();for(const [v,k] of dictionary)if(!k.exact){const r=KnownNames.root(k.type,v);if(r)names.set(r,k.type)}
+   const names=new Map(),unsure=new Map();for(const [v,k] of dictionary)if(!k.exact){const r=KnownNames.root(k.type,v);if(r)names.set(r,k.type);else if(k.type!=='ORG'){const u=KnownNames.root(k.type,v,true);if(u)unsure.set(u,k.type)}}
    for(const alias of catalog?.entries.keys()||[])if(!/\s/.test(alias))names.set(alias,'CLIENT');
    const inLabel=(a,b)=>/\[[A-Z0-9]*_?\d*$/.test(text.slice(Math.max(0,a-12),a))&&/^[A-Z0-9_]*\]/.test(text.slice(b,b+12));
    KnownNames.each(text,names,(a,b,t,whole)=>{if(!inLabel(a,b)&&!(whole&&t!=='CLIENT'&&/^\p{Ll}+$/u.test(text.slice(a,b))&&Lexicon.known(text.slice(a,b))))flag('high','Masked elsewhere',a,b,t)});
+   // With a capital in it, such as DELTA-Policy, the word is probably the name.
+   KnownNames.each(text,unsure,(a,b,t,whole)=>{if(!whole&&!inLabel(a,b)&&/\p{Lu}/u.test(text.slice(a,b)))flag('medium','Known name inside a longer word',a,b,t)});
    KnownNames.glued(text,names,(a,b)=>flag('medium','Known name inside a longer word',a,b));
   }
   if(catalog)CustomerNames.each(text,catalog,m=>{if(!/\[[A-Z0-9]+_\d*$/.test(text.slice(Math.max(0,m.start-12),m.start)))flag('high','Known customer',m.start,m.end,'CLIENT')});
@@ -89,6 +97,8 @@ const OutputCheck=(()=>{
    if(/^(?:null|true|false|\d{1,2}|\*+|\$[\w({].*|%\w+%|<[^>]*>)$/i.test(v)||/\[REDACTED\]/.test(v)||v.length<3||Lexicon.known(v))continue;
    flag('critical','Readable credential',m.index+m[0].length-m[1].length,m.index+m[0].length,'SECRET');
   }
+  // A serial number without a word that tells whose it is. A zone file counts by date.
+  Fields.each(folded,f=>{const v=f.value.trim();if(/^(?:serial|sn|s\/n)$/i.test(f.key)&&/^[a-z\d][a-z\d-]{7,39}$/i.test(v)&&/\d{4}/.test(v)&&!/^(?:19|20)\d{6,8}$/.test(v)){const a=f.start+f.value.indexOf(v);flag('medium','Possible serial number',a,a+v.length,'SERIAL')}});
   SourceRules.each(folded,null,m=>flag('high',kinds[m.type]||'Readable identity field',m.start,m.end,m.scope||m.type),()=>{},()=>{});
   for(const h of IC.inspect(folded).hits)if(!Roles.field(h.key)?.technical)flag('medium',kinds[h.type]||h.type,h.start,h.end,h.type);
   // Layouts that a vendor parser could not follow are worth knowing, but are no leak.

@@ -3,7 +3,7 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-IFZoYO0ktSZI7h3VnLqUkPTU6epn10QcgVpF35kSf6M=' 'sha256-Oe7gqQLYnR6lg7GIqhesMS321GOb3+6CqPeXWpumQ50=' 'sha256-wkLeNGWGBgQkpLWGEIOn1qjhRVUGtGABJtckdEjYpLk=' 'sha256-KM5raSI9M47TE8dT94f27dYTP3HzufOh4D8wHwmaXwM=' 'sha256-yRpxrovcikfPYuX8tmsqYwiKn3U/8WH2JDk9Lcc8wsI=' 'sha256-951puwFZnKnjIvl29lZo3HsZDT6KwYR5zHzXVct2cl8=' 'sha256-NeibtXFyzjUi7PWQ4ApIX+FDjNnwpNyEil1dI5gQIYw=' 'sha256-D3wSX6wpsT1/kI+ygBPGWEphZDqU/ic6Am2G5C/W/rk=' 'sha256-5l/URnW9jYLlsdBCA47A1Li38nPcJNE9x4lgHm2NBbw=' 'sha256-8C8hT21Zzdj9KZBzWdg+PmD1S3GaCUrvHGbULv7yc9U='; style-src 'sha256-Y+gmjO2QBJa27zQ+sp1okNmhDZHKWytd40dYIa6NEBw='; connect-src 'self'; worker-src blob:; form-action 'none'; base-uri 'none'; object-src 'none'">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-xgACOCaC0WMKhgk6s/rCToFa4zYAuXHJ/FM0HmT+DfY=' 'sha256-Oe7gqQLYnR6lg7GIqhesMS321GOb3+6CqPeXWpumQ50=' 'sha256-wkLeNGWGBgQkpLWGEIOn1qjhRVUGtGABJtckdEjYpLk=' 'sha256-KM5raSI9M47TE8dT94f27dYTP3HzufOh4D8wHwmaXwM=' 'sha256-yRpxrovcikfPYuX8tmsqYwiKn3U/8WH2JDk9Lcc8wsI=' 'sha256-951puwFZnKnjIvl29lZo3HsZDT6KwYR5zHzXVct2cl8=' 'sha256-NeibtXFyzjUi7PWQ4ApIX+FDjNnwpNyEil1dI5gQIYw=' 'sha256-JAgZqtGtS77OKxO290UaxdH+V2MJSzrWJ1qFQwste14=' 'sha256-Yi4A/paChN8AGYmySDoNSWReuBAFXRjwo+d5BOp1nLk=' 'sha256-8C8hT21Zzdj9KZBzWdg+PmD1S3GaCUrvHGbULv7yc9U='; style-src 'sha256-Y+gmjO2QBJa27zQ+sp1okNmhDZHKWytd40dYIa6NEBw='; connect-src 'self'; worker-src blob:; form-action 'none'; base-uri 'none'; object-src 'none'">
   <title>Log Masker · v14.2.3</title>
   <style>
 * { box-sizing: border-box }
@@ -480,7 +480,16 @@ const AddressPolicy = (() => {
     return { type: hex.length === 8 ? 'IP' : 'IPV6', hex, scope:entry?.scope || 'SPECIAL' };
   }
 
-  return { parse };
+  // Every address in a text with its range: [start, end, scope]. The zone of fe80::1%eth0
+  // belongs to it.
+  function each(text, visit) {
+    for (const m of text.matchAll(/(?<![\w:.])(?:(?=[\da-f]{0,4}:[\da-f:]*:)[\da-f:.]{3,45}|(?:\d{1,3}\.){3}\d{1,3})(?![\w:]|\.\d)(?:%[\w.-]{1,24})?/gi)) {
+      const value = m[0].split('%')[0].replace(/[.:]$/,''), a = parse(value) || parse(m[0].split('%')[0]);
+      if (a) visit(m.index, m.index + m[0].length, a.scope, value);
+    }
+  }
+
+  return { parse, each };
 })();
 if (typeof module !== 'undefined') module.exports = AddressPolicy;
 
@@ -6803,7 +6812,7 @@ const Roles=(()=>{
   pack package pakket packet page pagina panel parameter param params part partition patch path pad pattern payload percent period permission phase fase phone pid pipeline plan platform plugin policy beleid pool port poort position power prefix price priority prioriteit
   procedure process proces product produkt profile profiel program programma prompt property proto protocol dport sport spt dpt provider purpose
   quality quantity quarter query queue wachtrij quota range rank rate ratio reason reden record recipe ref reference region regio register regelset registry release reply report rapport request requirement response result resultaat retention retry return revision ring risk role rol rollout root route rows rule rules ruleset run runtime
-  sample scan schedule schema scheme scope score script sdk section sector secret segment sensorvalue sequence serial series service dienst servicename session sessie set setting severity shard share shift dienstrooster signal signature size snapshot socket software song speed stack stage standard state status step stap stream storage string style subnet suffix suite svc symbol syscall
+  sample scan schedule schema scheme scope score script sdk section sector secret segment sensorvalue sequence serial serie series service dienst servicename session sessie set setting severity shard share shift dienstrooster signal signature size snapshot socket software song speed stack stage standard state status step stap stream storage string style subnet suffix suite svc symbol syscall
   table tabel tag target_type task taak team technique template sjabloon tenant_type test text tekst theme thread threat ticket tier time tijd timeout timestamp title titel token tool ts topic total trace track trail transaction transport tree trigger trust ttl tunnel type besturingssysteem operatingsystem
   update upgrade url uri usage value waarde variable variant vendor verb verdict version versie view virus vlan volume vulnerability warning wave week weight widget window workflow workload worker year zone algorithmname`);
  // Words that say how a value is written, not what it is.
@@ -7321,7 +7330,7 @@ const Fields=(()=>{
    for(const x of list){
     const value=x[2]??x[3];
     if(x===content&&label)visit({key:label[2]??label[3],value,start:at(x)});
-    else if(/^(?:name|naam|id)$/i.test(x[1]))visit({key:m[1],inner:x[1],value,start:at(x)});
+    else if(/^(?:name|naam|id|nr|no|number|nummer)$/i.test(x[1]))visit({key:m[1],inner:x[1],value,start:at(x)});
     else visit({key:x[1],value,start:at(x)});
    }
   }
@@ -8738,6 +8747,15 @@ const LogMasker = (() => {
           record({type:'SERIAL',start,end:start+m[1].length,field:'Device serial'});
       }
     }
+    // The number of a device or a ticket in a field with that name. A date with a counter is
+    // the serial number of a DNS zone.
+    const numbered=f=>{
+      const k=f.key.toLowerCase().replace(/[\s_.-]/g,''),v=f.value.trim(),start=f.start+f.value.indexOf(v);
+      if(/^(?:hardware|system|chassis|asset|unit|machine|bios|appliance)?(?:serial(?:number|no|nr|num)|serienummer|serienr)$/.test(k)&&/^[a-z\d][a-z\d-]{5,39}$/i.test(v)&&(v.match(/\d/g)||[]).length>3&&!zoneSerial(v))record({type:'SERIAL',start,end:start+v.length,field:'Serial number'});
+      else if(policy.hybrid&&/^(?:number|nummer|nr|ticket|ticketnumber|ticketid|ticketnummer|incident|incidentnumber|change|changenumber|reference|ref|referentie|case|request)$/.test(k)&&ticketNumber.test(v))record({type:'INCIDENT',start,end:start+v.length,field:'Ticket number'});
+    };
+    Fields.each(text,numbered);Fields.table(text,numbered);
+    if(policy.hybrid)for(const m of text.matchAll(/(?<![\w-])(?:INC|RITM|CHG|PRB|SCTASK|CTASK)\d{7,10}(?![\w-])/g))record({type:'INCIDENT',start:m.index,end:m.index+m[0].length,field:'Ticket number'});
     for(const m of text.matchAll(/\b(?:account|user|gebruiker)\s+([\w.%-]{2,64})(?=\s+(?:authenticated|logged (?:in|on|out)|signed in|failed to|heeft zich|is ingelogd)\b)/gi)){
       const start=m.index+m[0].length-m[1].length;
       if(!/^(?:name|status|login|account|user|authentication)$/i.test(m[1]))consider('USER',start,start+m[1].length);
@@ -9063,6 +9081,10 @@ const LogMasker = (() => {
     const heads=[...Fields.heads(text),...Fields.headsWithin(original)].sort((x,y)=>x[0]-y[0]||x[1]-y[1]);
     if(heads.length){let h=0;for(let i=0;i<matches.length;i++){const m=matches[i];while(h<heads.length&&heads[h][1]<=m.start)h++;if(h<heads.length&&heads[h][0]<m.end&&!['SECRET','CUSTOM','CLIENT'].includes(m.type)&&(m.start>=heads[h][0]||m.end<=heads[h][1]))m.drop=true}}
     const spans = [];
+    // An address that stays readable on purpose stays whole. No other rule masks a part of it.
+    const open = [];
+    if (policy.keep || ['PRIVATE','PUBLIC','SPECIAL'].some(k=>policy[k]===false)) ip.each(source,(start,end,scope,value)=>{if(policy[scope]===false||policy.keep?.(value))open.push([start,end])});
+    let shown = 0;
     const protectedFields = schema.protectedSpans.sort((a,b) => a.start-b.start);
     let at = 0;
     let addressEnd = -1;
@@ -9071,6 +9093,8 @@ const LogMasker = (() => {
       while (at < protectedFields.length && protectedFields[at].end <= match.start) at++;
       const evidence = protectedFields[at];
       if (evidence && evidence.start < match.end && match.type !== 'SECRET' && !match.hex) continue;
+      while (shown < open.length && open[shown][1] <= match.start) shown++;
+      if (shown < open.length && open[shown][0] <= match.start && match.end <= open[shown][1] && !['SECRET','CUSTOM','CLIENT'].includes(match.type)) continue;
       // A MAC-like fragment inside an IPv6 literal must respect IP policy.
       if (match.type === 'MAC' && match.end <= addressEnd) continue;
       if (match.hex) addressEnd = Math.max(addressEnd, match.end);
@@ -9095,6 +9119,10 @@ const LogMasker = (() => {
       if(s.type!=='SECRET'&&s.type!=='CUSTOM'&&!s.hex&&!/[\p{L}\d]/u.test(original.slice(s.start,s.end)))return false;
       end=s.end;return true});
   }
+
+  // INC0012345: the form in which service desks number their tickets.
+  const ticketNumber=/^(?:INC|RITM|REQ|CHG|PRB|SCTASK|CTASK|TASK|CASE)[-_]?\d{5,12}$/;
+  const zoneSerial=v=>/^(?:19|20)\d\d(?:0[1-9]|1[0-2])(?:0[1-9]|[12]\d|3[01])\d{0,2}$/.test(v);
 
   // The found values without overlap, in their order.
   function solid(matches) {
@@ -9275,7 +9303,7 @@ const LogMasker = (() => {
     return restore(text, mapping);
   }
 
-  return { find, label, restore, pack, unpack, parseIP:ip.parse };
+  return { find, label, restore, pack, unpack, parseIP:ip.parse, addresses:ip.each };
 })();
 if (typeof module !== 'undefined') module.exports = LogMasker;
 
@@ -9795,16 +9823,22 @@ const KnownNames=(()=>{
   if(v.length<least||v.length>40||!/^[\p{L}\d][\p{L}\d-]*$/u.test(v)||/^\d+$/.test(v)||general.has(v))return false;
   return !(Lexicon.certain(v)||Lexicon.small(v)||Terms.strong(v)||Terms.weak(v)||Roles.technical(v)||Roles.thing(v)||Roles.host(v)||Roles.field(v)||Products.known(v)||IdentityRules.genericUser(v));
  }
+ // Of a name with hyphens one telling part is enough: tarnholt-tech.
+ const specific=(w,least)=>telling(w,least)||w.includes('-')&&!/^(?:srv|ws|pc|dc|lt|vm|fw)\d*-/i.test(w)&&w.split('-').some(p=>/^\p{L}{5,}$/u.test(p)&&telling(p));
+ // A name that is a word of computing as well, such as delta. Only good for a warning.
+ const doubtful=w=>{const v=w.toLowerCase();return v.length>3&&/^\p{L}+$/u.test(v)&&!general.has(v)&&!Lexicon.certain(v)&&!Roles.field(v)&&!Roles.thing(v)};
  const owner=name=>{
   const p=name.toLowerCase().split('.').filter(Boolean);p.pop();
   if(p.length>1&&/^(?:co|com|org|net|ac|gov|edu)$/.test(p.at(-1)))p.pop();
   return p.at(-1)||'';
  };
- // The short name that a masked value gives, or null.
- function root(type,value){
+ // The short name that a masked value gives, or null. With unsure also a name that could be
+ // another word.
+ function root(type,value,unsure=false){
+  const telling=(w,least)=>specific(w,least)||unsure&&doubtful(w);
   const v=value.trim();
   // tarnholt\jvermond and jvermond@tarnholt.example hold a domain as well.
-  if(type==='USER'){const m=/^([^\\/\s@]+)\\+[^\\]|@([\w.-]+\.[a-z]{2,})$/i.exec(v);return m?root('DOMAIN',m[1]||m[2]):null}
+  if(type==='USER'){const m=/^([^\\/\s@]+)\\+[^\\]|@([\w.-]+\.[a-z]{2,})$/i.exec(v);return m?root('DOMAIN',m[1]||m[2],unsure):null}
   if(type==='CLIENT')return v.length>1&&!/\s/.test(v)?v.toLowerCase():null;
   if(type==='DOMAIN'||type==='EMAIL'||type==='HOST'||type==='FIREWALL'){
    const name=type==='EMAIL'?v.split('@')[1]||'':v;
@@ -9815,7 +9849,7 @@ const KnownNames=(()=>{
   if(type==='ORG'){
    // The first word that is no legal form. An ordinary word alone says too little.
    const w=v.split(/\s+/).filter(x=>!legal.test(x))[0]||'';
-   return telling(w,5)&&!Lexicon.known(w)?w.toLowerCase():null;
+   return telling(w,5)&&!Lexicon.known(w)&&!Lexicon.name(w)&&!Surnames.has(w.toLowerCase())&&!GivenNames.has(w.toLowerCase())?w.toLowerCase():null;
   }
   return null;
  }
@@ -9939,7 +9973,7 @@ const Entities=(()=>{
   const single=new Map(),exact=new Map(),numbers=new Set(),phrases=new Map(),phrase=/^\p{Lu}[\p{L}.'-]*(?: [\p{L}.'-]+)+$/u;
   const learn=(type,v,sure)=>{
    const k=low(v);
-   if(!['USER','HOST','FIREWALL','SERIAL'].includes(type)||!/^[\w.$-]+$/.test(v)||policy[type]===false)return false;
+   if(!['USER','HOST','FIREWALL','SERIAL','INCIDENT'].includes(type)||type==='INCIDENT'&&!/^[a-z]{3,6}[-_]?\d{5,12}$/.test(k)||!/^[\w.$-]+$/.test(v)||policy[type]===false)return false;
    if(IdentityRules.genericUser(k)||/^\d+$/.test(k)&&k.length<8){if(type==='USER'&&/^\d{5,7}$/.test(k)&&!Numbers.date(k))numbers.add(k);return true}
    if(/[\d_.-]/.test(k)&&/[a-z\d]{3}/.test(k)?k.length>=4:k.length>=5&&!IC.isWord(k))single.set(k,type);
    // An ordinary word in a named field, such as user=paprika. Repeated only in that spelling,
@@ -9964,8 +9998,9 @@ const Entities=(()=>{
    else if(old.type==='DOMAIN'&&own.type==='DOMAIN'&&old.canon!==own.canon)old.canon=r;
    else if(old.type==='ORG'&&own.type==='DOMAIN')names.set(r,own);
   };
-  evidence.forEach(([t,v,kind])=>{if(kind!=='model')call(t,v)});
-  all.forEach((spans,i)=>spans.forEach(s=>{if(!s.hex&&s.detector!=='ner')call(s.type,docs[i].slice(s.start,s.end),s.client)}));
+  // Of a model only an organization counts, when it is sure of it.
+  evidence.forEach(([t,v,kind])=>{if(kind!=='model'||t==='ORG')call(t,v)});
+  all.forEach((spans,i)=>spans.forEach(s=>{if(!s.hex&&(s.detector!=='ner'||s.type==='ORG'&&s.score>=.8))call(s.type,docs[i].slice(s.start,s.end),s.client)}));
   for(const [alias,group] of policy.catalog?.entries||[])call('CLIENT',alias,group);
   docs.forEach((text,i)=>{
    const spans=all[i],found=[],heads=Fields.headsWithin(text);let at=0;
@@ -10028,7 +10063,8 @@ const KnownSource=(()=>{
   // A number can stand for a person. It only explains itself in a field for facts, or when it
   // is too short, or a date.
   if(/^\d{3,12}$/.test(v)&&!Numbers.date(v)){if(role?.type==='USER')return counted(name)&&(v.length<5||v.length>8);if(v.length>4&&(role?.type||role?.either||!role&&!Roles.measure(name)))return false}
-  if(!/\p{L}/u.test(v)||literal.test(v))return true;
+  // An address explains itself. The check warns when its category should have masked it.
+  if(!/\p{L}/u.test(v)||literal.test(v)||v.includes(':')&&LogMasker.parseIP(v.replace(/%[\w.-]+$|\/\d{1,3}$/,'')))return true;
   if(role&&!role.technical)return false;
   // A text with a field of its own, such as "host: port-3", is judged by that field.
   if(/[\p{L}_]["']?\s*[:=]\s*\S/u.test(v)&&!/^\w+:\/\//.test(v))return false;
@@ -10470,6 +10506,8 @@ const OutputCheck=(()=>{
  const severityOrder=['critical','high','medium','info'];
  const legacy={critical:'Blocked',high:'Review',medium:'Review',info:'Excluded'};
  const kinds={USER:'Readable account',HOST:'Readable device',DOMAIN:'Readable domain',PERSON:'Readable name',ORG:'Readable organization',EMAIL:'Email address',IP:'IP address',IPV6:'IP address',MAC:'MAC address',SID:'Windows SID',GUID:'GUID',SECRET:'Readable credential',FIREWALL:'Readable device',SERIAL:'Serial number'};
+ // PRIVATE, PUBLIC or SPECIAL for an address with or without a port, a mask or a zone.
+ const addressScope=v=>/[\d:]/.test(v)&&v.length<64&&LogMasker.parseIP(v.replace(/\[\.\]|\(\.\)|\[dot\]/gi,'.').replace(/^\[|\](?::\d+)?$|\/\d{1,3}$|%[\w.-]+$/g,'').replace(/^([\d.]+):\d{1,5}$/,'$1'))?.scope||'';
  // context: {visible, keep, dictionary, secrets, catalog, off}. dictionary maps masked
  // values in lower case to their type.
  function run(finished,context={}){
@@ -10480,6 +10518,9 @@ const OutputCheck=(()=>{
   const placeIn=(list,a)=>place(list,a);
   const place=(list,a,b)=>{let l=0,h=list.length;while(l<h){const m=(l+h)>>1;if(list[m][1]<=a)l=m+1;else h=m}return l};
   const hits=(list,a,b)=>{const i=place(list,a,b);return i<list.length&&list[i][0]<b};
+  // Addresses that stay readable on purpose. A part of one is no device either.
+  const shown=[];LogMasker.addresses(text,(a,b,scope,v)=>{if(off(scope)||keep?.(v))shown.push([a,b,off(scope)])});
+  const within=(a,b)=>{const i=place(shown,a,b);return i<shown.length&&shown[i][0]<=a&&b<=shown[i][1]?shown[i]:null};
   const chosen=visible.map(v=>[v.start,v.end]),heads=Fields.headsWithin(folded);
   function flag(severity,type,start,end,scope=''){
    // Trim quotes and brackets first. A label with a trailing quote is still a label.
@@ -10497,7 +10538,8 @@ const OutputCheck=(()=>{
    if(severity!=='critical'){
     if(hits(chosen,start,end)){severity='info';type='Left visible by reviewer'}
     else if(keep?.(raw)){severity='info';type='On the keep-visible list'}
-    else if(scope&&off(scope)){severity='info';type='Category switched off'}
+    else if(scope&&off(scope)||off(addressScope(raw))){severity='info';type='Category switched off'}
+    else if(within(start,end)){severity='info';type=within(start,end)[2]?'Category switched off':'On the keep-visible list'}
    }
    if(hits(taken,start,end))return;
    taken.splice(place(taken,start,end),0,[start,end]);
@@ -10535,10 +10577,12 @@ const OutputCheck=(()=>{
   }
   // A company or a domain that was masked elsewhere, inside a longer name.
   if(dictionary.size||catalog){
-   const names=new Map();for(const [v,k] of dictionary)if(!k.exact){const r=KnownNames.root(k.type,v);if(r)names.set(r,k.type)}
+   const names=new Map(),unsure=new Map();for(const [v,k] of dictionary)if(!k.exact){const r=KnownNames.root(k.type,v);if(r)names.set(r,k.type);else if(k.type!=='ORG'){const u=KnownNames.root(k.type,v,true);if(u)unsure.set(u,k.type)}}
    for(const alias of catalog?.entries.keys()||[])if(!/\s/.test(alias))names.set(alias,'CLIENT');
    const inLabel=(a,b)=>/\[[A-Z0-9]*_?\d*$/.test(text.slice(Math.max(0,a-12),a))&&/^[A-Z0-9_]*\]/.test(text.slice(b,b+12));
    KnownNames.each(text,names,(a,b,t,whole)=>{if(!inLabel(a,b)&&!(whole&&t!=='CLIENT'&&/^\p{Ll}+$/u.test(text.slice(a,b))&&Lexicon.known(text.slice(a,b))))flag('high','Masked elsewhere',a,b,t)});
+   // With a capital in it, such as DELTA-Policy, the word is probably the name.
+   KnownNames.each(text,unsure,(a,b,t,whole)=>{if(!whole&&!inLabel(a,b)&&/\p{Lu}/u.test(text.slice(a,b)))flag('medium','Known name inside a longer word',a,b,t)});
    KnownNames.glued(text,names,(a,b)=>flag('medium','Known name inside a longer word',a,b));
   }
   if(catalog)CustomerNames.each(text,catalog,m=>{if(!/\[[A-Z0-9]+_\d*$/.test(text.slice(Math.max(0,m.start-12),m.start)))flag('high','Known customer',m.start,m.end,'CLIENT')});
@@ -10551,6 +10595,8 @@ const OutputCheck=(()=>{
    if(/^(?:null|true|false|\d{1,2}|\*+|\$[\w({].*|%\w+%|<[^>]*>)$/i.test(v)||/\[REDACTED\]/.test(v)||v.length<3||Lexicon.known(v))continue;
    flag('critical','Readable credential',m.index+m[0].length-m[1].length,m.index+m[0].length,'SECRET');
   }
+  // A serial number without a word that tells whose it is. A zone file counts by date.
+  Fields.each(folded,f=>{const v=f.value.trim();if(/^(?:serial|sn|s\/n)$/i.test(f.key)&&/^[a-z\d][a-z\d-]{7,39}$/i.test(v)&&/\d{4}/.test(v)&&!/^(?:19|20)\d{6,8}$/.test(v)){const a=f.start+f.value.indexOf(v);flag('medium','Possible serial number',a,a+v.length,'SERIAL')}});
   SourceRules.each(folded,null,m=>flag('high',kinds[m.type]||'Readable identity field',m.start,m.end,m.scope||m.type),()=>{},()=>{});
   for(const h of IC.inspect(folded).hits)if(!Roles.field(h.key)?.technical)flag('medium',kinds[h.type]||h.type,h.start,h.end,h.type);
   // Layouts that a vendor parser could not follow are worth knowing, but are no leak.

@@ -54,7 +54,16 @@ const AddressPolicy = (() => {
     return { type: hex.length === 8 ? 'IP' : 'IPV6', hex, scope:entry?.scope || 'SPECIAL' };
   }
 
-  return { parse };
+  // Every address in a text with its range: [start, end, scope]. The zone of fe80::1%eth0
+  // belongs to it.
+  function each(text, visit) {
+    for (const m of text.matchAll(/(?<![\w:.])(?:(?=[\da-f]{0,4}:[\da-f:]*:)[\da-f:.]{3,45}|(?:\d{1,3}\.){3}\d{1,3})(?![\w:]|\.\d)(?:%[\w.-]{1,24})?/gi)) {
+      const value = m[0].split('%')[0].replace(/[.:]$/,''), a = parse(value) || parse(m[0].split('%')[0]);
+      if (a) visit(m.index, m.index + m[0].length, a.scope, value);
+    }
+  }
+
+  return { parse, each };
 })();
 if (typeof module !== 'undefined') module.exports = AddressPolicy;
 

@@ -73,7 +73,7 @@ const Fields=(()=>{
    for(const x of list){
     const value=x[2]??x[3];
     if(x===content&&label)visit({key:label[2]??label[3],value,start:at(x)});
-    else if(/^(?:name|naam|id)$/i.test(x[1]))visit({key:m[1],inner:x[1],value,start:at(x)});
+    else if(/^(?:name|naam|id|nr|no|number|nummer)$/i.test(x[1]))visit({key:m[1],inner:x[1],value,start:at(x)});
     else visit({key:x[1],value,start:at(x)});
    }
   }

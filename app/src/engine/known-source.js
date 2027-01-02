@@ -25,7 +25,8 @@ const KnownSource=(()=>{
   // A number can stand for a person. It only explains itself in a field for facts, or when it
   // is too short, or a date.
   if(/^\d{3,12}$/.test(v)&&!Numbers.date(v)){if(role?.type==='USER')return counted(name)&&(v.length<5||v.length>8);if(v.length>4&&(role?.type||role?.either||!role&&!Roles.measure(name)))return false}
-  if(!/\p{L}/u.test(v)||literal.test(v))return true;
+  // An address explains itself. The check warns when its category should have masked it.
+  if(!/\p{L}/u.test(v)||literal.test(v)||v.includes(':')&&LogMasker.parseIP(v.replace(/%[\w.-]+$|\/\d{1,3}$/,'')))return true;
   if(role&&!role.technical)return false;
   // A text with a field of its own, such as "host: port-3", is judged by that field.
   if(/[\p{L}_]["']?\s*[:=]\s*\S/u.test(v)&&!/^\w+:\/\//.test(v))return false;
