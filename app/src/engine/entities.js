@@ -1,4 +1,73 @@
 
+// The short name of a company or a domain, and where it stands inside longer names:
+// UIA07_EAST4_TARNHOLT, TARNHOLT-VPN-Policy, vpnTarnholt2. The detection masks it there and
+// the final check points at what is left, with the same idea of what such a name is.
+const KnownNames=(()=>{
+ // Parts of a domain name that say nothing about its owner.
+ const general=new Set(`corp corporate local localdomain localhost domain domein intern internal intra intranet extern external lan wan adds azuread entra workgroup builtin authority prod production acceptance test testing demo staging example invalid office home main hoofd cloud group groep holding company bedrijf mail smtp webmail mailhost
+  www web online digital services service solutions support systems system network netwerk security beheer admin users gebruikers server servers client clients global group shared public private gmail googlemail hotmail outlook live icloud yahoo proton protonmail ziggo kpnmail planet xs4all onmicrosoft microsoft microsoftonline windows google amazonaws azure sharepoint salesforce github gitlab`.trim().split(/\s+/));
+ const legal=/^(?:b\.?v\.?|n\.?v\.?|v\.?o\.?f\.?|bvba|vzw|ltd\.?|llc|llp|inc\.?|plc|corp\.?|gmbh|ag|kg|ab|sarl|srl|spa|s\.a\.|stichting|de|het|van|der|den|en|and|the|of|&)$/i;
+ // Is this word specific enough to recognize a company by?
+ function telling(w,least=4){
+  const v=w.toLowerCase();
+  if(v.length<least||v.length>40||!/^[\p{L}\d][\p{L}\d-]*$/u.test(v)||/^\d+$/.test(v)||general.has(v))return false;
+  return !(Lexicon.certain(v)||Lexicon.small(v)||Terms.strong(v)||Terms.weak(v)||Roles.technical(v)||Roles.thing(v)||Roles.host(v)||Roles.field(v)||Products.known(v)||IdentityRules.genericUser(v));
+ }
+ const owner=name=>{
+  const p=name.toLowerCase().split('.').filter(Boolean);p.pop();
+  if(p.length>1&&/^(?:co|com|org|net|ac|gov|edu)$/.test(p.at(-1)))p.pop();
+  return p.at(-1)||'';
+ };
+ // The short name that a masked value gives, or null.
+ function root(type,value){
+  const v=value.trim();
+  // tarnholt\jvermond and jvermond@tarnholt.example hold a domain as well.
+  if(type==='USER'){const m=/^([^\\/\s@]+)\\+[^\\]|@([\w.-]+\.[a-z]{2,})$/i.exec(v);return m?root('DOMAIN',m[1]||m[2]):null}
+  if(type==='CLIENT')return v.length>1&&!/\s/.test(v)?v.toLowerCase():null;
+  if(type==='DOMAIN'||type==='EMAIL'||type==='HOST'||type==='FIREWALL'){
+   const name=type==='EMAIL'?v.split('@')[1]||'':v;
+   if(!name.includes('.'))return type==='DOMAIN'&&telling(name,Lexicon.known(name)?4:3)?name.toLowerCase():null;
+   if(!/^[\w.-]+$/.test(name)||/^[\d.]+$/.test(name)||type!=='DOMAIN'&&type!=='EMAIL'&&name.split('.').length<3)return null;
+   const w=owner(name);return telling(w)?w:null;
+  }
+  if(type==='ORG'){
+   // The first word that is no legal form. An ordinary word alone says too little.
+   const w=v.split(/\s+/).filter(x=>!legal.test(x))[0]||'';
+   return telling(w,5)&&!Lexicon.known(w)?w.toLowerCase():null;
+  }
+  return null;
+ }
+ const pieces=/[A-Z]{2,}(?![a-z])|[A-Z]?[a-z]+|[A-Z]+|\p{L}+|\d+/gu,tokens=/[\p{L}\d][\p{L}\d_.-]*[\p{L}\d]/gu;
+ // Every place where one of the names stands between separators, or where the capitals or
+ // digits change. names: Map of short name to anything. emit(start, end, entry, whole).
+ function each(text,names,emit){
+  if(!names.size)return;
+  const memo=new Map();
+  for(const m of text.matchAll(tokens)){
+   let hits=memo.get(m[0]);
+   if(!hits){
+    hits=[];const t=m[0];
+    if(t.length<200){
+     const parts=[...t.matchAll(pieces)];
+     for(let i=0;i<parts.length;i++)for(let j=Math.min(parts.length,i+6)-1;j>=i;j--){
+      const a=parts[i].index,b=parts[j].index+parts[j][0].length,v=t.slice(a,b).toLowerCase();
+      if(names.has(v)){hits.push([a,b,names.get(v),a===0&&b===t.length]);i=j;break}
+     }
+    }
+    if(memo.size<200000)memo.set(t,hits);
+   }
+   for(const [a,b,entry,whole] of hits)emit(m.index+a,m.index+b,entry,whole);
+  }
+ }
+ // The same names glued to other letters, as in tarnholtprod. Too uncertain to mask.
+ function glued(text,names,emit){
+  const list=[...names.keys()].filter(v=>v.length>5&&/^\p{L}+$/u.test(v)&&!Lexicon.known(v)).slice(0,400);if(!list.length)return;
+  for(const m of text.matchAll(new RegExp('(?:'+list.sort((a,b)=>b.length-a.length).join('|')+')','gi')))
+   if(/\p{L}/u.test(text[m.index-1]||'')||/\p{L}/u.test(text[m.index+m[0].length]||''))emit(m.index,m.index+m[0].length);
+ }
+ return {root,each,glued};
+})();
+
 // One label per real-world entity. Works on the spans of the whole project before
 // any text is replaced, so the first file already benefits from later evidence.
 const Entities=(()=>{
@@ -103,8 +172,27 @@ const Entities=(()=>{
    if(learn(s.type,v,s.sure))return;
    if(['PERSON','ORG'].includes(s.type)&&phrase.test(v)&&v.length>=6&&(s.detector!=='ner'||s.score>=.8))phrases.set(v,s.type);
   }));
+  // Short names of companies and domains. They share the label of the full name, as long as
+  // only one full name gives that short name.
+  const names=new Map(),call=(type,v,client)=>{
+   const r=policy[type]===false?null:KnownNames.root(type,v);if(!r)return;
+   const full=v.includes('@')?v.split('@').at(-1):v,own=type==='CLIENT'?{type,client:client||r}:type==='ORG'?{type,canon:v}:{type:'DOMAIN',canon:type==='DOMAIN'||v.includes('@')?low(full):r},old=names.get(r);
+   if(!old)names.set(r,own);
+   else if(type==='CLIENT')names.set(r,own);
+   else if(old.type==='DOMAIN'&&own.type==='DOMAIN'&&old.canon!==own.canon)old.canon=r;
+   else if(old.type==='ORG'&&own.type==='DOMAIN')names.set(r,own);
+  };
+  evidence.forEach(([t,v,kind])=>{if(kind!=='model')call(t,v)});
+  all.forEach((spans,i)=>spans.forEach(s=>{if(!s.hex&&s.detector!=='ner')call(s.type,docs[i].slice(s.start,s.end),s.client)}));
+  for(const [alias,group] of policy.catalog?.entries||[])call('CLIENT',alias,group);
   docs.forEach((text,i)=>{
    const spans=all[i],found=[],heads=Fields.headsWithin(text);let at=0;
+   KnownNames.each(text,names,(start,end,own,whole)=>{
+    const v=text.slice(start,end);
+    // On its own an ordinary word in lower case is a word, and the name of a field stays.
+    if(whole&&own.type!=='CLIENT'&&v===low(v)&&Lexicon.known(v)||/^[\p{L}\d_.-]*(?:\s?[=:](?![\d\\/])|"\s?:)/u.test(text.slice(end,end+80))&&!/^[\p{L}\d_.-]*:\s/u.test(text.slice(end,end+80))||/<\/?[\w:.-]*$/.test(text.slice(Math.max(0,start-60),start)))return;
+    found.push({type:own.type,start,end,part:true,...(own.client&&{client:own.client}),...(own.canon&&{canon:own.canon})});
+   });
    if(numbers.size)for(const m of text.matchAll(/(?<![\w.@\\/$%&+-])\d{5,7}(?![\w@\\/%-]|[.,:]\d)/g))if(numbers.has(m[0])&&Slots.single(text,m.index,m.index+m[0].length))found.push({type:'USER',start:m.index,end:m.index+m[0].length,number:true});
    if(single.size||exact.size)for(const m of text.matchAll(/[\p{L}\d_$-]+(?:\.[\p{L}\d_$-]+)*/gu)){
     const take=(v,start,tail)=>{const t=single.get(low(v))||exact.get(v);if(t)found.push({type:t,start,end:start+v.length,tail});return !!t};
@@ -122,7 +210,7 @@ const Entities=(()=>{
     while(at<spans.length&&spans[at].end<=f.start)at++;
     if(spans[at]?.start<f.end||added.at(-1)?.end>f.start||heads.length&&heads.some(h=>h[0]<f.end&&h[1]>f.start))continue;
     const before=text[f.start-1]||'',after=text.slice(f.end,f.end+3);
-    if((f.number?/[\p{L}\d_@]/u:/[\p{L}\d_@[]/u).test(before)||(f.tail?false:/^(?:[\p{L}\d_@]|\s?[=:](?!\d)|"\s?:)/u.test(after))||policy.keep?.(text.slice(f.start,f.end)))continue;
+    if(f.part?policy.keep?.(text.slice(f.start,f.end)):(f.number?/[\p{L}\d_@]/u:/[\p{L}\d_@[]/u).test(before)||(f.tail?false:/^(?:[\p{L}\d_@]|\s?[=:](?!\d)|"\s?:)/u.test(after))||policy.keep?.(text.slice(f.start,f.end)))continue;
     added.push({...f,field:'Repeated identity'});
    }
    if(added.length)all[i]=spans.concat(added).sort((a,b)=>a.start-b.start);

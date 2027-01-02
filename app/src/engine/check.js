@@ -71,6 +71,14 @@ const OutputCheck=(()=>{
    if(!/[\d_.-]/.test(v)&&Lexicon.known(v)&&!Lexicon.name(v))continue;
    flag('high','Masked elsewhere',m.index,m.index+m[0].length,t);
   }
+  // A company or a domain that was masked elsewhere, inside a longer name.
+  if(dictionary.size||catalog){
+   const names=new Map();for(const [v,k] of dictionary)if(!k.exact){const r=KnownNames.root(k.type,v);if(r)names.set(r,k.type)}
+   for(const alias of catalog?.entries.keys()||[])if(!/\s/.test(alias))names.set(alias,'CLIENT');
+   const inLabel=(a,b)=>/\[[A-Z0-9]*_?\d*$/.test(text.slice(Math.max(0,a-12),a))&&/^[A-Z0-9_]*\]/.test(text.slice(b,b+12));
+   KnownNames.each(text,names,(a,b,t,whole)=>{if(!inLabel(a,b)&&!(whole&&t!=='CLIENT'&&/^\p{Ll}+$/u.test(text.slice(a,b))&&Lexicon.known(text.slice(a,b))))flag('high','Masked elsewhere',a,b,t)});
+   KnownNames.glued(text,names,(a,b)=>flag('medium','Known name inside a longer word',a,b));
+  }
   if(catalog)CustomerNames.each(text,catalog,m=>{if(!/\[[A-Z0-9]+_\d*$/.test(text.slice(Math.max(0,m.start-12),m.start)))flag('high','Known customer',m.start,m.end,'CLIENT')});
   // Fixed formats and named fields, read back from the output.
   const technical=XDR.scan(folded);

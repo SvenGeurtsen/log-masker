@@ -3,7 +3,7 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-IFZoYO0ktSZI7h3VnLqUkPTU6epn10QcgVpF35kSf6M=' 'sha256-dVCVQ70xA2gPBLpqrlWdF94vYHb9PmbCRO33YepFnvI=' 'sha256-wkLeNGWGBgQkpLWGEIOn1qjhRVUGtGABJtckdEjYpLk=' 'sha256-KM5raSI9M47TE8dT94f27dYTP3HzufOh4D8wHwmaXwM=' 'sha256-yRpxrovcikfPYuX8tmsqYwiKn3U/8WH2JDk9Lcc8wsI=' 'sha256-951puwFZnKnjIvl29lZo3HsZDT6KwYR5zHzXVct2cl8=' 'sha256-NeibtXFyzjUi7PWQ4ApIX+FDjNnwpNyEil1dI5gQIYw=' 'sha256-C0fiNeqEtqHRcJmpGcrh894CLlvhwdP9GRnQwHUZU2Y=' 'sha256-kxj/bziaezUZGy3EYJMlSS9fcFB6W7WokzVSxOkjSHQ=' 'sha256-8C8hT21Zzdj9KZBzWdg+PmD1S3GaCUrvHGbULv7yc9U='; style-src 'sha256-Y+gmjO2QBJa27zQ+sp1okNmhDZHKWytd40dYIa6NEBw='; connect-src 'self'; worker-src blob:; form-action 'none'; base-uri 'none'; object-src 'none'">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-IFZoYO0ktSZI7h3VnLqUkPTU6epn10QcgVpF35kSf6M=' 'sha256-Oe7gqQLYnR6lg7GIqhesMS321GOb3+6CqPeXWpumQ50=' 'sha256-wkLeNGWGBgQkpLWGEIOn1qjhRVUGtGABJtckdEjYpLk=' 'sha256-KM5raSI9M47TE8dT94f27dYTP3HzufOh4D8wHwmaXwM=' 'sha256-yRpxrovcikfPYuX8tmsqYwiKn3U/8WH2JDk9Lcc8wsI=' 'sha256-951puwFZnKnjIvl29lZo3HsZDT6KwYR5zHzXVct2cl8=' 'sha256-NeibtXFyzjUi7PWQ4ApIX+FDjNnwpNyEil1dI5gQIYw=' 'sha256-D3wSX6wpsT1/kI+ygBPGWEphZDqU/ic6Am2G5C/W/rk=' 'sha256-5l/URnW9jYLlsdBCA47A1Li38nPcJNE9x4lgHm2NBbw=' 'sha256-8C8hT21Zzdj9KZBzWdg+PmD1S3GaCUrvHGbULv7yc9U='; style-src 'sha256-Y+gmjO2QBJa27zQ+sp1okNmhDZHKWytd40dYIa6NEBw='; connect-src 'self'; worker-src blob:; form-action 'none'; base-uri 'none'; object-src 'none'">
   <title>Log Masker · v14.2.3</title>
   <style>
 * { box-sizing: border-box }
@@ -517,6 +517,18 @@ const SocFields = (() => {
   const ipSlot = /^(?:(?:\d{1,3}\.){3}\d{1,3}|[\da-f]*:[\da-f:.]+|IP6?_[A-Z_]+|\[(?:IP(?:V6)?_\d+|NET\d+_IP\d+)\])$/i;
   const alias = /^(?:[A-Z]+_[A-Z_]+|\[[A-Z0-9]+_\d+\])$/;
   const technical = /^(?:[a-z][a-z0-9_-]{0,40}|\d+|0x[\da-f]+)$/i;
+  // Cells of the PAN-OS log types that name an account or a machine, counted from 0, and the
+  // place of the Device Name. From "Syslog Field Descriptions" of PAN-OS 11.1, and of 11.0 for
+  // DECRYPTION and the tunnel logs, whose type is START or END. Each host is followed by a
+  // hardware address in the types with a fourth list.
+  const layouts = {
+    USERID:{user:[9,31],host:[10,34],device:[25]}, SYSTEM:{device:[22]}, CONFIG:{user:[10],host:[7],device:[21,23]},
+    GLOBALPROTECT:{user:[12],host:[14],device:[47]}, AUTHENTICATION:{user:[9,10],beforeMac:[40],device:[29]},
+    HIPMATCH:{user:[7],host:[9],device:[24]}, IPTAG:{host:[13],device:[23]}, CORRELATION:{user:[8],device:[17]},
+    DECRYPTION:{user:[12,13],beforeMac:[79,87],device:[96]}, START:{user:[12,13],device:[41]}, END:{user:[12,13],device:[41]},
+    TRAFFIC:{beforeMac:[82,90]}, THREAT:{beforeMac:[86,94]}
+  };
+  const paType=v=>(v||'').trim().toUpperCase().replace('-','');
   const deviceKeys = new Map([['devname','device name'],['devid','device ID']]);
   const fortMeta = /^(?:eventtime|date|time|tz|logid|sessionid|srcport|dstport|proto|policyid|duration|sentbyte|rcvdbyte|transport)$/i;
 
@@ -544,7 +556,7 @@ const SocFields = (() => {
     function paIdentity(f,type,label){
       if(!f)return;
       const v=f.value.trim();
-      if(!v||/^(?:-|n\/a|none|null|unknown)$/i.test(v))return;
+      if(!v||/^(?:-|n\/a|none|null|unknown)$/i.test(v)||type==='host'&&/^\d{1,4}$/.test(v))return;
       const i=f.start+f.value.indexOf(v);
       identity(field(v,i),type,label);
     }
@@ -558,7 +570,7 @@ const SocFields = (() => {
       }
     }
     let header=null;
-    if(/(?:device|firewall|fw)[ _.-]*(?:host[ _.-]*)?name|serial[ _.-]*(?:number|#|no)|\b(?:TRAFFIC|THREAT)\b/i.test(text)){
+    if(/(?:device|firewall|fw)[ _.-]*(?:host[ _.-]*)?name|serial[ _.-]*(?:number|#|no)|\b(?:TRAFFIC|THREAT|USERID|SYSTEM|CONFIG|GLOBALPROTECT|AUTHENTICATION|HIP-?MATCH|IPTAG|CORRELATION|DECRYPTION|START|END)"?,/i.test(text)){
       for(const m of Lines.all(text)){
         const line=m[0],offset=m.index;
         if(!line.includes(',')){header=null;continue}
@@ -575,21 +587,22 @@ const SocFields = (() => {
             names.forEach((n,i)=>{
               if(deviceCols.has(n))fields.set(i,'firewall');
               if(serialCols.has(n))fields.set(i,'serial');
-              if(['sourcehostname','destinationhostname','srchostname','dsthostname'].includes(n))fields.set(i,'host');
-              if(['sourceuser','destinationuser','srcuser','dstuser'].includes(n))fields.set(i,'user');
+              if(['sourcehostname','destinationhostname','srchostname','dsthostname','machinename','datasourcename','origindatasource'].includes(n))fields.set(i,'host');
+              if(['sourceuser','destinationuser','srcuser','dstuser','user','normalizeuser','userbysource'].includes(n))fields.set(i,'user');
             });
             header={fields,type,device,size:row.length};
             protect(field(line,offset));paused.add(offset);continue;
           }
         }
-        if(header&&(header.type<0||/^(?:traffic|threat|url|system|config|globalprotect|wildfire|data|userid|auth)$/i.test(row[header.type]?.value.trim()||''))){
+        if(header&&(header.type<0||/^(?:traffic|threat|url|system|config|globalprotect|wildfire|data|userid|auth|authentication|decryption|hip-?match|iptag|correlation|start|end)$/i.test(row[header.type]?.value.trim()||''))){
           named(row,header);if(header.device<0)issues.push({start:offset,label:'No Device Name column recognized. Check firewall identity'});
           if(header.device>=row.length||row.length!==header.size)issues.push({start:offset,label:'Firewall CSV column count differs from header. Check device name'});
           if(header.type!==3||!when.test(row[1]?.value||'')||!when.test(row[6]?.value||'')||header.fields.get(2)!=='serial')paused.add(offset);
           continue;
         }
         if(header)header=null;
-        if(!/^(?:TRAFFIC|THREAT)$/i.test(row[3]?.value||'')||!when.test(row[1]?.value||'')||!(when.test(row[6]?.value||'')||when.test(row[5]?.value||'')))continue;
+        const kind=paType(row[3]?.value),layout=Object.hasOwn(layouts,kind)?layouts[kind]:null;
+        if(!layout||!when.test(row[1]?.value||'')||!(when.test(row[6]?.value||'')||when.test(row[5]?.value||'')))continue;
         if(/^[a-z0-9][a-z0-9-]{6,31}$/i.test(row[2]?.value||''))paIdentity(row[2],'serial','PAN-OS serial');
         const sender=row[0].value.match(/(?:^|\s)([a-z0-9][a-z0-9_.-]{1,252})\s+(?:0|1)$/i);
         if(sender&&!/^\d+$/.test(sender[1])){
@@ -598,7 +611,18 @@ const SocFields = (() => {
         }
         protect(row[3]);
         if(!when.test(row[6]?.value||'')){issues.push({start:offset,label:'Short PAN-OS layout. Verify remaining fields'});continue}
-        const pos=row[3].value.toUpperCase()==='TRAFFIC'?52:59;
+        for(const i of layout.beforeMac||[])if(/^(?:[\da-f]{2}[:-]){5}[\da-f]{2}$/i.test(row[i+1]?.value.trim()||''))paIdentity(row[i],'host','PAN-OS host name');
+        for(const f of row.slice(4))if(/^(?:captive portal|globalprotect|web|cli|admin ui|succeeded|failed|submitted|unauthorized|informational|low|medium|high|critical|general|agent|login|logout|register|unregister)$/i.test(f.value.trim()))protect(f);
+        if(layout.device){
+          for(const i of layout.user||[])paIdentity(row[i],'user','PAN-OS user');
+          for(const i of layout.host||[])paIdentity(row[i],'host','PAN-OS host name');
+          // Four levels of device groups and the virtual system stand in front of the name.
+          const at=layout.device.find(i=>row.length>i&&row.slice(i-5,i-1).every(f=>/^(?:\d+|-)?$/.test(f.value.trim()))&&row[i].value.trim()&&!/^\d+$/.test(row[i].value.trim()));
+          if(at!==undefined)paIdentity(row[at],'firewall','PAN-OS firewall name');
+          else if(row.length>layout.device[0])issues.push({start:offset,label:'Nonstandard PAN-OS layout. Verify firewall name or include CSV headers'});
+          continue;
+        }
+        const pos=kind==='TRAFFIC'?52:59;
         if(row.length>pos){
           const standard=row.slice(pos-5,pos-1).every(f=>/^(?:\d+|-)?$/.test(f.value.trim()));
           if(standard)paIdentity(row[pos],'firewall','PAN-OS firewall name');
@@ -6702,7 +6726,7 @@ const Products=(()=>{
   varnishd lldpd tunneld squidguard dansguardian rspamd amavis spamassassin opendkim policyd postgrey fetchmail procmail exim4 cyrus roundcube horde
   excel word access publisher project onenote copilot libssl libc zlib curl wget rsync numpy pandas eslint babel vite nextjs nuxt svelte ember`);
  // Programs and services of operating systems.
- const programs=set(`cockpit-ws cockpit-bridge mosh mosh-server tmux scp sftp sftp-server rsync zsh ksh tcsh csh xrdp vncviewer vncserver gnome-shell plasmashell xorg sapgui saplogon winword powerpnt acrord32 notepad putty pscp plink winscp filezilla 7z 7zfm winrar robocopy certutil bitsadmin regsvr32 rundll32 wmic cscript wscript curl wget nmap netcat socat htop vim nano emacs grep awk sed kswapd0 jbd2 khugepaged kcompactd0 migration rcu_sched acpid agetty apt atd auditd avahi bluetoothd chronyd colord cron crond cupsd dbus dhclient dhcpd dmesg dnsmasq dockerd dracut firewalld fstrim getty gdm gssproxy irqbalance iptables iscsid journalctl journald kthreadd ksoftirqd kworker launchd lightdm logind logrotate lvmetad mdadm mdnsresponder modprobe multipathd named networkd networkmanager nfsd nftables nscd nslcd ntpd oomd opendirectoryd pacman polkitd qmgr rpcbind rngd rsyslogd rtkit runc securityd smartd smbd snapd snmpd spotlight sshd sssd syslogd timesyncd tuned udevd udisksd upowerd useradd vmtoolsd winbindd wickedd wpa xinetd yum zypper
+ const programs=set(`userid hipmatch hip-match iptag globalprotect cockpit-ws cockpit-bridge mosh mosh-server tmux scp sftp sftp-server rsync zsh ksh tcsh csh xrdp vncviewer vncserver gnome-shell plasmashell xorg sapgui saplogon winword powerpnt acrord32 notepad putty pscp plink winscp filezilla 7z 7zfm winrar robocopy certutil bitsadmin regsvr32 rundll32 wmic cscript wscript curl wget nmap netcat socat htop vim nano emacs grep awk sed kswapd0 jbd2 khugepaged kcompactd0 migration rcu_sched acpid agetty apt atd auditd avahi bluetoothd chronyd colord cron crond cupsd dbus dhclient dhcpd dmesg dnsmasq dockerd dracut firewalld fstrim getty gdm gssproxy irqbalance iptables iscsid journalctl journald kthreadd ksoftirqd kworker launchd lightdm logind logrotate lvmetad mdadm mdnsresponder modprobe multipathd named networkd networkmanager nfsd nftables nscd nslcd ntpd oomd opendirectoryd pacman polkitd qmgr rpcbind rngd rsyslogd rtkit runc securityd smartd smbd snapd snmpd spotlight sshd sssd syslogd timesyncd tuned udevd udisksd upowerd useradd vmtoolsd winbindd wickedd wpa xinetd yum zypper
   audiodg certutil cmd conhost csrss ctfmon dfsr dismhost dllhost dns dwm explorer fontdrvhost iexplore inetinfo ismserv kernel32 lsaiso lsass lsm mmc mpcmdrun mshta msiexec msmpeng msdtc mstsc netlogon ntdll ntoskrnl ntfrs powercfg regedit regsvr32 rundll32 runtimebroker schtasks searchindexer services sihost slui smss spoolsv sqlservr svchost sysmon system taskeng taskhostw taskmgr trustedinstaller unsecapp userinit vmms vmwp w32time w3wp werfault wininit winlogon winrm wlanext wmiprvse wscript wuauclt wuauserv
   hostd vpxa vpxd vobd vmkernel vmkwarning fdm vmnic esxcli qemu libvirtd virtlogd calico cilium kubeproxy kubeadm argocd crio postmaster pgagent mysqld mongod slapd winbind netfilter gunicorn uwsgi supervisord pm2 celerybeat beat worker sidekiq puma unicorn passenger node_exporter blackbox alertmanager pushgateway`);
  // Series of printers, switches, servers, phones and access points.
@@ -9757,6 +9781,75 @@ const Slots=(()=>{
  return {find,missing,open,kind,counting,single,service,thingLike};
 })();
 
+// The short name of a company or a domain, and where it stands inside longer names:
+// UIA07_EAST4_TARNHOLT, TARNHOLT-VPN-Policy, vpnTarnholt2. The detection masks it there and
+// the final check points at what is left, with the same idea of what such a name is.
+const KnownNames=(()=>{
+ // Parts of a domain name that say nothing about its owner.
+ const general=new Set(`corp corporate local localdomain localhost domain domein intern internal intra intranet extern external lan wan adds azuread entra workgroup builtin authority prod production acceptance test testing demo staging example invalid office home main hoofd cloud group groep holding company bedrijf mail smtp webmail mailhost
+  www web online digital services service solutions support systems system network netwerk security beheer admin users gebruikers server servers client clients global group shared public private gmail googlemail hotmail outlook live icloud yahoo proton protonmail ziggo kpnmail planet xs4all onmicrosoft microsoft microsoftonline windows google amazonaws azure sharepoint salesforce github gitlab`.trim().split(/\s+/));
+ const legal=/^(?:b\.?v\.?|n\.?v\.?|v\.?o\.?f\.?|bvba|vzw|ltd\.?|llc|llp|inc\.?|plc|corp\.?|gmbh|ag|kg|ab|sarl|srl|spa|s\.a\.|stichting|de|het|van|der|den|en|and|the|of|&)$/i;
+ // Is this word specific enough to recognize a company by?
+ function telling(w,least=4){
+  const v=w.toLowerCase();
+  if(v.length<least||v.length>40||!/^[\p{L}\d][\p{L}\d-]*$/u.test(v)||/^\d+$/.test(v)||general.has(v))return false;
+  return !(Lexicon.certain(v)||Lexicon.small(v)||Terms.strong(v)||Terms.weak(v)||Roles.technical(v)||Roles.thing(v)||Roles.host(v)||Roles.field(v)||Products.known(v)||IdentityRules.genericUser(v));
+ }
+ const owner=name=>{
+  const p=name.toLowerCase().split('.').filter(Boolean);p.pop();
+  if(p.length>1&&/^(?:co|com|org|net|ac|gov|edu)$/.test(p.at(-1)))p.pop();
+  return p.at(-1)||'';
+ };
+ // The short name that a masked value gives, or null.
+ function root(type,value){
+  const v=value.trim();
+  // tarnholt\jvermond and jvermond@tarnholt.example hold a domain as well.
+  if(type==='USER'){const m=/^([^\\/\s@]+)\\+[^\\]|@([\w.-]+\.[a-z]{2,})$/i.exec(v);return m?root('DOMAIN',m[1]||m[2]):null}
+  if(type==='CLIENT')return v.length>1&&!/\s/.test(v)?v.toLowerCase():null;
+  if(type==='DOMAIN'||type==='EMAIL'||type==='HOST'||type==='FIREWALL'){
+   const name=type==='EMAIL'?v.split('@')[1]||'':v;
+   if(!name.includes('.'))return type==='DOMAIN'&&telling(name,Lexicon.known(name)?4:3)?name.toLowerCase():null;
+   if(!/^[\w.-]+$/.test(name)||/^[\d.]+$/.test(name)||type!=='DOMAIN'&&type!=='EMAIL'&&name.split('.').length<3)return null;
+   const w=owner(name);return telling(w)?w:null;
+  }
+  if(type==='ORG'){
+   // The first word that is no legal form. An ordinary word alone says too little.
+   const w=v.split(/\s+/).filter(x=>!legal.test(x))[0]||'';
+   return telling(w,5)&&!Lexicon.known(w)?w.toLowerCase():null;
+  }
+  return null;
+ }
+ const pieces=/[A-Z]{2,}(?![a-z])|[A-Z]?[a-z]+|[A-Z]+|\p{L}+|\d+/gu,tokens=/[\p{L}\d][\p{L}\d_.-]*[\p{L}\d]/gu;
+ // Every place where one of the names stands between separators, or where the capitals or
+ // digits change. names: Map of short name to anything. emit(start, end, entry, whole).
+ function each(text,names,emit){
+  if(!names.size)return;
+  const memo=new Map();
+  for(const m of text.matchAll(tokens)){
+   let hits=memo.get(m[0]);
+   if(!hits){
+    hits=[];const t=m[0];
+    if(t.length<200){
+     const parts=[...t.matchAll(pieces)];
+     for(let i=0;i<parts.length;i++)for(let j=Math.min(parts.length,i+6)-1;j>=i;j--){
+      const a=parts[i].index,b=parts[j].index+parts[j][0].length,v=t.slice(a,b).toLowerCase();
+      if(names.has(v)){hits.push([a,b,names.get(v),a===0&&b===t.length]);i=j;break}
+     }
+    }
+    if(memo.size<200000)memo.set(t,hits);
+   }
+   for(const [a,b,entry,whole] of hits)emit(m.index+a,m.index+b,entry,whole);
+  }
+ }
+ // The same names glued to other letters, as in tarnholtprod. Too uncertain to mask.
+ function glued(text,names,emit){
+  const list=[...names.keys()].filter(v=>v.length>5&&/^\p{L}+$/u.test(v)&&!Lexicon.known(v)).slice(0,400);if(!list.length)return;
+  for(const m of text.matchAll(new RegExp('(?:'+list.sort((a,b)=>b.length-a.length).join('|')+')','gi')))
+   if(/\p{L}/u.test(text[m.index-1]||'')||/\p{L}/u.test(text[m.index+m[0].length]||''))emit(m.index,m.index+m[0].length);
+ }
+ return {root,each,glued};
+})();
+
 // One label per real-world entity. Works on the spans of the whole project before
 // any text is replaced, so the first file already benefits from later evidence.
 const Entities=(()=>{
@@ -9861,8 +9954,27 @@ const Entities=(()=>{
    if(learn(s.type,v,s.sure))return;
    if(['PERSON','ORG'].includes(s.type)&&phrase.test(v)&&v.length>=6&&(s.detector!=='ner'||s.score>=.8))phrases.set(v,s.type);
   }));
+  // Short names of companies and domains. They share the label of the full name, as long as
+  // only one full name gives that short name.
+  const names=new Map(),call=(type,v,client)=>{
+   const r=policy[type]===false?null:KnownNames.root(type,v);if(!r)return;
+   const full=v.includes('@')?v.split('@').at(-1):v,own=type==='CLIENT'?{type,client:client||r}:type==='ORG'?{type,canon:v}:{type:'DOMAIN',canon:type==='DOMAIN'||v.includes('@')?low(full):r},old=names.get(r);
+   if(!old)names.set(r,own);
+   else if(type==='CLIENT')names.set(r,own);
+   else if(old.type==='DOMAIN'&&own.type==='DOMAIN'&&old.canon!==own.canon)old.canon=r;
+   else if(old.type==='ORG'&&own.type==='DOMAIN')names.set(r,own);
+  };
+  evidence.forEach(([t,v,kind])=>{if(kind!=='model')call(t,v)});
+  all.forEach((spans,i)=>spans.forEach(s=>{if(!s.hex&&s.detector!=='ner')call(s.type,docs[i].slice(s.start,s.end),s.client)}));
+  for(const [alias,group] of policy.catalog?.entries||[])call('CLIENT',alias,group);
   docs.forEach((text,i)=>{
    const spans=all[i],found=[],heads=Fields.headsWithin(text);let at=0;
+   KnownNames.each(text,names,(start,end,own,whole)=>{
+    const v=text.slice(start,end);
+    // On its own an ordinary word in lower case is a word, and the name of a field stays.
+    if(whole&&own.type!=='CLIENT'&&v===low(v)&&Lexicon.known(v)||/^[\p{L}\d_.-]*(?:\s?[=:](?![\d\\/])|"\s?:)/u.test(text.slice(end,end+80))&&!/^[\p{L}\d_.-]*:\s/u.test(text.slice(end,end+80))||/<\/?[\w:.-]*$/.test(text.slice(Math.max(0,start-60),start)))return;
+    found.push({type:own.type,start,end,part:true,...(own.client&&{client:own.client}),...(own.canon&&{canon:own.canon})});
+   });
    if(numbers.size)for(const m of text.matchAll(/(?<![\w.@\\/$%&+-])\d{5,7}(?![\w@\\/%-]|[.,:]\d)/g))if(numbers.has(m[0])&&Slots.single(text,m.index,m.index+m[0].length))found.push({type:'USER',start:m.index,end:m.index+m[0].length,number:true});
    if(single.size||exact.size)for(const m of text.matchAll(/[\p{L}\d_$-]+(?:\.[\p{L}\d_$-]+)*/gu)){
     const take=(v,start,tail)=>{const t=single.get(low(v))||exact.get(v);if(t)found.push({type:t,start,end:start+v.length,tail});return !!t};
@@ -9880,7 +9992,7 @@ const Entities=(()=>{
     while(at<spans.length&&spans[at].end<=f.start)at++;
     if(spans[at]?.start<f.end||added.at(-1)?.end>f.start||heads.length&&heads.some(h=>h[0]<f.end&&h[1]>f.start))continue;
     const before=text[f.start-1]||'',after=text.slice(f.end,f.end+3);
-    if((f.number?/[\p{L}\d_@]/u:/[\p{L}\d_@[]/u).test(before)||(f.tail?false:/^(?:[\p{L}\d_@]|\s?[=:](?!\d)|"\s?:)/u.test(after))||policy.keep?.(text.slice(f.start,f.end)))continue;
+    if(f.part?policy.keep?.(text.slice(f.start,f.end)):(f.number?/[\p{L}\d_@]/u:/[\p{L}\d_@[]/u).test(before)||(f.tail?false:/^(?:[\p{L}\d_@]|\s?[=:](?!\d)|"\s?:)/u.test(after))||policy.keep?.(text.slice(f.start,f.end)))continue;
     added.push({...f,field:'Repeated identity'});
    }
    if(added.length)all[i]=spans.concat(added).sort((a,b)=>a.start-b.start);
@@ -10420,6 +10532,14 @@ const OutputCheck=(()=>{
    if(!t||known.exact&&known.exact!==m[0]||v.length<4||text[m.index-1]==='['||/^\s?[=:](?!\d)|^"\s?:/.test(text.slice(m.index+m[0].length,m.index+m[0].length+3)))continue;
    if(!/[\d_.-]/.test(v)&&Lexicon.known(v)&&!Lexicon.name(v))continue;
    flag('high','Masked elsewhere',m.index,m.index+m[0].length,t);
+  }
+  // A company or a domain that was masked elsewhere, inside a longer name.
+  if(dictionary.size||catalog){
+   const names=new Map();for(const [v,k] of dictionary)if(!k.exact){const r=KnownNames.root(k.type,v);if(r)names.set(r,k.type)}
+   for(const alias of catalog?.entries.keys()||[])if(!/\s/.test(alias))names.set(alias,'CLIENT');
+   const inLabel=(a,b)=>/\[[A-Z0-9]*_?\d*$/.test(text.slice(Math.max(0,a-12),a))&&/^[A-Z0-9_]*\]/.test(text.slice(b,b+12));
+   KnownNames.each(text,names,(a,b,t,whole)=>{if(!inLabel(a,b)&&!(whole&&t!=='CLIENT'&&/^\p{Ll}+$/u.test(text.slice(a,b))&&Lexicon.known(text.slice(a,b))))flag('high','Masked elsewhere',a,b,t)});
+   KnownNames.glued(text,names,(a,b)=>flag('medium','Known name inside a longer word',a,b));
   }
   if(catalog)CustomerNames.each(text,catalog,m=>{if(!/\[[A-Z0-9]+_\d*$/.test(text.slice(Math.max(0,m.start-12),m.start)))flag('high','Known customer',m.start,m.end,'CLIENT')});
   // Fixed formats and named fields, read back from the output.

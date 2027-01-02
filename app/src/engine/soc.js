@@ -30,6 +30,18 @@ const SocFields = (() => {
   const ipSlot = /^(?:(?:\d{1,3}\.){3}\d{1,3}|[\da-f]*:[\da-f:.]+|IP6?_[A-Z_]+|\[(?:IP(?:V6)?_\d+|NET\d+_IP\d+)\])$/i;
   const alias = /^(?:[A-Z]+_[A-Z_]+|\[[A-Z0-9]+_\d+\])$/;
   const technical = /^(?:[a-z][a-z0-9_-]{0,40}|\d+|0x[\da-f]+)$/i;
+  // Cells of the PAN-OS log types that name an account or a machine, counted from 0, and the
+  // place of the Device Name. From "Syslog Field Descriptions" of PAN-OS 11.1, and of 11.0 for
+  // DECRYPTION and the tunnel logs, whose type is START or END. Each host is followed by a
+  // hardware address in the types with a fourth list.
+  const layouts = {
+    USERID:{user:[9,31],host:[10,34],device:[25]}, SYSTEM:{device:[22]}, CONFIG:{user:[10],host:[7],device:[21,23]},
+    GLOBALPROTECT:{user:[12],host:[14],device:[47]}, AUTHENTICATION:{user:[9,10],beforeMac:[40],device:[29]},
+    HIPMATCH:{user:[7],host:[9],device:[24]}, IPTAG:{host:[13],device:[23]}, CORRELATION:{user:[8],device:[17]},
+    DECRYPTION:{user:[12,13],beforeMac:[79,87],device:[96]}, START:{user:[12,13],device:[41]}, END:{user:[12,13],device:[41]},
+    TRAFFIC:{beforeMac:[82,90]}, THREAT:{beforeMac:[86,94]}
+  };
+  const paType=v=>(v||'').trim().toUpperCase().replace('-','');
   const deviceKeys = new Map([['devname','device name'],['devid','device ID']]);
   const fortMeta = /^(?:eventtime|date|time|tz|logid|sessionid|srcport|dstport|proto|policyid|duration|sentbyte|rcvdbyte|transport)$/i;
 
@@ -57,7 +69,7 @@ const SocFields = (() => {
     function paIdentity(f,type,label){
       if(!f)return;
       const v=f.value.trim();
-      if(!v||/^(?:-|n\/a|none|null|unknown)$/i.test(v))return;
+      if(!v||/^(?:-|n\/a|none|null|unknown)$/i.test(v)||type==='host'&&/^\d{1,4}$/.test(v))return;
       const i=f.start+f.value.indexOf(v);
       identity(field(v,i),type,label);
     }
@@ -71,7 +83,7 @@ const SocFields = (() => {
       }
     }
     let header=null;
-    if(/(?:device|firewall|fw)[ _.-]*(?:host[ _.-]*)?name|serial[ _.-]*(?:number|#|no)|\b(?:TRAFFIC|THREAT)\b/i.test(text)){
+    if(/(?:device|firewall|fw)[ _.-]*(?:host[ _.-]*)?name|serial[ _.-]*(?:number|#|no)|\b(?:TRAFFIC|THREAT|USERID|SYSTEM|CONFIG|GLOBALPROTECT|AUTHENTICATION|HIP-?MATCH|IPTAG|CORRELATION|DECRYPTION|START|END)"?,/i.test(text)){
       for(const m of Lines.all(text)){
         const line=m[0],offset=m.index;
         if(!line.includes(',')){header=null;continue}
@@ -88,21 +100,22 @@ const SocFields = (() => {
             names.forEach((n,i)=>{
               if(deviceCols.has(n))fields.set(i,'firewall');
               if(serialCols.has(n))fields.set(i,'serial');
-              if(['sourcehostname','destinationhostname','srchostname','dsthostname'].includes(n))fields.set(i,'host');
-              if(['sourceuser','destinationuser','srcuser','dstuser'].includes(n))fields.set(i,'user');
+              if(['sourcehostname','destinationhostname','srchostname','dsthostname','machinename','datasourcename','origindatasource'].includes(n))fields.set(i,'host');
+              if(['sourceuser','destinationuser','srcuser','dstuser','user','normalizeuser','userbysource'].includes(n))fields.set(i,'user');
             });
             header={fields,type,device,size:row.length};
             protect(field(line,offset));paused.add(offset);continue;
           }
         }
-        if(header&&(header.type<0||/^(?:traffic|threat|url|system|config|globalprotect|wildfire|data|userid|auth)$/i.test(row[header.type]?.value.trim()||''))){
+        if(header&&(header.type<0||/^(?:traffic|threat|url|system|config|globalprotect|wildfire|data|userid|auth|authentication|decryption|hip-?match|iptag|correlation|start|end)$/i.test(row[header.type]?.value.trim()||''))){
           named(row,header);if(header.device<0)issues.push({start:offset,label:'No Device Name column recognized. Check firewall identity'});
           if(header.device>=row.length||row.length!==header.size)issues.push({start:offset,label:'Firewall CSV column count differs from header. Check device name'});
           if(header.type!==3||!when.test(row[1]?.value||'')||!when.test(row[6]?.value||'')||header.fields.get(2)!=='serial')paused.add(offset);
           continue;
         }
         if(header)header=null;
-        if(!/^(?:TRAFFIC|THREAT)$/i.test(row[3]?.value||'')||!when.test(row[1]?.value||'')||!(when.test(row[6]?.value||'')||when.test(row[5]?.value||'')))continue;
+        const kind=paType(row[3]?.value),layout=Object.hasOwn(layouts,kind)?layouts[kind]:null;
+        if(!layout||!when.test(row[1]?.value||'')||!(when.test(row[6]?.value||'')||when.test(row[5]?.value||'')))continue;
         if(/^[a-z0-9][a-z0-9-]{6,31}$/i.test(row[2]?.value||''))paIdentity(row[2],'serial','PAN-OS serial');
         const sender=row[0].value.match(/(?:^|\s)([a-z0-9][a-z0-9_.-]{1,252})\s+(?:0|1)$/i);
         if(sender&&!/^\d+$/.test(sender[1])){
@@ -111,7 +124,18 @@ const SocFields = (() => {
         }
         protect(row[3]);
         if(!when.test(row[6]?.value||'')){issues.push({start:offset,label:'Short PAN-OS layout. Verify remaining fields'});continue}
-        const pos=row[3].value.toUpperCase()==='TRAFFIC'?52:59;
+        for(const i of layout.beforeMac||[])if(/^(?:[\da-f]{2}[:-]){5}[\da-f]{2}$/i.test(row[i+1]?.value.trim()||''))paIdentity(row[i],'host','PAN-OS host name');
+        for(const f of row.slice(4))if(/^(?:captive portal|globalprotect|web|cli|admin ui|succeeded|failed|submitted|unauthorized|informational|low|medium|high|critical|general|agent|login|logout|register|unregister)$/i.test(f.value.trim()))protect(f);
+        if(layout.device){
+          for(const i of layout.user||[])paIdentity(row[i],'user','PAN-OS user');
+          for(const i of layout.host||[])paIdentity(row[i],'host','PAN-OS host name');
+          // Four levels of device groups and the virtual system stand in front of the name.
+          const at=layout.device.find(i=>row.length>i&&row.slice(i-5,i-1).every(f=>/^(?:\d+|-)?$/.test(f.value.trim()))&&row[i].value.trim()&&!/^\d+$/.test(row[i].value.trim()));
+          if(at!==undefined)paIdentity(row[at],'firewall','PAN-OS firewall name');
+          else if(row.length>layout.device[0])issues.push({start:offset,label:'Nonstandard PAN-OS layout. Verify firewall name or include CSV headers'});
+          continue;
+        }
+        const pos=kind==='TRAFFIC'?52:59;
         if(row.length>pos){
           const standard=row.slice(pos-5,pos-1).every(f=>/^(?:\d+|-)?$/.test(f.value.trim()));
           if(standard)paIdentity(row[pos],'firewall','PAN-OS firewall name');
