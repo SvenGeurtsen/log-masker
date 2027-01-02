@@ -22,6 +22,8 @@ These are independent, so you can run them side by side.
 | `accounts`, `numbers`, `places`, `slots` | Names by field, by number, by form and by their place in a line |
 | `structure`, `tables` | JSON, CSV and XML stay valid in every packing |
 | `review.test.mjs` | Choices, restore, warnings, status and very long lines |
+| `joined.test.mjs` | Known companies inside longer names, and the log types of PAN-OS |
+| `switches.test.mjs` | The IP switches, serial and ticket numbers, and the files of `--report` and `--names` |
 | `fuzz.test.mjs` | Randomly damaged input |
 | `cli.test.mjs` | Options, exit codes, cleanup and large files |
 | `browser.test.mjs` | The built page in a real browser. Skipped without one, unless `REQUIRE_BROWSER` is set |
@@ -62,7 +64,7 @@ Rules for a fair measurement:
 4. Measure packed logs as well: JSON, JSON in JSON, and CSV.
 5. Compare versions on the same set only. Sets differ in difficulty.
 
-[Measurements](../../app/eval/RESULTS.md) lists every result, with the commit it belongs to. The sets of v14.2.3 are not in this repository, so those numbers cannot be reproduced from a checkout alone.
+[Measurements](../../app/eval/RESULTS.md) lists every result, with the commit it belongs to. The sets of v14.2.3 and v14.2.4 are not in this repository, so those numbers cannot be reproduced from a checkout alone.
 
 ## Measure speed
 

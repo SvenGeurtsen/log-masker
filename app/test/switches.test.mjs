@@ -25,6 +25,11 @@ test('an address that is left visible by its switch stays whole, and every other
     const on=at(text);assert.ok(!on.r.text.includes(value),on.r.text);assert.ok(!/\[(?:HOST|USER)_\d+\]:/.test(on.r.text),on.r.text)
   }
 })
+test('an address right behind dots is an address, a version or an identifier is not',()=>{
+  for(const [a,b] of [['192.0.2.18','203.0.113.192'],['10.0.0.1','10.0.0.9'],['2001:db8::7','2a02:a210::5']])for(const text of ['between '+a+'[ws.example]...'+b+'[peer.example]','range '+a+'...'+b,'range '+a+'..'+b+' added']){const r=at(text);assert.ok(!r.r.text.includes(a)&&!r.r.text.includes(b),r.r.text)}
+  assert.ok(engine.OutputCheck.run('between [IP_001]...203.0.113.192[x]').some(f=>f.type==='IP address'))
+  for(const text of ['oid .1.3.6.1.4.1.2021 value=7','version 1.2.3.4.5 started'])assert.equal(at(text).r.text,text)
+})
 test('a profile that leaves addresses visible can end without a reviewer',()=>{
   const vendor=Object.fromEntries('PUBLIC SPECIAL SERIAL GUID EVENT INSTANCE'.split(' ').map(k=>[k,false]))
   const {b,r}=at('src=fe80::1 dst=8.8.4.4 user=jvermond action=allow',vendor)

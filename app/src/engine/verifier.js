@@ -90,7 +90,7 @@ const OutputVerifier=(()=>{
   each('high','Encoded command not inspected',/\s-e(?:nc|ncodedcommand|c)?\s+["']?([A-Za-z0-9+/]{16,}={0,2})/gi);
 
   // Addresses in a form that survived.
-  each('high','IP address',/(?<![\w.:-])((?:\d{1,3}\.){3}\d{1,3})(?![\w.]*\.\d|\w)/g,v=>{const o=v.split('.').map(Number);return o.every(n=>n<256)&&!/^(?:0\.0\.0\.0|127\.0\.0\.1|255\.)/.test(v)&&(o[0]>9||o[0]===5||o[0]===8||o[0]===1)});
+  each('high','IP address',/(?<![\w:-]|(?<!\.)\.)((?:\d{1,3}\.){3}\d{1,3})(?![\w.]*\.\d|\w)/g,v=>{const o=v.split('.').map(Number);return o.every(n=>n<256)&&!/^(?:0\.0\.0\.0|127\.0\.0\.1|255\.)/.test(v)&&(o[0]>9||o[0]===5||o[0]===8||o[0]===1)});
   each('high','Obfuscated IP address',/(?<![\w-])\d{1,3}(?:\[\.\]|\(\.\)|\[dot\])\d{1,3}(?:\[\.\]|\(\.\)|\[dot\]|\.)\d{1,3}(?:\[\.\]|\(\.\)|\[dot\]|\.)\d{1,3}/gi);
   each('medium','Address in a name',/\bip[-_]((?:\d{1,3}[-_]){3}\d{1,3})(?![\d-])/gi);
   each('high','Email address',/(?<![\w.+%-])([\w.+-]{1,64}(?:@|%40|\[@\]|\(at\)|\[at\])(?!\[)[a-z0-9-]+(?:(?:\.|\[\.\])[a-z0-9-]+)+)/gi);

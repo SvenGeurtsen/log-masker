@@ -35,7 +35,7 @@ Choices that shape Log Masker, with what was traded away. Each one is taken from
 
 - **Choice:** the command line gives code 2 by default. Code 0 needs `--unattended`, full coverage, no warnings and only known fields.
 - **Why:** in v14.0 code 0 only meant "no warnings", which says nothing about what was missed.
-- **Cost:** most logs need a person. On the last unseen set 30 of 720 logs got "ready", and 2 of those were wrong.
+- **Cost:** most logs need a person. On set R 30 of 720 logs got "ready", and 2 of those were wrong. On the harder set S no log did.
 - **Source:** `6fb1359`, `baba46e`.
 
 ## An unknown source is never ready

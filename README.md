@@ -2,7 +2,7 @@
 
 Log Masker replaces sensitive values in security logs with consistent labels, on your own computer. It is for SOC analysts who want to share a log with a colleague, a vendor or an AI assistant and still be able to follow what happened.
 
-**Read every output before you share it.** The result is pseudonymized, not anonymous. On logs from sources it had never seen, v14.2.3 left at least one sensitive value readable in 12% of the logs, and in 4% without any warning. On a harder set that was 28% and 10%. See [Measurements](app/eval/RESULTS.md).
+**Read every output before you share it.** The result is pseudonymized, not anonymous. On logs from sources it had never seen, v14.2.4 left at least one sensitive value readable in 48% of the logs, and in 23% without any warning. That set was made to be hard, with many company names inside other names. On an easier set v14.2.3 had 12% and 4%. See [Measurements](app/eval/RESULTS.md).
 
 ## Example
 

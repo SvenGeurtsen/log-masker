@@ -52,7 +52,7 @@ Free text, such as the description in a SYSTEM line, is only read by the generic
 
 ## The final check
 
-`verifier.js` reads the finished text again with its own rules. It points at values that look like an account, a host, a name or a credential. It uses the same word lists as the detection, so an ordinary word that both do not see as a name stays silent. On unseen logs it pointed at 53% to 61% of what was missed.
+`verifier.js` reads the finished text again with its own rules. It points at values that look like an account, a host, a name or a credential. It uses the same word lists as the detection, so an ordinary word that both do not see as a name stays silent. On unseen logs it pointed at 28% to 61% of what was missed.
 
 It also looks for values that were masked elsewhere in the project, on their own or inside a longer name.
 

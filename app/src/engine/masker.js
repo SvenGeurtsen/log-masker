@@ -9,7 +9,7 @@ const LogMasker = (() => {
     ['SECRET', /(?:\bbearer|(?<![\w-])basic)[ \t]+([a-z0-9._~+\/=-]+)/gi],
     ['SECRET', /\b(?:authorization|x-api-key|api[_-]?key|password|passwd|secret|access[_-]?token|token)\b["']?[ \t]*[:=][ \t]*("(?:\\[^\r\n]|[^"\\\r\n])*"|'(?:\\[^\r\n]|[^'\\\r\n])*'|(?:bearer|basic)[ \t]+[^\s,;"}]+|[^\s,;"}']+)/gi],
     ['MAC', /\b(?:(?:[\da-f]{2}[:-]){5}[\da-f]{2}|(?:[\da-f]{4}\.){2}[\da-f]{4})\b/gi],
-    ['IPV6', /(?:(?<![\w:])|(?<=\b(?:src|dst|ip|host|hostname|addr|address|source|destination|client|server):))(?=[\da-f]{0,4}:)[\da-f:.]{2,45}(?![\w:])/gi],
+    ['IPV6', /(?:(?<![\w:])|(?<=\b(?:src|dst|ip|host|hostname|addr|address|source|destination|client|server):))(?=[\da-f]{0,4}:)(?:[\da-f:]|\.(?!\.)){2,45}(?![\w:])/gi],
     ['USER', /\b(?:user(?:name)?|account|actor|principal)\b["']?[ \t]*[:=][ \t]*("(?:\\[^\r\n]|[^"\\\r\n])*"|'(?:\\[^\r\n]|[^'\\\r\n])*'|\[?[^\s,;"}'\][]+)/gi],
     ['HOST', /\b(?:host(?:name)?|computer|device)\b["']?[ \t]*[:=][ \t]*("(?:\\[^\r\n]|[^"\\\r\n])*"|'(?:\\[^\r\n]|[^'\\\r\n])*'|[^\s,;"}']+)/gi],
     ['DOMAIN', /\b(?:https?|ldaps?|ftps?|sftp|ssh|scp|smb|nfs|rsync|git|svn|imaps?|smtps?|amqps?|mqtts?|redis|postgres(?:ql)?|mysql|mongodb|wss?|rtsp|tcp|udp):\/\/(?:[^\s/@]{1,256}@)?((?:[a-z0-9-]{1,63}\.)+[a-z]{2,63})\b/gi],
@@ -17,7 +17,7 @@ const LogMasker = (() => {
     ['ORG', /\b(?:org|company|organization|organisation)\b["']?[ \t]*[:=][ \t]*("(?:\\[^\r\n]|[^"\\\r\n])*"|'(?:\\[^\r\n]|[^'\\\r\n])*'|[^\s,;"}']+)/gi],
     ['PERSON', /\b(?:full_name|displayname|person)\b["']?[ \t]*[:=][ \t]*("(?:\\[^\r\n]|[^"\\\r\n])*"|'(?:\\[^\r\n]|[^'\\\r\n])*'|[^\s,;"}']+)/gi],
     ['EMAIL', /(?<![\w.%+-])[\w.%+-]+@[\w.-]+\.[a-z]{2,}\b/gi],
-    ['IP', /(?<![\w.])(?:\d{1,3}\.){3}\d{1,3}(?!\w|\.\d)/g]
+    ['IP', /(?<!\w|(?<!\.)\.)(?:\d{1,3}\.){3}\d{1,3}(?!\w|\.\d)/g]
   ];
 
   const token = /\[[A-Z0-9]+_(?:IP)?\d{3,}\]/g;

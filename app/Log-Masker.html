@@ -3,7 +3,7 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-xgACOCaC0WMKhgk6s/rCToFa4zYAuXHJ/FM0HmT+DfY=' 'sha256-Oe7gqQLYnR6lg7GIqhesMS321GOb3+6CqPeXWpumQ50=' 'sha256-wkLeNGWGBgQkpLWGEIOn1qjhRVUGtGABJtckdEjYpLk=' 'sha256-KM5raSI9M47TE8dT94f27dYTP3HzufOh4D8wHwmaXwM=' 'sha256-yRpxrovcikfPYuX8tmsqYwiKn3U/8WH2JDk9Lcc8wsI=' 'sha256-951puwFZnKnjIvl29lZo3HsZDT6KwYR5zHzXVct2cl8=' 'sha256-NeibtXFyzjUi7PWQ4ApIX+FDjNnwpNyEil1dI5gQIYw=' 'sha256-YGCuARqOtRxYH9+/OPlYOpN+ZHedMoEFQkSKz3ab7RU=' 'sha256-zNHgM/6KrFEnxHWMTgy3qoet9qjak4kSnKf/1OBZRC0=' 'sha256-8C8hT21Zzdj9KZBzWdg+PmD1S3GaCUrvHGbULv7yc9U='; style-src 'sha256-Y+gmjO2QBJa27zQ+sp1okNmhDZHKWytd40dYIa6NEBw='; connect-src 'self'; worker-src blob:; form-action 'none'; base-uri 'none'; object-src 'none'">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-GwChwaZf6plz9+9TlaLNAxFECufelEG+am5rjbfYouA=' 'sha256-Oe7gqQLYnR6lg7GIqhesMS321GOb3+6CqPeXWpumQ50=' 'sha256-wkLeNGWGBgQkpLWGEIOn1qjhRVUGtGABJtckdEjYpLk=' 'sha256-KM5raSI9M47TE8dT94f27dYTP3HzufOh4D8wHwmaXwM=' 'sha256-yRpxrovcikfPYuX8tmsqYwiKn3U/8WH2JDk9Lcc8wsI=' 'sha256-951puwFZnKnjIvl29lZo3HsZDT6KwYR5zHzXVct2cl8=' 'sha256-NeibtXFyzjUi7PWQ4ApIX+FDjNnwpNyEil1dI5gQIYw=' 'sha256-F36PB8A2ax1N7RJSPxVKmog7g+nFxwbe6W2bZUr7tDU=' 'sha256-ZZOm4/CrwkfwRZMjz82vPrE0lBzsAL+w28TLJr1TLSg=' 'sha256-8C8hT21Zzdj9KZBzWdg+PmD1S3GaCUrvHGbULv7yc9U='; style-src 'sha256-Y+gmjO2QBJa27zQ+sp1okNmhDZHKWytd40dYIa6NEBw='; connect-src 'self'; worker-src blob:; form-action 'none'; base-uri 'none'; object-src 'none'">
   <title>Log Masker · v14.2.4</title>
   <style>
 * { box-sizing: border-box }
@@ -483,7 +483,7 @@ const AddressPolicy = (() => {
   // Every address in a text with its range: [start, end, scope]. The zone of fe80::1%eth0
   // belongs to it.
   function each(text, visit) {
-    for (const m of text.matchAll(/(?<![\w:.])(?:(?=[\da-f]{0,4}:[\da-f:]*:)[\da-f:.]{3,45}|(?:\d{1,3}\.){3}\d{1,3})(?![\w:]|\.\d)(?:%[\w.-]{1,24})?/gi)) {
+    for (const m of text.matchAll(/(?<![\w:]|(?<!\.)\.)(?:(?=[\da-f]{0,4}:[\da-f:]*:)(?:[\da-f:]|\.(?!\.)){3,45}|(?:\d{1,3}\.){3}\d{1,3})(?![\w:]|\.\d)(?:%[\w.-]{1,24})?/gi)) {
       const value = m[0].split('%')[0].replace(/[.:]$/,''), a = parse(value) || parse(m[0].split('%')[0]);
       if (a) visit(m.index, m.index + m[0].length, a.scope, value);
     }
@@ -8650,7 +8650,7 @@ const LogMasker = (() => {
     ['SECRET', /(?:\bbearer|(?<![\w-])basic)[ \t]+([a-z0-9._~+\/=-]+)/gi],
     ['SECRET', /\b(?:authorization|x-api-key|api[_-]?key|password|passwd|secret|access[_-]?token|token)\b["']?[ \t]*[:=][ \t]*("(?:\\[^\r\n]|[^"\\\r\n])*"|'(?:\\[^\r\n]|[^'\\\r\n])*'|(?:bearer|basic)[ \t]+[^\s,;"}]+|[^\s,;"}']+)/gi],
     ['MAC', /\b(?:(?:[\da-f]{2}[:-]){5}[\da-f]{2}|(?:[\da-f]{4}\.){2}[\da-f]{4})\b/gi],
-    ['IPV6', /(?:(?<![\w:])|(?<=\b(?:src|dst|ip|host|hostname|addr|address|source|destination|client|server):))(?=[\da-f]{0,4}:)[\da-f:.]{2,45}(?![\w:])/gi],
+    ['IPV6', /(?:(?<![\w:])|(?<=\b(?:src|dst|ip|host|hostname|addr|address|source|destination|client|server):))(?=[\da-f]{0,4}:)(?:[\da-f:]|\.(?!\.)){2,45}(?![\w:])/gi],
     ['USER', /\b(?:user(?:name)?|account|actor|principal)\b["']?[ \t]*[:=][ \t]*("(?:\\[^\r\n]|[^"\\\r\n])*"|'(?:\\[^\r\n]|[^'\\\r\n])*'|\[?[^\s,;"}'\][]+)/gi],
     ['HOST', /\b(?:host(?:name)?|computer|device)\b["']?[ \t]*[:=][ \t]*("(?:\\[^\r\n]|[^"\\\r\n])*"|'(?:\\[^\r\n]|[^'\\\r\n])*'|[^\s,;"}']+)/gi],
     ['DOMAIN', /\b(?:https?|ldaps?|ftps?|sftp|ssh|scp|smb|nfs|rsync|git|svn|imaps?|smtps?|amqps?|mqtts?|redis|postgres(?:ql)?|mysql|mongodb|wss?|rtsp|tcp|udp):\/\/(?:[^\s/@]{1,256}@)?((?:[a-z0-9-]{1,63}\.)+[a-z]{2,63})\b/gi],
@@ -8658,7 +8658,7 @@ const LogMasker = (() => {
     ['ORG', /\b(?:org|company|organization|organisation)\b["']?[ \t]*[:=][ \t]*("(?:\\[^\r\n]|[^"\\\r\n])*"|'(?:\\[^\r\n]|[^'\\\r\n])*'|[^\s,;"}']+)/gi],
     ['PERSON', /\b(?:full_name|displayname|person)\b["']?[ \t]*[:=][ \t]*("(?:\\[^\r\n]|[^"\\\r\n])*"|'(?:\\[^\r\n]|[^'\\\r\n])*'|[^\s,;"}']+)/gi],
     ['EMAIL', /(?<![\w.%+-])[\w.%+-]+@[\w.-]+\.[a-z]{2,}\b/gi],
-    ['IP', /(?<![\w.])(?:\d{1,3}\.){3}\d{1,3}(?!\w|\.\d)/g]
+    ['IP', /(?<!\w|(?<!\.)\.)(?:\d{1,3}\.){3}\d{1,3}(?!\w|\.\d)/g]
   ];
 
   const token = /\[[A-Z0-9]+_(?:IP)?\d{3,}\]/g;
@@ -10014,7 +10014,8 @@ const Entities=(()=>{
    KnownNames.each(text,names,(start,end,own,whole)=>{
     const v=text.slice(start,end);
     // On its own an ordinary word in lower case is a word, and the name of a field stays.
-    if(whole&&own.type!=='CLIENT'&&v===low(v)&&Lexicon.known(v)||/^[\p{L}\d_.-]*(?:\s?[=:](?![\d\\/])|"\s?:)/u.test(text.slice(end,end+80))&&!/^[\p{L}\d_.-]*:\s/u.test(text.slice(end,end+80))||/<\/?[\w:.-]*$/.test(text.slice(Math.max(0,start-60),start)))return;
+    const before=text.slice(Math.max(0,start-60),start),after=text.slice(end,end+80);
+    if(whole&&own.type!=='CLIENT'&&v===low(v)&&Lexicon.known(v)||/^[\p{L}\d_.-]*(?:\s?(?:=|:(?![:\d\\/]))|"\s?:)/u.test(after)&&!/^[\p{L}\d_.-]*:\s/u.test(after)||/<\/?[\w:.-]*$/.test(before)&&/^[\w:.-]*(?:\s+[\w:.-]+\s*=|\s*\/?>)/.test(after))return;
     found.push({type:own.type,start,end,part:true,...(own.client&&{client:own.client}),...(own.canon&&{canon:own.canon})});
    });
    if(numbers.size)for(const m of text.matchAll(/(?<![\w.@\\/$%&+-])\d{5,7}(?![\w@\\/%-]|[.,:]\d)/g))if(numbers.has(m[0])&&Slots.single(text,m.index,m.index+m[0].length))found.push({type:'USER',start:m.index,end:m.index+m[0].length,number:true});
@@ -10208,7 +10209,7 @@ const OutputVerifier=(()=>{
   each('high','Encoded command not inspected',/\s-e(?:nc|ncodedcommand|c)?\s+["']?([A-Za-z0-9+/]{16,}={0,2})/gi);
 
   // Addresses in a form that survived.
-  each('high','IP address',/(?<![\w.:-])((?:\d{1,3}\.){3}\d{1,3})(?![\w.]*\.\d|\w)/g,v=>{const o=v.split('.').map(Number);return o.every(n=>n<256)&&!/^(?:0\.0\.0\.0|127\.0\.0\.1|255\.)/.test(v)&&(o[0]>9||o[0]===5||o[0]===8||o[0]===1)});
+  each('high','IP address',/(?<![\w:-]|(?<!\.)\.)((?:\d{1,3}\.){3}\d{1,3})(?![\w.]*\.\d|\w)/g,v=>{const o=v.split('.').map(Number);return o.every(n=>n<256)&&!/^(?:0\.0\.0\.0|127\.0\.0\.1|255\.)/.test(v)&&(o[0]>9||o[0]===5||o[0]===8||o[0]===1)});
   each('high','Obfuscated IP address',/(?<![\w-])\d{1,3}(?:\[\.\]|\(\.\)|\[dot\])\d{1,3}(?:\[\.\]|\(\.\)|\[dot\]|\.)\d{1,3}(?:\[\.\]|\(\.\)|\[dot\]|\.)\d{1,3}/gi);
   each('medium','Address in a name',/\bip[-_]((?:\d{1,3}[-_]){3}\d{1,3})(?![\d-])/gi);
   each('high','Email address',/(?<![\w.+%-])([\w.+-]{1,64}(?:@|%40|\[@\]|\(at\)|\[at\])(?!\[)[a-z0-9-]+(?:(?:\.|\[\.\])[a-z0-9-]+)+)/gi);
@@ -10596,7 +10597,7 @@ const OutputCheck=(()=>{
   if(catalog)CustomerNames.each(text,catalog,m=>{if(!/\[[A-Z0-9]+_\d*$/.test(text.slice(Math.max(0,m.start-12),m.start)))flag('high','Known customer',m.start,m.end,'CLIENT')});
   // Fixed formats and named fields, read back from the output.
   const technical=XDR.scan(folded);
-  for(const m of text.matchAll(/(?<![\w:])(?=[\da-f]{0,4}:)[\da-f:.]{4,45}(?![\w:])/gi)){const a=LogMasker.parseIP(m[0]);if(a&&!technical.inTech(m.index,m.index+m[0].length))flag('high','IP address',m.index,m.index+m[0].length,a.scope)}
+  for(const m of text.matchAll(/(?<![\w:])(?=[\da-f]{0,4}:)(?:[\da-f:]|\.(?!\.)){4,45}(?![\w:])/gi)){const a=LogMasker.parseIP(m[0]);if(a&&!technical.inTech(m.index,m.index+m[0].length))flag('high','IP address',m.index,m.index+m[0].length,a.scope)}
   IdentityRules.scan(folded,null,m=>{if(m.type==='SECRET')flag('critical','Readable credential',m.start,m.end,'SECRET');else flag('high',kinds[m.type]||m.type,m.start,m.end,m.scope||m.type)});
   for(const m of text.matchAll(/\b(?:password|secret|authorization|access_token|api[_-]?key|client_secret)["']?[ \t]*[:=][ \t]*("[^"\r\n]*"|'[^'\r\n]*'|(?:bearer|basic)[ \t]+[^\s,;}"']+|[^\s,;}]+)/gi)){
    const v=m[1].replace(/^["']|["'\\]+$/g,'');

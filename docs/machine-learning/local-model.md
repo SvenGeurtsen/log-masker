@@ -45,7 +45,7 @@ The app never presents a run without the model as complete:
 
 ## What does it add?
 
-On the last unseen set, the same 864 logs with rules alone, with the built-in models and with GLiNER. The table per category is in [Measurements](../../app/eval/RESULTS.md#by-category-rules-alone-and-with-models).
+On set R, an unseen set of v14.2.3, the same 864 logs with rules alone, with the built-in models and with GLiNER. The table per category is in [Measurements](../../app/eval/RESULTS.md#by-category-rules-alone-and-with-models).
 
 - GLiNER raises the share of hidden values from 93.4% to 95.5%. Precision drops from 94.5% to 93.5%.
 - It mostly helps with organizations and hosts in sentences. It adds nothing for addresses, which the rules find completely.

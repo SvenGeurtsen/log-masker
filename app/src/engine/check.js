@@ -90,7 +90,7 @@ const OutputCheck=(()=>{
   if(catalog)CustomerNames.each(text,catalog,m=>{if(!/\[[A-Z0-9]+_\d*$/.test(text.slice(Math.max(0,m.start-12),m.start)))flag('high','Known customer',m.start,m.end,'CLIENT')});
   // Fixed formats and named fields, read back from the output.
   const technical=XDR.scan(folded);
-  for(const m of text.matchAll(/(?<![\w:])(?=[\da-f]{0,4}:)[\da-f:.]{4,45}(?![\w:])/gi)){const a=LogMasker.parseIP(m[0]);if(a&&!technical.inTech(m.index,m.index+m[0].length))flag('high','IP address',m.index,m.index+m[0].length,a.scope)}
+  for(const m of text.matchAll(/(?<![\w:])(?=[\da-f]{0,4}:)(?:[\da-f:]|\.(?!\.)){4,45}(?![\w:])/gi)){const a=LogMasker.parseIP(m[0]);if(a&&!technical.inTech(m.index,m.index+m[0].length))flag('high','IP address',m.index,m.index+m[0].length,a.scope)}
   IdentityRules.scan(folded,null,m=>{if(m.type==='SECRET')flag('critical','Readable credential',m.start,m.end,'SECRET');else flag('high',kinds[m.type]||m.type,m.start,m.end,m.scope||m.type)});
   for(const m of text.matchAll(/\b(?:password|secret|authorization|access_token|api[_-]?key|client_secret)["']?[ \t]*[:=][ \t]*("[^"\r\n]*"|'[^'\r\n]*'|(?:bearer|basic)[ \t]+[^\s,;}"']+|[^\s,;}]+)/gi)){
    const v=m[1].replace(/^["']|["'\\]+$/g,'');

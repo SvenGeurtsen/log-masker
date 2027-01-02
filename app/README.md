@@ -109,10 +109,11 @@ Use the [command line](CLI.md) for larger files.
 **Missed values**
 
 - Unknown log formats are the largest risk, mostly accounts and hosts that are an ordinary word, such as `maple` or `fox`, in a place without a field or a hint.
-- **"Ready" is no guarantee.** In the last measurement 30 of the 720 logs with sensitive values got the status "ready". Two of them still showed a personnel number, in an XML attribute `nummer` next to a person.
-- **Company names inside longer names.** When a company or a domain is known in the project, it is also masked in names such as `UIA07_EAST4_COMPANY`, `COMPANY-VPN-Policy` and `vpnCompanyProd`. It stays readable when nothing else in the project gives the name away, so add the customer under **Customer names & aliases**. Glued to other letters, as in `companyprod`, you get a warning for an unusual name and nothing for an ordinary word. A name that is a word of computing as well, such as `delta`, only gives a warning when it is written with a capital.
+- **"Ready" is no guarantee.** It means that the final check found nothing. On an earlier set 2 of the 30 logs with that status still showed a value. That cause is repaired, others can remain.
+- **Company names.** A company that is an ordinary word, such as `Rust` or `Kern`, often stays readable. With the customers entered under **Customer names & aliases**, all of them were masked in the last test, also inside longer names.
+- **Company names inside longer names.** When a company or a domain is known in the project, it is also masked in names such as `UIA07_EAST4_COMPANY`, `COMPANY-VPN-Policy` and `vpnCompanyProd`. It stays readable when nothing else in the project gives the name away. Glued to other letters, as in `companyprod`, you get a warning for an unusual name and nothing for an ordinary word. A name that is a word of computing as well, such as `delta`, only gives a warning when it is written with a capital.
 - **Numbers.** Ticket numbers are recognized in the form of ServiceNow, such as `INC0012345`. Other numbers of tickets and orders stay readable. A serial number in a field that is only called `serial` gives a warning and is not masked.
-- The final check misses much of what the detection misses. On unseen logs it pointed at 53% to 61% of the missed values. No warning does not mean that everything was found.
+- The final check misses much of what the detection misses. On unseen logs it pointed at 28% to 61% of the missed values, the least in logs with many company names. No warning does not mean that everything was found.
 - Encoded content, such as `powershell -enc`, is reported but not read.
 - Above 16 MiB or 64 files the command line works in parts. A value can then stay that the app would mask.
 

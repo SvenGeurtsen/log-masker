@@ -15,7 +15,7 @@ const gone=(text,...names)=>{const {r}=view(text);for(const n of names)assert.ok
 
 test('a known domain is masked inside joined names, whatever joins them',()=>{
   const first='user=tarnholt\\jvermond action=allow\n'
-  for(const name of ['UIA07_EAST4_TARNHOLT','TARNHOLT-VPN-Policy','vpn_tarnholt_prod','grp.Tarnholt.admins','TarnholtProd','vpnTarnholt','TARNHOLT2','D:\\data\\tarnholt_rapport.pdf','SSID Tarnholt-Guest','TARNHOLT'])gone(first+'rule='+name+' action=allow','tarnholt')
+  for(const name of ['UIA07_EAST4_TARNHOLT','TARNHOLT-VPN-Policy','vpn_tarnholt_prod','grp.Tarnholt.admins','TarnholtProd','vpnTarnholt','TARNHOLT2','D:\\data\\tarnholt_rapport.pdf','SSID Tarnholt-Guest','WiFiTarnholt :: ch100 :: ok','charon: 09[CFG] <IPSec_TARNHOLT_0937|807> selected','TARNHOLT'])gone(first+'rule='+name+' action=allow','tarnholt')
   assert.equal(view(first+'rule=TARNHOLT-VPN-Policy action=allow').r.text.split('\n')[1],'rule=[DOMAIN_001]-VPN-Policy action=allow','the same label as the domain')
   // The other order, and another file of the project.
   gone('rule=TARNHOLT-VPN-Policy action=allow\nuser=tarnholt\\jvermond','tarnholt')
@@ -62,6 +62,7 @@ test('files that are read in parts give the same labels as the app',async t=>{
   }
 })
 test('names of fields stay, and the check points at what stays readable',()=>{
+  for(const text of ['<tarnholt_id>5</tarnholt_id>','<a tarnholt-id="5"/>','tarnholt_id=5','<tarnholt-data version="2"/>'])assert.ok(view('user=tarnholt\\jvermond\n'+text).r.text.endsWith(text),view('user=tarnholt\\jvermond\n'+text).r.text)
   const {r}=view('{"user":"tarnholt\\\\jvermond","tarnholt_id":5}');assert.ok(JSON.parse(r.text))
   const check=(text,known)=>OutputCheck.run(text,{dictionary:new Map(Object.entries(known).map(([v,type])=>[v,{type,exact:null}]))}).filter(f=>f.severity!=='info').flatMap(f=>f.items.map(i=>text.slice(i.start,i.end)))
   assert.deepEqual(check('rule=TARNHOLT-VPN-Policy action=allow',{tarnholt:'DOMAIN'}),['TARNHOLT'])

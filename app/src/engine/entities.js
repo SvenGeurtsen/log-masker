@@ -204,7 +204,8 @@ const Entities=(()=>{
    KnownNames.each(text,names,(start,end,own,whole)=>{
     const v=text.slice(start,end);
     // On its own an ordinary word in lower case is a word, and the name of a field stays.
-    if(whole&&own.type!=='CLIENT'&&v===low(v)&&Lexicon.known(v)||/^[\p{L}\d_.-]*(?:\s?[=:](?![\d\\/])|"\s?:)/u.test(text.slice(end,end+80))&&!/^[\p{L}\d_.-]*:\s/u.test(text.slice(end,end+80))||/<\/?[\w:.-]*$/.test(text.slice(Math.max(0,start-60),start)))return;
+    const before=text.slice(Math.max(0,start-60),start),after=text.slice(end,end+80);
+    if(whole&&own.type!=='CLIENT'&&v===low(v)&&Lexicon.known(v)||/^[\p{L}\d_.-]*(?:\s?(?:=|:(?![:\d\\/]))|"\s?:)/u.test(after)&&!/^[\p{L}\d_.-]*:\s/u.test(after)||/<\/?[\w:.-]*$/.test(before)&&/^[\w:.-]*(?:\s+[\w:.-]+\s*=|\s*\/?>)/.test(after))return;
     found.push({type:own.type,start,end,part:true,...(own.client&&{client:own.client}),...(own.canon&&{canon:own.canon})});
    });
    if(numbers.size)for(const m of text.matchAll(/(?<![\w.@\\/$%&+-])\d{5,7}(?![\w@\\/%-]|[.,:]\d)/g))if(numbers.has(m[0])&&Slots.single(text,m.index,m.index+m[0].length))found.push({type:'USER',start:m.index,end:m.index+m[0].length,number:true});

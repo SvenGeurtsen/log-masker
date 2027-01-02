@@ -10,9 +10,68 @@ Terms used below:
 - **Warning on the spot:** a warning that touches the value that stayed readable.
 - **Harmless term:** a technical term that has to stay readable.
 
+## v14.2.4 on unseen sources
+
+**This is the number to go by.** Set S: 864 short logs from 72 made-up sources, 720 of them with sensitive values, together 5,682 values. Measured once with GLiNER on commit `418ea59`, as plain text. The set is harder than the sets before it: it holds many names of companies inside names of rules, groups and agents, and many companies with the name of an ordinary word, such as `Rust` or `Kern`. The intervals use whole sources as the unit.
+
+| Measure | v14.1 | v14.2.2 | v14.2.3 | v14.2.4 | Goal against v14.1 | Met |
+| --- | --- | --- | --- | --- | --- | --- |
+| Values completely hidden | 80.7% | 86.4% | 87.3% | **90.0%** (87.6 - 92.4) | Not lower for any type | Yes, except persons: 1 of 582 missed, none in v14.1 |
+| Logs in which something stayed readable | 73.9% | 61.0% | 58.8% | **47.5%** (39.6 - 55.1) |  |  |
+| Logs with a remainder and no warning | 265 | 198 | 233 | **166** of 720 | At most half | **No** |
+| Missed values with a warning on the spot | 29.6% | 31.7% | 23.9% | **28.3%** (23.0 - 33.2) | At least 60% | **No** |
+| Status "ready" with a remainder | 265 of 428 | 0 of 0 | 0 of 0 | **0 of 0** | At most 5% | Undetermined, no log was "ready" |
+| Technical context kept | 90.1% | 95.6% | 96.7% | **96.7%** | At most 0.5 points lower | Yes |
+| False warnings | 173 | 411 | 296 | **307** | Not more than v14.1 | **No** |
+| Harmless terms masked | 9.9% | 4.4% | 3.3% | **3.3%** (2.0 - 4.8) | At most 6% | Yes |
+| Harmless terms reported | 2.3% | 4.3% | 3.1% | **3.0%** | At most 10% | Yes |
+
+Against v14.2.3, 155 more values are hidden and none was lost.
+
+| Type | Values | v14.1 | v14.2.2 | v14.2.3 | v14.2.4 |
+| --- | --- | --- | --- | --- | --- |
+| Companies inside a longer name | 149 | 31.5% | 17.4% | 13.4% | **63.8%** |
+| Domains inside a longer name | 9 | 0 of 9 | 0 of 9 | 0 of 9 | **9 of 9** |
+| Other companies | 743 | 79.9% | 76.7% | 75.9% | **82.8%** |
+| Other domains | 711 | 93.4% | 94.9% | 94.9% | **97.7%** |
+| Hosts | 1,328 | 54.6% | 73.5% | 77.5% | 77.5% |
+| Accounts | 752 | 76.9% | 91.5% | 92.3% | 92.3% |
+| Persons | 582 | 100% | 99.8% | 99.8% | 99.8% |
+| IP addresses | 1,043 | 98.8% | 98.8% | 98.8% | 98.8% |
+| Email and MAC addresses | 365 | 100% | 100% | 100% | 100% |
+
+**What still stays:** companies that are an ordinary word, companies that no other line gives away, and hosts of two parts such as `42703_JQH_graniet`.
+
+**With the companies entered as customer names**, without GLiNER, all 677 names that stand alone are masked, and all 215 that touch a letter, a digit, a hyphen or an underscore. Without that list it is 459 and 134. This was measured after the set was opened, with the final code.
+
+**Changes after this measurement.** It was decided beforehand that the detection would stay as it was. That was not kept for one defect, so set S is regression material from here on and the table above keeps the first figures.
+
+- An IPv4 address right behind three dots, as in `203.0.113.1[a]...203.0.113.2[b]` in IPsec logs, stayed readable without a warning. Every version since v14.1 has this defect.
+- A company in front of `::` or in `<name|7>` was not masked, but did give a warning.
+- One company could get two labels, in 26 logs. That is now 2. This does not change what is masked.
+
+With these changes 90.3% of the values are hidden, and all IP addresses. 17 more values are hidden and none was lost. Nothing else changed on set S. On the sets R, Q, P, O, N, M, L and the Codex set not one value, harmless term or status changed by them.
+
+### v14.2.4 on known sets
+
+None of the older sets holds a known company inside a longer name, so they could not show the defect that this version repairs. They only show that nothing got worse. With GLiNER, on the final code:
+
+| Set | Hidden, v14.2.3 and v14.2.4 | Silent logs | False warnings | "Ready" with a remainder | Values lost |
+| --- | --- | --- | --- | --- | --- |
+| R | 95.5% and 95.6% | 27 and 23 | 81 and 81 | 2 of 30 and 0 of 30 | 0 |
+| Q | 93.9% and 93.9% | 18 and 18 | 60 and 60 | 0 of 19 | 0 |
+| P | 94.8% and 94.8% | 15 and 15 | 42 and 46 | 0 of 35 | 0 |
+| O | 94.6% and 94.6% | 24 and 24 | 58 and 58 | 0 of 9 | 0 |
+| N | 95.2% and 95.2% | 18 and 18 | 50 and 50 | 0 of 19 | 0 |
+| M | 95.4% and 95.4% | 27 and 27 | 68 and 68 | 0 of 2 | 0 |
+| L | 96.5% and 96.5% | 20 and 20 | 47 and 47 | 0 of 18 | 0 |
+| Codex | 97.5% and 97.5% | 12 and 12 | 8 and 8 | 0 of 78 | 0 |
+
+One more harmless term is masked, on set N.
+
 ## v14.2.3 on unseen sources
 
-**This is the number to go by.** Set R: 864 short logs from 72 made-up sources, 720 of them with sensitive values, together 2,359 values and 1,117 harmless terms. Measured once with GLiNER on commit `9bf66df`, as plain text. It was decided beforehand that this would be the last set, whatever the outcome. The intervals use whole sources as the unit.
+Set R: 864 short logs from 72 made-up sources, 720 of them with sensitive values, together 2,359 values and 1,117 harmless terms. Measured once with GLiNER on commit `9bf66df`, as plain text. It was decided beforehand that this would be the last set, whatever the outcome. The intervals use whole sources as the unit.
 
 | Measure | v14.1 | v14.2 | v14.2.1 | v14.2.2 | v14.2.3 | Goal against v14.1 | Met |
 | --- | --- | --- | --- | --- | --- | --- | --- |
@@ -349,6 +408,20 @@ The gaps that were found were then closed. On the same kinds of documents the re
 In an earlier comparison spaCy and GLiNER together gave no higher recall than GLiNER alone. The int8 variant found nothing extra and was not faster. Numbers per category and F1 were not recorded for this comparison.
 
 ## Speed
+
+v14.2.4 against v14.2.3, without GLiNER, one after the other on the same computer. One measurement per file.
+
+| Input | v14.2.3 | v14.2.4 |
+| --- | --- | --- |
+| 30,000 lines of syslog, repetitive, 2.9 MB | 9.9 s | 10.1 s |
+| 1,200 lines, every line different | 16.2 s | 16.1 s |
+| One line of JSON with 6,000 records, 586 KB | 2.8 s | 2.9 s |
+| 6,000 lines with JSON in JSON, 1 MB | 6.2 s | 6.4 s |
+| CSV with 4,000 cells of three lines | 2.6 s | 2.7 s |
+
+These were measured before the last small repairs. 8,000 lines with 3,000 different companies take 11.3 s (v14.2.3: 11.8 s).
+
+### v14.2.3 against v14.2.2
 
 v14.2.3 against v14.2.2, without GLiNER, analysis and final check together, one after the other on the same computer. One measurement per file.
 
