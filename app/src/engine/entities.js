@@ -108,8 +108,15 @@ const Entities=(()=>{
   }));
   // 2. Places and people that the project already knows, then repeated identities.
   Positions.learn(docs,all,policy);
-  spread(docs,all,policy,evidence);
+  const names=spread(docs,all,policy,evidence);
   settle(docs,all);
+  // The short name of a company has one label, on its own and inside longer names.
+  all.forEach((spans,i)=>spans.forEach(s=>{
+   if(s.hex||s.client||['SECRET','CUSTOM','CLIENT'].includes(s.type))return;
+   const v=low(text(i,s)),own=names.get(v);if(!own)return;
+   if(['ORG','DOMAIN'].includes(s.type))s.canon=own.canon||v;
+   else if(s.part||['PERSON','LOCATION'].includes(s.type))s.canon=v;
+  }));
   // 3. Join notations of one host or account when the match is unambiguous.
   const bare=new Set(),full=new Map(),users=new Set(),mail=new Map();
   const note=(type,v)=>{
@@ -185,7 +192,7 @@ const Entities=(()=>{
    const full=v.includes('@')?v.split('@').at(-1):v,own=type==='CLIENT'?{type,client:client||r}:type==='ORG'?{type,canon:v}:{type:'DOMAIN',canon:type==='DOMAIN'||v.includes('@')?low(full):r},old=names.get(r);
    if(!old)names.set(r,own);
    else if(type==='CLIENT')names.set(r,own);
-   else if(old.type==='DOMAIN'&&own.type==='DOMAIN'&&old.canon!==own.canon)old.canon=r;
+   else if(old.type===own.type&&type!=='CLIENT'&&low(old.canon)!==low(own.canon))old.canon=r;
    else if(old.type==='ORG'&&own.type==='DOMAIN')names.set(r,own);
   };
   // Of a model only an organization counts, when it is sure of it.
@@ -222,6 +229,7 @@ const Entities=(()=>{
    }
    if(added.length)all[i]=spans.concat(added).sort((a,b)=>a.start-b.start);
   });
+  return names;
  }
  return {link};
 })();

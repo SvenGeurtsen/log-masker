@@ -20,7 +20,7 @@ Problems with the installation are in [Installation](../../app/INSTALL.md#when-s
 
 - **Symptom:** every log needs a review, also without warnings.
 - **Check:** the explanation names unknown lines or fields, or the report gives the reason `unknown-source`.
-- **Fix:** nothing is wrong. Running text and unknown fields always need a person, and so does a log in which you left IPv4 addresses visible. Read the text and approve it.
+- **Fix:** nothing is wrong. Running text and unknown fields always need a person. Read the text and approve it.
 
 ## A value was missed
 
@@ -35,12 +35,12 @@ Problems with the installation are in [Installation](../../app/INSTALL.md#when-s
 - **Fix:** switch the value off in the review, or add it to **Values to keep visible** or `--keep`.
 - **Verify:** the term is readable and listed as left visible on purpose.
 
-## An IPv6 address is masked in part
+## A company name stayed in a longer name
 
-- **Symptom:** `fe80::1` became `[HOST_001]::1`.
-- **Check:** one of the IP switches is off, or the recipient is "Vendor support" or "Internal handover".
-- **Fix:** switch all IP categories on, or choose "Mask everything". Adding the address to **Values to keep visible** does not help.
-- **Verify:** the address has one label, such as `[IPV6_001]`.
+- **Symptom:** a name such as `UIA07_EAST4_COMPANY` or `COMPANY-VPN-Policy` is still readable.
+- **Check:** is the company named anywhere else in the project, in an account such as `company\jdoe`, a domain or an email address? Is it a word of computing, or glued to other letters?
+- **Fix:** add the company under **Customer names & aliases**, or use `--customers`. For a name that is glued to other letters, enter the whole name as a custom term.
+- **Verify:** analyze again and search the result for the name.
 
 ## "Masking would break the JSON"
 
@@ -65,3 +65,10 @@ Problems with the installation are in [Installation](../../app/INSTALL.md#when-s
 
 - **Symptom:** the command line stops with code 1 and names an existing file.
 - **Fix:** choose an empty folder, or use `--force` to remove the old output first.
+
+## The report or the list of names is refused
+
+- **Symptom:** the command line stops with code 1 and names `--report` or `--names`. Nothing was written.
+- **Check:** does the file exist, is it a file that the command reads or writes, or is the list of names in the output folder?
+- **Fix:** choose another path. Use `--force` to replace an earlier report.
+- **Verify:** the run ends with a line per document, and the file is there.

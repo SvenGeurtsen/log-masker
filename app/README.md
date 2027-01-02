@@ -1,4 +1,4 @@
-# Log Masker v14.2.3
+# Log Masker v14.2.4
 
 Masks sensitive values in logs on your own computer. **Read every output before you share it.** The output is pseudonymized and not guaranteed to be anonymous.
 
@@ -110,8 +110,8 @@ Use the [command line](CLI.md) for larger files.
 
 - Unknown log formats are the largest risk, mostly accounts and hosts that are an ordinary word, such as `maple` or `fox`, in a place without a field or a hint.
 - **"Ready" is no guarantee.** In the last measurement 30 of the 720 logs with sensitive values got the status "ready". Two of them still showed a personnel number, in an XML attribute `nummer` next to a person.
-- **A number can stay visible with the status "ready".** A ticket number such as `INC0012345` in a field `number`, and a serial number in `serial=` or `serial_number`, stay readable without a warning. Fields such as `incident_id` and `device_serial` and CSV exports of Palo Alto Networks are recognized. Enter such numbers as a custom term.
-- Organizations in technical names, such as `company-prod` in a project or a namespace, often stay. You usually get a warning.
+- **Company names inside longer names.** When a company or a domain is known in the project, it is also masked in names such as `UIA07_EAST4_COMPANY`, `COMPANY-VPN-Policy` and `vpnCompanyProd`. It stays readable when nothing else in the project gives the name away, so add the customer under **Customer names & aliases**. Glued to other letters, as in `companyprod`, you get a warning for an unusual name and nothing for an ordinary word. A name that is a word of computing as well, such as `delta`, only gives a warning when it is written with a capital.
+- **Numbers.** Ticket numbers are recognized in the form of ServiceNow, such as `INC0012345`. Other numbers of tickets and orders stay readable. A serial number in a field that is only called `serial` gives a warning and is not masked.
 - The final check misses much of what the detection misses. On unseen logs it pointed at 53% to 61% of the missed values. No warning does not mean that everything was found.
 - Encoded content, such as `powershell -enc`, is reported but not read.
 - Above 16 MiB or 64 files the command line works in parts. A value can then stay that the app would mask.
@@ -119,8 +119,7 @@ Use the [command line](CLI.md) for larger files.
 **Too much masked or reported**
 
 - A rule, a job or a product with an unusual name can be masked as a host.
-- **IPv6 with a category switched off:** an address such as `fe80::1` can be masked in part, as `[HOST_001]::1`. With all IP switches on this does not happen. A mapping still restores it.
-- An IPv4 address that you left visible with a switch or a recipient always gives a warning. So such a log never gets the status "Ready for your review".
+- A name that looks like a known company can be masked in a technical term. With the domain `atlas\jdoe` in the project, `atlas-sync` becomes `[DOMAIN_001]-sync`.
 - Names of programs, metrics and tables sometimes get a needless warning, mostly in Dutch text.
 - Most texts get the status "Review required", because almost every log has a field or a sentence that Log Masker does not fully know.
 

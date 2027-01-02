@@ -1,6 +1,6 @@
 # Roadmap
 
-Nothing here is scheduled. These are goals that were measured and not met, and gaps that were confirmed in v14.2.3.
+Nothing here is scheduled. These are goals that were measured and not met, and gaps that were confirmed in v14.2.4.
 
 ## Measured goals that are still open
 
@@ -15,11 +15,8 @@ On other unseen sets the final check pointed at less than 60% of the missed valu
 
 ## Confirmed gaps
 
-- Recognize serial numbers in `serial_number` and `serial=`, ticket numbers in `number` and personnel numbers in the XML attribute `nummer`.
-- Mask an IPv6 address completely or not at all when one of the IP categories is off.
-- Give no warning on an IPv4 address that was left visible on purpose.
-- Do not overwrite an existing file with `--report` or `--names`.
-- Show `.xml` files in the file window of the app.
+- Find a company name that is glued to other letters, such as `companyprod`.
+- Recognize numbers of tickets and orders in other forms than `INC0012345`, and mask a serial number in a field that is only called `serial`.
 
 ## Not tested yet
 
@@ -30,4 +27,4 @@ On other unseen sets the final check pointed at less than 60% of the missed valu
 ## Needs a decision
 
 - A license.
-- Releasing v14.1 to v14.2.3.
+- Releasing v14.1 to v14.2.4.

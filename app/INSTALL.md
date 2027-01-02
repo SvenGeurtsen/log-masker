@@ -16,11 +16,11 @@ The full version was only installed and started on Windows 11. The automated tes
 
    Windows:
    ```powershell
-   Get-FileHash .\Log-Masker-v14.2.3-Windows.zip
+   Get-FileHash .\Log-Masker-v14.2.4-Windows.zip
    ```
    Mac:
    ```sh
-   shasum -a 256 Log-Masker-v14.2.3-Mac.zip
+   shasum -a 256 Log-Masker-v14.2.4-Mac.zip
    ```
 2. Unpack the ZIP in a folder where you may write.
 3. **Windows:** double-click `Start-Log-Masker.bat`. **Mac:** open Terminal in the folder and type `bash Start-Log-Masker.command`.

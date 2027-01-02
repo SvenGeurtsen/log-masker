@@ -3,8 +3,8 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-xgACOCaC0WMKhgk6s/rCToFa4zYAuXHJ/FM0HmT+DfY=' 'sha256-Oe7gqQLYnR6lg7GIqhesMS321GOb3+6CqPeXWpumQ50=' 'sha256-wkLeNGWGBgQkpLWGEIOn1qjhRVUGtGABJtckdEjYpLk=' 'sha256-KM5raSI9M47TE8dT94f27dYTP3HzufOh4D8wHwmaXwM=' 'sha256-yRpxrovcikfPYuX8tmsqYwiKn3U/8WH2JDk9Lcc8wsI=' 'sha256-951puwFZnKnjIvl29lZo3HsZDT6KwYR5zHzXVct2cl8=' 'sha256-NeibtXFyzjUi7PWQ4ApIX+FDjNnwpNyEil1dI5gQIYw=' 'sha256-JAgZqtGtS77OKxO290UaxdH+V2MJSzrWJ1qFQwste14=' 'sha256-zNHgM/6KrFEnxHWMTgy3qoet9qjak4kSnKf/1OBZRC0=' 'sha256-8C8hT21Zzdj9KZBzWdg+PmD1S3GaCUrvHGbULv7yc9U='; style-src 'sha256-Y+gmjO2QBJa27zQ+sp1okNmhDZHKWytd40dYIa6NEBw='; connect-src 'self'; worker-src blob:; form-action 'none'; base-uri 'none'; object-src 'none'">
-  <title>Log Masker · v14.2.3</title>
+  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-xgACOCaC0WMKhgk6s/rCToFa4zYAuXHJ/FM0HmT+DfY=' 'sha256-Oe7gqQLYnR6lg7GIqhesMS321GOb3+6CqPeXWpumQ50=' 'sha256-wkLeNGWGBgQkpLWGEIOn1qjhRVUGtGABJtckdEjYpLk=' 'sha256-KM5raSI9M47TE8dT94f27dYTP3HzufOh4D8wHwmaXwM=' 'sha256-yRpxrovcikfPYuX8tmsqYwiKn3U/8WH2JDk9Lcc8wsI=' 'sha256-951puwFZnKnjIvl29lZo3HsZDT6KwYR5zHzXVct2cl8=' 'sha256-NeibtXFyzjUi7PWQ4ApIX+FDjNnwpNyEil1dI5gQIYw=' 'sha256-YGCuARqOtRxYH9+/OPlYOpN+ZHedMoEFQkSKz3ab7RU=' 'sha256-zNHgM/6KrFEnxHWMTgy3qoet9qjak4kSnKf/1OBZRC0=' 'sha256-8C8hT21Zzdj9KZBzWdg+PmD1S3GaCUrvHGbULv7yc9U='; style-src 'sha256-Y+gmjO2QBJa27zQ+sp1okNmhDZHKWytd40dYIa6NEBw='; connect-src 'self'; worker-src blob:; form-action 'none'; base-uri 'none'; object-src 'none'">
+  <title>Log Masker · v14.2.4</title>
   <style>
 * { box-sizing: border-box }
 body { background:#f4f7f7; color:#132e35; font:15px/1.5 system-ui,sans-serif; margin:0 }
@@ -324,7 +324,7 @@ header .bar{gap:16px}
         <p>Consistent labels across files. Automatic post-check after every run.</p>
       </div>
       <div class="actions">
-        <input type="file" id="files" accept=".txt,.log,.json,.jsonl,.csv" hidden multiple>
+        <input type="file" id="files" accept=".txt,.log,.json,.jsonl,.ndjson,.csv,.tsv,.xml,.cef,.leef,.out" hidden multiple>
         <button id="open">Add files</button>
         <button id="sample">Load example</button>
         <button id="clear">Clear all</button>
@@ -422,7 +422,7 @@ header .bar{gap:16px}
       <div class="actions"><input id="pass" type="password" placeholder="Passphrase (12+ characters)" aria-label="Passphrase" autocomplete="new-password">
       <button id="lock" disabled>Save protected labels</button><button id="unlock">Load protected labels</button><input id="vault" type="file" hidden accept=".lmcase"></div><p id="vaultStatus" role="status"></p>
     </details>
-    <footer><span>Log Masker v14.2.3 · Local processing</span><span>Reloading clears this session.</span></footer>
+    <footer><span>Log Masker v14.2.4 · Local processing</span><span>Reloading clears this session.</span></footer>
   </main>
   <script data-engine>
 'use strict';
@@ -9918,8 +9918,15 @@ const Entities=(()=>{
   }));
   // 2. Places and people that the project already knows, then repeated identities.
   Positions.learn(docs,all,policy);
-  spread(docs,all,policy,evidence);
+  const names=spread(docs,all,policy,evidence);
   settle(docs,all);
+  // The short name of a company has one label, on its own and inside longer names.
+  all.forEach((spans,i)=>spans.forEach(s=>{
+   if(s.hex||s.client||['SECRET','CUSTOM','CLIENT'].includes(s.type))return;
+   const v=low(text(i,s)),own=names.get(v);if(!own)return;
+   if(['ORG','DOMAIN'].includes(s.type))s.canon=own.canon||v;
+   else if(s.part||['PERSON','LOCATION'].includes(s.type))s.canon=v;
+  }));
   // 3. Join notations of one host or account when the match is unambiguous.
   const bare=new Set(),full=new Map(),users=new Set(),mail=new Map();
   const note=(type,v)=>{
@@ -9995,7 +10002,7 @@ const Entities=(()=>{
    const full=v.includes('@')?v.split('@').at(-1):v,own=type==='CLIENT'?{type,client:client||r}:type==='ORG'?{type,canon:v}:{type:'DOMAIN',canon:type==='DOMAIN'||v.includes('@')?low(full):r},old=names.get(r);
    if(!old)names.set(r,own);
    else if(type==='CLIENT')names.set(r,own);
-   else if(old.type==='DOMAIN'&&own.type==='DOMAIN'&&old.canon!==own.canon)old.canon=r;
+   else if(old.type===own.type&&type!=='CLIENT'&&low(old.canon)!==low(own.canon))old.canon=r;
    else if(old.type==='ORG'&&own.type==='DOMAIN')names.set(r,own);
   };
   // Of a model only an organization counts, when it is sure of it.
@@ -10032,6 +10039,7 @@ const Entities=(()=>{
    }
    if(added.length)all[i]=spans.concat(added).sort((a,b)=>a.start-b.start);
   });
+  return names;
  }
  return {link};
 })();

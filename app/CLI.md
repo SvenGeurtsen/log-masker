@@ -26,7 +26,7 @@ The passphrase for mappings comes from the environment variable `LOG_MASKER_PASS
 | `--model-minutes <n>` | Time limit for GLiNER. `0` means no limit | `10` |
 | `--report <file.json>` | Report without original values | None |
 | `--unattended` | Allows exit code 0 when nothing is open | Off |
-| `--force` | Replaces existing output and mappings | Off |
+| `--force` | Replaces existing output, mappings, and an existing file for `--report` or `--names` | Off |
 
 There are also `--help` and `--version`. Switching single categories and preserving subnet groups only works in the app.
 
@@ -43,17 +43,17 @@ There are also `--help` and `--version`. Switching single categories and preserv
 | 4 | `--model required` and the model is not there | No |
 | 5 | Not read completely, or cancelled with Ctrl+C | Only when not read completely |
 
-With more files the code counts for the whole project. With the profiles `vendor` and `team`, a log with a visible IPv4 address always gives code 2, because the final check still points at the address. With `--model auto` and no working model you get code 2, also with `--unattended`. Use `--model off` when you do not want GLiNER. `restore` gives 0 or 1.
+With more files the code counts for the whole project. An address that a profile leaves visible is no open warning, so code 0 is possible with `vendor` and `team`. With `--model auto` and no working model you get code 2, also with `--unattended`. Use `--model off` when you do not want GLiNER. `restore` gives 0 or 1.
 
-**No code proves that a text is anonymous.** Do not let automation share files on code 0 alone. Known cases in which code 0 follows while a number is still readable: a serial number in `serial_number`, a ticket number in `number`, and a personnel number in an XML attribute `nummer` next to a person.
+**No code proves that a text is anonymous.** Do not let automation share files on code 0 alone. Ready means that the final check found nothing, and it does not find everything. See [known limitations](README.md#known-limitations).
 
 ## Files
 
 - **Input:** text in UTF-8, or UTF-16 with a byte order mark. Other files give an error.
 - **Names:** output is called `masked-001.log`, `masked-002.json` and so on. An unknown extension becomes `.txt`. The original file name is not in the output, the report or the messages.
 - **Overwriting:** existing output and mappings are not overwritten. With `--force` they are removed first, so old output never passes for new.
-- **Careful with `--report` and `--names`:** these files are overwritten without a warning, even when it is an input file. Check the path.
-- **`--names` is private.** Do not put that file in the output folder. The command does not stop you.
+- **`--report` and `--names`:** the command stops with code 1, before it writes anything, when the file already exists. `--force` replaces it. A path that the command itself reads or writes, such as an input file, a list or `masked-001.log`, is refused with `--force` as well. The folder has to exist.
+- **`--names` is private.** It holds the original file names, so a path in the output folder is refused.
 - Mappings have to be in another folder than the output. That is checked.
 - Temporary files are removed after success, an error and Ctrl+C. After a hard stop that happens at the next run in the same folder.
 

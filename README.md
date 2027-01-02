@@ -28,8 +28,8 @@ What survives:
 
 | | |
 | --- | --- |
-| Version in this checkout | 14.2.3, see `app/VERSION` |
-| Released | v14.0.0 is the latest tag. Versions 14.1 to 14.2.3 are [unreleased](CHANGELOG.md#unreleased) |
+| Version in this checkout | 14.2.4, see `app/VERSION` |
+| Released | v14.0.0 is the latest tag. Versions 14.1 to 14.2.4 are [unreleased](CHANGELOG.md#unreleased) |
 | Used by hand | Windows 11 with Node.js 24 and Edge |
 | Automated tests | Pass on Linux, Windows and macOS. See [Testing](docs/testing/README.md#results) |
 | Not tested | Firefox and Safari, and the installation with GLiNER on macOS or Linux. A macOS package is built, but was never started on a Mac |

@@ -45,6 +45,13 @@ test('a name with a hyphen counts, and a word of computing gives a warning',()=>
   // The same word in lower case is mostly the word itself.
   assert.deepEqual(view('user=delta\\jvermond action=allow\njob=delta-sync action=allow').flags,[])
 })
+test('one name has one label, on its own and inside longer names',()=>{
+  for(const text of ['company=Velmora user=jvermond\nrule=VELMORA-VPN share velmora_data','Facturen_Velmora;billing@velmora.test;Rapport Velmora 2207\ncompany=VELMORA','mail from jvermond@velmora.example\n"organisation": "Velmora",\nrule=Velmora-VPN job=sync_velmora','company=Velmora Techniek;status=ok\ntenant=Velmora action=allow\nrule=VELMORA-VPN']){
+    const {r}=view(text),labels=[...text.matchAll(/(?<![@.])velmora(?![.]| T)/gi)].map(m=>r.reviewSpans.find(s=>s.start<=m.index&&s.end>m.index)?.label);assert.ok(labels.every(Boolean),r.text);assert.equal(new Set(labels).size,1,r.text)
+  }
+  // Two companies that share a first word keep their own labels.
+  const {r}=view('company="Velmora Techniek";status=ok\ncompany="Velmora Zorg";status=ok\nrule=VELMORA-VPN');assert.equal(new Set(r.reviewSpans.map(s=>s.label)).size,3,r.text)
+})
 test('files that are read in parts give the same labels as the app',async t=>{
   const d=fs.mkdtempSync(path.join(os.tmpdir(),'log masker joined '));t.after(()=>fs.rmSync(d,{recursive:true,force:true}))
   const filler=i=>Array.from({length:12},(_,k)=>'10:'+(10+k)+' status=ok bytes='+(i*100+k)).join('\n'),same=x=>{const n=new Map();return x.replace(/\[([A-Z0-9]+)_\d+\]/g,(l,k)=>k+(n.get(l)??n.set(l,n.size).get(l)))}

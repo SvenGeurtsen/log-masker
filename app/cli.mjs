@@ -106,7 +106,7 @@ export async function connectModel(){
   }catch{stop();return null}
 }
 
-const extension=f=>/^\.(?:log|txt|json|jsonl|ndjson|csv|tsv|xml|evtx\.txt|cef|leef|out)$/i.test(path.extname(f))?path.extname(f).toLowerCase():'.txt'
+const extension=f=>/^\.(?:log|txt|json|jsonl|ndjson|csv|tsv|xml|cef|leef|out)$/i.test(path.extname(f))?path.extname(f).toLowerCase():'.txt'
 const outputName=(f,i)=>'masked-'+String(i+1).padStart(3,'0')+extension(f)
 const inside=(child,parent)=>{const r=path.relative(path.resolve(parent),path.resolve(child));return r===''||!r.startsWith('..')&&!path.isAbsolute(r)}
 const temporaryName=/^\.log-masker-\d+-\d+\.part$/

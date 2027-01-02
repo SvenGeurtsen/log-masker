@@ -2,7 +2,7 @@
 
 ## Unreleased
 
-Versions 14.1 to 14.2.3 were built and measured, but never released. v14.0.0 is the latest tag.
+Versions 14.1 to 14.2.4 were built and measured, but never released. v14.0.0 is the latest tag.
 
 ### Documentation
 
@@ -10,6 +10,15 @@ Versions 14.1 to 14.2.3 were built and measured, but never released. v14.0.0 is 
 - Added an index, pages about the architecture, detection, the local model, testing, troubleshooting and decisions, and a recorded offline test.
 - Corrected: a mapping also holds the masked text, files are checked with SHA-256 only during the installation, and Firefox and Safari were never tested.
 - Described for the first time: the recipients, `--profile`, `--keep`, `--customers`, `--terms`, the fields of the report, the limits and the file formats.
+
+### 14.2.4
+
+- **Company names inside longer names:** a company or a domain that is known in the project is also masked in names such as `UIA07_EAST4_COMPANY`, `COMPANY-VPN-Policy` and `vpnCompanyProd`. It stayed readable there, without a warning. The final check looks for it as well.
+- **Palo Alto Networks:** USERID, SYSTEM, CONFIG, GLOBALPROTECT, AUTHENTICATION, HIP-MATCH, IPTAG, CORRELATION, DECRYPTION and tunnel logs without a header are read by position, as TRAFFIC and THREAT already were. In an export with a header, the columns "Data Source Name", "Machine Name" and "User" are recognized.
+- **Numbers:** serial numbers in fields such as `serial_number`, ticket numbers such as `INC0012345` and the number of a person in an XML attribute are masked. They could stay readable with the status "ready". A field that is only called `serial` gives a warning.
+- **Addresses that stay visible on purpose** stay whole and give no warning. `fe80::1` could become `[HOST_001]::1`, and every visible IPv4 address counted as an open warning.
+- **Command line, changed behaviour:** `--report` and `--names` no longer replace an existing file without `--force`, and never a file that the command reads or writes. The list of names is refused in the output folder.
+- **File window of the app:** also shows `.xml`, `.tsv`, `.ndjson`, `.cef`, `.leef` and `.out`.
 
 ### 14.2.3
 
